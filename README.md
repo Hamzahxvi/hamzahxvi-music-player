@@ -1,58 +1,89 @@
-# hamzahxvi music player
+# 🎵 hamzahxvi music player
 
-A lightweight, minimalist, local-first Windows desktop music player built with **Tauri v2 (Rust)** and **React + TypeScript + Tailwind CSS**.
+A clean, lightweight, offline-first music player for **Windows** and **Android** — built for people who want to keep their own music library, read multi-language lyrics side by side, and listen anywhere without subscriptions or cloud accounts.
 
-## Features
+---
 
-- **Audio Playback (`rodio` + Symphonia):** Supports `MP3`, `FLAC`, `WAV`, `OGG`, and `M4A` (AAC/ALAC) with play/pause, seek, next/previous, shuffle, repeat (`Off` / `All` / `One`), volume/mute, and Windows global media keys.
-- **Embedded Metadata & Album Art (`lofty`):** Edit Title, Artist, Album, Album Art (choose file or paste from clipboard with `Ctrl+V`), and batch-edit multiple tracks directly inside audio files.
-- **Multi-Language Lyrics:** Store multiple languages per song (e.g., Japanese, Romaji, English, Malay, or any custom language) directly in embedded audio tags, with a read-only right-hand lyrics panel and a full-screen **Side-by-Side Lyrics Studio** with **Sync Scroll**.
-- **Online Lyrics & Translation:** One-click online lyrics search via **LRCLIB**, automatic translation + Romaji generation, and batch auto-fetching for multiple tracks.
-- **Playlists & Library Organization:** Custom playlists with cover pictures, descriptions, and in-page **Add Music** picker; drag-and-drop reordering for folders, playlists, and songs; sorting by **Name**, **Recently Added**, and **Custom Order**.
-- **Built-in MP3 Downloader (`yt-dlp` + `ffmpeg`):** MP3-only downloader supporting song-name search (with automatic filtering to avoid Music Videos, Concerts/Live, and Covers + confirmation popup) or bulk URLs, auto-refreshing library counts, and quick **Move to...** folder organization.
-- **Portable Local-First Sync:** Export/import `hamzahxvi-sync.json` using OS-independent relative paths to sync playlists, favourites, cover pictures, and custom song order across devices (e.g. Windows ↔ Android via Syncthing, Google Drive, or OneDrive) while keeping 100% offline playback.
+## ✨ What You Can Do
 
-## Privacy & Local Storage
+### 🖥️ On Windows
+- **Play all your music offline** — supports `MP3`, `FLAC`, `WAV`, `OGG`, and `M4A`, plus your keyboard's play/pause/next/previous media keys.
+- **Read & compare lyrics in multiple languages** — save Japanese, Romaji, English, Malay, or any language you want right inside the song file. View them cleanly on the right sidebar, or open **Side-by-Side Lyrics** with **Sync Scroll** so both languages scroll together.
+- **Find & translate lyrics automatically** — search lyrics online in one click (via LRCLIB), auto-generate translations or Romaji, or batch-fetch lyrics for multiple songs at once.
+- **Edit song info & album covers effortlessly** — update title, artist, album, or paste album art straight from your clipboard with `Ctrl+V` (even for multiple songs at once).
+- **Organize your way** — create playlists with custom cover photos and descriptions, drag and drop to reorder folders, playlists, and songs, or sort by **Name**, **Recently Added**, or **Custom Order**.
+- **Built-in MP3 Downloader** — type a song name (it automatically filters out Music Videos, Concerts/Live, and Covers and asks you to confirm first) or paste links to download MP3s straight into your library and move them into your folders.
 
-This app is **100% local-only** with no central server or shared database:
-- Your audio files stay in your own music folders on disk.
-- Your SQLite database (`library.db`), cached covers, and optional downloader binaries are stored locally in your user AppData directory (`%APPDATA%\com.hamzah.musicplayer`), never inside this repository.
+### 📱 On Android (Companion App)
+- **True background & lock-screen playback** — lock your screen, switch apps, or use Bluetooth headphones without interruption.
+- **Works 100% offline** — even when your Windows PC is turned off, all your songs, album covers, and lyrics stay right on your phone.
+- **Multi-language lyrics on the go** — reads the exact same embedded lyrics from your songs, complete with **Single** and **Side-by-Side (Sync Scroll)** views.
+- **Matches your Windows library** — sync your favourites, playlists (including playlist cover photos), and custom song order between PC and phone.
 
-## Development & Building (Windows)
+---
 
-### Prerequisites
+## 🚀 Getting Started
+
+### Windows
+1. Download or clone this project.
+2. Double-click **`Start hamzahxvi music player.bat`** (on first run it will build the app automatically and open it).
+3. Click **Add Folder** in the sidebar and pick your music folder — you're ready to listen!
+
+### Android (No coding tools needed)
+1. Go to the **Actions** tab at the top of this GitHub page.
+2. Click the latest green **Build Android APK** run.
+3. Scroll down to **Artifacts**, download **`hamzahxvi-music-player-android-apk`**, unzip it, and install `hamzahxvi-music-player-android.apk` on your phone.
+
+---
+
+## 🔄 Syncing Windows ↔ Android (Works Even When One Device Is Off)
+
+Because everything is stored locally on each device, **you never need your PC to be on while listening on your phone** (and vice versa).
+
+1. **Sync your music folders** between your PC and your phone's `Music/` folder using a free local sync app like **[Syncthing](https://syncthing.net/)** (or just copy them via USB / Google Drive / OneDrive).
+   - *Tip: Because album art, titles, and multi-language lyrics are saved inside the audio files themselves, they automatically show up on both devices!*
+2. **Sync playlists, favourites & custom song order:**
+   - **On Windows:** Click **Sync / Backup** → **Export Sync Bundle** and save `hamzahxvi-sync.json` inside your synced music folder.
+   - **On Android:** Open the **Sync** tab → tap **Import `hamzahxvi-sync.json`**.
+   - Made changes on your phone? Tap **Export** on Android and import that file back into Windows anytime.
+
+---
+
+## 🔒 Privacy & Sharing
+
+- **100% private & offline** — there is no central server, no login, and no shared database.
+- If a friend downloads this project from GitHub, **your songs and playlists will never mix with theirs**. Everything stays strictly on each person's own device (stored in `%APPDATA%\com.hamzah.musicplayer` on Windows and private app storage on Android).
+
+---
+
+<details>
+<summary>🛠️ For Developers (Build from Source & Tests)</summary>
+
+### Tech Stack
+- **Windows:** Tauri v2 (Rust), React 19, TypeScript, Tailwind CSS v4, `rodio` + Symphonia, `lofty`, SQLite (WAL mode)
+- **Android (`android/`):** Kotlin, Jetpack Compose, AndroidX Media3 (`ExoPlayer` + `MediaSessionService`)
+
+### Windows Prerequisites
 - [Node.js](https://nodejs.org/) (v20+)
-- [Rust](https://rustup.rs/) toolchain (`cargo`, `rustc`)
+- [Rust](https://rustup.rs/) (`cargo`, `rustc`)
 - Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11)
 
 ### Commands
-
 ```powershell
 # Install frontend dependencies
 npm install
 
-# Run in development mode
+# Run Windows app in dev mode
 npm run tauri dev
 
-# Build standalone optimized release executable
+# Build standalone optimized Windows executable
 npm run tauri -- build --no-bundle
 
 # Run Rust backend unit tests
 cargo test --manifest-path src-tauri/Cargo.toml --bin hamzah-music-player
 ```
 
-Or double-click `Start hamzahxvi music player.bat` to build on first launch and start the standalone app.
+### Android CI Build
+Every push to `main` touching `android/` runs `.github/workflows/build-android.yml`, which executes `gradle testDebugUnitTest` and `gradle assembleDebug` on GitHub Actions and publishes the installable APK artifact.
 
-## Android Companion App (`android/`)
-
-A native **Kotlin + Jetpack Compose + AndroidX Media3 (ExoPlayer + MediaSessionService)** Android companion app lives in `android/`:
-- Full **background playback** and **lock-screen / Bluetooth media controls**
-- Plays **100% offline** even when your Windows PC is turned off
-- Reads your embedded **multi-language lyrics** (`=== [Language] ===`) directly from synced MP3/FLAC/M4A/WAV files with **Single** and **Side-by-Side (Sync Scroll)** views
-- Imports/exports the same **`hamzahxvi-sync.json`** file to sync playlists (with cover pictures & descriptions), favourites, and custom track order via Syncthing, Google Drive, or OneDrive
-
-### Downloading the Android APK (No Android Studio Required)
-Every push to `main` touching `android/` triggers the **Build Android APK** GitHub Actions workflow (`.github/workflows/build-android.yml`):
-1. Open the **Actions** tab on GitHub → select the latest **Build Android APK** run.
-2. Download the **`hamzahxvi-music-player-android-apk`** artifact, unzip it, and install `hamzahxvi-music-player-android.apk` on your Android phone.
-
+</details>
