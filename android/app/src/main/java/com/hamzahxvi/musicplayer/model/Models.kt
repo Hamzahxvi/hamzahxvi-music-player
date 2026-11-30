@@ -21,8 +21,17 @@ data class Track(
     val dateAddedSec: Long,
     val sizeBytes: Long = 0L,
     val format: String,
+    val customCoverPath: String? = null,
     val lyricsLoaded: Boolean = false,
     val lyricEntries: List<LyricEntry> = emptyList(),
+)
+
+@Serializable
+data class TrackDetailsOverride(
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val coverFileName: String? = null,
 )
 
 @Serializable
@@ -72,6 +81,7 @@ data class PersistedLibraryState(
     val folderOrder: List<String> = emptyList(),
     val hiddenFolders: List<String> = emptyList(),
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
+    val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
     val lastWifiIp: String = "",
     val lastWifiPin: String = "",
 )

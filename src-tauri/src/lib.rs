@@ -546,6 +546,17 @@ async fn search_songs_for_download(
 }
 
 #[tauri::command]
+async fn get_song_preview_url(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let bin_dir = state.bin_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || downloader::get_preview_audio_url(&bin_dir, &url))
+        .await
+        .map_err(|e| format!("Preview lookup failed: {e}"))?
+}
+
+#[tauri::command]
 fn enqueue_mp3_downloads(
     app: AppHandle,
     request: DownloadRequest,
@@ -965,6 +976,7 @@ pub fn run() {
             install_downloader_tools,
             update_yt_dlp,
             search_songs_for_download,
+            get_song_preview_url,
             enqueue_mp3_downloads,
             get_download_jobs,
             clear_finished_downloads,

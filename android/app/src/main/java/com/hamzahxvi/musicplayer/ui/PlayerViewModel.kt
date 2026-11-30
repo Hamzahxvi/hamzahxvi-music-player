@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.hamzahxvi.musicplayer.HamzahxviApplication
@@ -25,9 +26,11 @@ import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.PersistedLibraryState
 import com.hamzahxvi.musicplayer.model.Playlist
 import com.hamzahxvi.musicplayer.model.RepeatMode
+import com.hamzahxvi.musicplayer.model.SongSearchCandidate
 import com.hamzahxvi.musicplayer.model.SongSearchResult
 import com.hamzahxvi.musicplayer.model.SortMode
 import com.hamzahxvi.musicplayer.model.Track
+import com.hamzahxvi.musicplayer.model.TrackDetailsOverride
 import com.hamzahxvi.musicplayer.model.WifiSyncProgress
 import com.hamzahxvi.musicplayer.playback.PlaybackService
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +55,7 @@ data class PlayerUiState(
     val folderOrder: List<String> = emptyList(),
     val hiddenFolders: Set<String> = emptySet(),
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
+    val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
     val isScanning: Boolean = false,
     val searchQuery: String = "",
     val sortMode: SortMode = SortMode.CUSTOM,
@@ -73,11 +77,15 @@ data class PlayerUiState(
     val wifiSyncProgress: WifiSyncProgress = WifiSyncProgress(),
     val syncMessage: String? = null,
     val syncIsError: Boolean = false,
-    // Built-in MP3 Downloader
+    // Built-in MP3 Downloader & Song Preview
     val downloadJobs: List<AndroidDownloadJob> = emptyList(),
     val songSearching: Boolean = false,
     val songSearchResult: SongSearchResult? = null,
     val songSearchError: String? = null,
+    val previewCandidateId: String? = null,
+    val previewLoading: Boolean = false,
+    val previewPlaying: Boolean = false,
+    val previewError: String? = null,
     val ytDlpUpdateMessage: String? = null,
     val ytDlpUpdating: Boolean = false,
 ) {
@@ -93,6 +101,9 @@ data class PlayerUiState(
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LibraryStore(application)
     private var controller: MediaController? = null
+    private var previewPlayer: ExoPlayer? = null
+    private var previewJob: Job? = null
+    private val previewUrlCache = mutableMapOf<String, String>()
     private var discoveryJob: Job? = null
 
     private val _ui = MutableStateFlow(PlayerUiState())
@@ -118,6 +129,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 folderOrder = state.folderOrder,
                 hiddenFolders = state.hiddenFolders.toSet(),
                 localLyrics = state.localLyrics,
+                trackOverrides = state.trackOverrides,
                 lastWifiIp = state.lastWifiIp,
                 lastWifiPin = state.lastWifiPin,
             )
@@ -133,9 +145,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             folderOrder = cur.folderOrder,
             hiddenFolders = cur.hiddenFolders.toList(),
             localLyrics = cur.localLyrics,
+            trackOverrides = cur.trackOverrides,
             lastWifiIp = cur.lastWifiIp,
             lastWifiPin = cur.lastWifiPin,
         )
+    }
+
+    private fun applyOverridesToTracks(
+        rawTracks: List<Track>,
+        overrides: Map<String, TrackDetailsOverride>,
+    ): List<Track> {
+        if (overrides.isEmpty()) return rawTracks
+        return rawTracks.map { t ->
+            val ov = overrides[t.relativeKey] ?: return@map t
+            val coverPath = ov.coverFileName?.let { store.getPlaylistCoverFile(it)?.absolutePath }
+            t.copy(
+                title = ov.title?.takeIf { it.isNotBlank() } ?: t.title,
+                artist = ov.artist?.takeIf { it.isNotBlank() } ?: t.artist,
+                album = ov.album?.takeIf { it.isNotBlank() } ?: t.album,
+                customCoverPath = coverPath,
+            )
+        }
     }
 
     private fun persistCurrentState() {
@@ -230,12 +260,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _ui.update { it.copy(isScanning = true) }
             val ctx = getApplication<Application>()
-            val scanned = withContext(Dispatchers.IO) {
+            val scannedRaw = withContext(Dispatchers.IO) {
                 if (triggerSystemScan) {
                     MediaScanner.triggerMediaStoreRefresh(ctx)
                 }
                 MediaScanner.scanDeviceAudio(ctx)
             }
+            val scanned = applyOverridesToTracks(scannedRaw, _ui.value.trackOverrides)
 
             val scannedKeys = scanned.map { it.relativeKey }.toSet()
             val prevCurrent = _ui.value.currentTrackKey
@@ -754,9 +785,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
 
                 // Rescan device storage so newly saved songs are picked up immediately
-                val freshTracks = withContext(Dispatchers.IO) {
+                val freshTracksRaw = withContext(Dispatchers.IO) {
                     MediaScanner.scanDeviceAudio(ctx)
                 }
+                val freshTracks = applyOverridesToTracks(freshTracksRaw, _ui.value.trackOverrides)
 
                 val currentPersisted = snapshotPersistedState()
                 val (mergedState, mergeResult) = withContext(Dispatchers.IO) {
@@ -932,7 +964,156 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissSongSearchResult() {
+        stopSongPreview()
         _ui.update { it.copy(songSearchResult = null, songSearchError = null) }
+    }
+
+    fun toggleSongPreview(candidate: SongSearchCandidate) {
+        if (_ui.value.previewCandidateId == candidate.id && (_ui.value.previewLoading || _ui.value.previewPlaying)) {
+            stopSongPreview()
+            return
+        }
+        stopSongPreview()
+        // Pause main music player if currently playing so preview audio doesn't overlap
+        if (controller?.isPlaying == true) {
+            controller?.pause()
+        }
+
+        _ui.update {
+            it.copy(
+                previewCandidateId = candidate.id,
+                previewLoading = true,
+                previewPlaying = false,
+                previewError = null,
+            )
+        }
+
+        previewJob = viewModelScope.launch {
+            try {
+                val streamUrl = previewUrlCache[candidate.id] ?: Mp3Downloader.getPreviewAudioUrl(candidate.url).also {
+                    previewUrlCache[candidate.id] = it
+                }
+                val player = ExoPlayer.Builder(getApplication()).build()
+                previewPlayer = player
+                player.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            _ui.update { it.copy(previewLoading = false, previewPlaying = true) }
+                        } else if (playbackState == Player.STATE_ENDED) {
+                            stopSongPreview()
+                        }
+                    }
+
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        _ui.update {
+                            it.copy(
+                                previewLoading = false,
+                                previewPlaying = false,
+                                previewError = "Preview stream failed to play",
+                            )
+                        }
+                    }
+                })
+                player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
+                player.prepare()
+                player.play()
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        previewLoading = false,
+                        previewPlaying = false,
+                        previewError = e.message ?: "Could not load preview",
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopSongPreview() {
+        previewJob?.cancel()
+        previewJob = null
+        try {
+            previewPlayer?.stop()
+            previewPlayer?.release()
+        } catch (_: Exception) {
+        }
+        previewPlayer = null
+        _ui.update {
+            it.copy(
+                previewCandidateId = null,
+                previewLoading = false,
+                previewPlaying = false,
+                previewError = null,
+            )
+        }
+    }
+
+    fun saveTrackDetails(
+        relativeKey: String,
+        title: String,
+        artist: String,
+        album: String,
+        newCoverUri: Uri?,
+        removeCover: Boolean,
+        lyrics: List<LyricEntry>,
+    ) {
+        viewModelScope.launch {
+            val existingOverride = _ui.value.trackOverrides[relativeKey]
+            val savedCoverName = when {
+                removeCover -> null
+                newCoverUri != null -> withContext(Dispatchers.IO) { store.saveCoverFromUri(newCoverUri) }
+                else -> existingOverride?.coverFileName
+            }
+            val nextOverride = TrackDetailsOverride(
+                title = title,
+                artist = artist,
+                album = album,
+                coverFileName = savedCoverName,
+            )
+            val coverPath = savedCoverName?.let { store.getPlaylistCoverFile(it)?.absolutePath }
+
+            _ui.update { state ->
+                val nextOverrides = state.trackOverrides + (relativeKey to nextOverride)
+                val nextLocalLyrics = if (lyrics.isEmpty()) {
+                    state.localLyrics - relativeKey
+                } else {
+                    state.localLyrics + (relativeKey to lyrics)
+                }
+                val updatedTracks = state.allTracks.map { t ->
+                    if (t.relativeKey == relativeKey) {
+                        t.copy(
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            customCoverPath = coverPath,
+                            lyricsLoaded = true,
+                            lyricEntries = lyrics,
+                        )
+                    } else {
+                        t
+                    }
+                }
+                state.copy(
+                    allTracks = updatedTracks,
+                    trackOverrides = nextOverrides,
+                    localLyrics = nextLocalLyrics,
+                    currentLyrics = if (state.currentTrackKey == relativeKey) lyrics else state.currentLyrics,
+                )
+            }
+            persistCurrentState()
+        }
+    }
+
+    suspend fun loadMergedLyricsForEditor(track: Track): List<LyricEntry> {
+        val local = _ui.value.localLyrics[track.relativeKey].orEmpty()
+        val embedded = if (track.lyricsLoaded) {
+            track.lyricEntries
+        } else {
+            withContext(Dispatchers.IO) {
+                EmbeddedTagReader.readLyrics(getApplication(), track.contentUri, track.format)
+            }
+        }
+        return mergeLyricEntries(embedded, local)
     }
 
     fun startMp3Download(url: String, displayTitle: String, qualityV0: Boolean = true) {
@@ -1052,6 +1233,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        stopSongPreview()
         stopPcDiscovery()
         controller?.release()
         controller = null

@@ -75,6 +75,7 @@ object Mp3Downloader {
             addOption("--flat-playlist")
             addOption("--no-warnings")
             addOption("--skip-download")
+            addOption("--force-ipv4")
         }
 
         val resp = YoutubeDL.getInstance().execute(req)
@@ -134,6 +135,43 @@ object Mp3Downloader {
         )
     }
 
+    /**
+     * Resolves a direct audio stream URL so users can listen to a preview before confirming download.
+     */
+    suspend fun getPreviewAudioUrl(url: String): String = withContext(Dispatchers.IO) {
+        val clients = listOf(
+            "youtube:player_client=android_vr,android,ios,tv_embedded",
+            "youtube:player_client=tv,mweb,web_embedded",
+            "",
+        )
+        var lastError: Exception? = null
+        for (clientArg in clients) {
+            try {
+                val req = YoutubeDLRequest(url.trim()).apply {
+                    addOption("-g")
+                    addOption("-f", "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--force-ipv4")
+                    addOption("--no-check-certificates")
+                    if (clientArg.isNotEmpty()) {
+                        addOption("--extractor-args", clientArg)
+                    }
+                }
+                val resp = YoutubeDL.getInstance().execute(req)
+                val streamUrl = resp.out.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+                if (!streamUrl.isNullOrBlank()) {
+                    return@withContext streamUrl
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException(lastError?.message ?: "Could not load preview audio stream.")
+    }
+
     suspend fun downloadMp3ToLibrary(
         context: Context,
         url: String,
@@ -142,28 +180,73 @@ object Mp3Downloader {
     ): String = withContext(Dispatchers.IO) {
         val workDir = File(context.cacheDir, "mp3_dl_${System.nanoTime()}").apply { mkdirs() }
         try {
-            val req = YoutubeDLRequest(url.trim()).apply {
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", if (qualityV0) "0" else "320K")
-                addOption("--embed-thumbnail")
-                addOption("--add-metadata")
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("-o", "${workDir.absolutePath}/%(title)s.%(ext)s")
+            val clientStrategies = listOf(
+                "youtube:player_client=android_vr,android,ios,tv_embedded",
+                "youtube:player_client=tv,tv_embedded,mweb,android",
+                "",
+            )
+
+            var lastErr: Exception? = null
+            var succeeded = false
+            var attemptedAutoUpdate = false
+
+            for ((attemptIdx, clientArg) in clientStrategies.withIndex()) {
+                try {
+                    workDir.listFiles()?.forEach { it.delete() }
+                    val req = YoutubeDLRequest(url.trim()).apply {
+                        addOption("-x")
+                        addOption("--audio-format", "mp3")
+                        addOption("--audio-quality", if (qualityV0) "0" else "320K")
+                        addOption("-f", "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best")
+                        addOption("--embed-thumbnail")
+                        addOption("--add-metadata")
+                        addOption("--no-playlist")
+                        addOption("--no-warnings")
+                        addOption("--force-ipv4")
+                        addOption("--geo-bypass")
+                        addOption("--no-check-certificates")
+                        addOption("--retries", "3")
+                        addOption("--fragment-retries", "3")
+                        if (clientArg.isNotEmpty()) {
+                            addOption("--extractor-args", clientArg)
+                        }
+                        addOption("-o", "${workDir.absolutePath}/%(title)s.%(ext)s")
+                    }
+
+                    YoutubeDL.getInstance().execute(req) { progress, eta, line ->
+                        val pct = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0f
+                        val detail = when {
+                            line.contains("ExtractAudio", ignoreCase = true) ||
+                                line.contains("EmbedThumbnail", ignoreCase = true) ||
+                                line.contains("Metadata", ignoreCase = true) -> "Converting to MP3 & embedding cover..."
+                            progress > 0f && eta >= 0L -> "Downloading ${progress.toInt()}% (ETA ${eta}s)"
+                            progress > 0f -> "Downloading ${progress.toInt()}%"
+                            else -> if (attemptIdx > 0) "Retrying with alternate audio client..." else "Fetching audio stream..."
+                        }
+                        onProgress(pct, detail)
+                    }
+                    succeeded = true
+                    break
+                } catch (e: Exception) {
+                    lastErr = e
+                    val msg = e.message.orEmpty()
+                    if (!attemptedAutoUpdate && (msg.contains("403", ignoreCase = true) || msg.contains("Forbidden", ignoreCase = true))) {
+                        attemptedAutoUpdate = true
+                        onProgress(0f, "Updating yt-dlp to fix YouTube 403...")
+                        try {
+                            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.NIGHTLY)
+                        } catch (_: Exception) {
+                            try {
+                                YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
             }
 
-            YoutubeDL.getInstance().execute(req) { progress, eta, line ->
-                val pct = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0f
-                val detail = when {
-                    line.contains("ExtractAudio", ignoreCase = true) ||
-                        line.contains("EmbedThumbnail", ignoreCase = true) ||
-                        line.contains("Metadata", ignoreCase = true) -> "Converting to MP3 & embedding cover..."
-                    progress > 0f && eta >= 0L -> "Downloading ${progress.toInt()}% (ETA ${eta}s)"
-                    progress > 0f -> "Downloading ${progress.toInt()}%"
-                    else -> "Fetching audio stream..."
-                }
-                onProgress(pct, detail)
+            if (!succeeded) {
+                throw lastErr ?: IllegalStateException("Download failed")
             }
 
             val mp3File = workDir.listFiles()
@@ -186,7 +269,11 @@ object Mp3Downloader {
     }
 
     suspend fun updateEngine(context: Context): String = withContext(Dispatchers.IO) {
-        val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+        val status = try {
+            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.NIGHTLY)
+        } catch (_: Exception) {
+            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+        }
         when (status) {
             YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to the latest version!"
             YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date."

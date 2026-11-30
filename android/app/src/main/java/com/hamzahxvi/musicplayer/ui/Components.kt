@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
@@ -80,12 +81,43 @@ fun AlbumArtBox(
     size: Dp,
     cornerRadius: Dp = 8.dp,
     maxDecodePx: Int = 256,
+    customCoverPath: String? = null,
 ) {
     val context = LocalContext.current
-    var bitmap by remember(contentUri) { mutableStateOf<Bitmap?>(null) }
+    val artKey = customCoverPath ?: contentUri
+    var bitmap by remember(artKey) { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(contentUri) {
-        if (contentUri == null) {
+    LaunchedEffect(artKey) {
+        if (!customCoverPath.isNullOrBlank()) {
+            val cached = playlistCoverCache.get(customCoverPath)
+            if (cached != null) {
+                bitmap = cached
+            } else {
+                bitmap = withContext(Dispatchers.IO) {
+                    try {
+                        val f = File(customCoverPath)
+                        if (!f.isFile) {
+                            null
+                        } else {
+                            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(customCoverPath, opts)
+                            var sample = 1
+                            while (opts.outWidth / sample > maxDecodePx * 2 || opts.outHeight / sample > maxDecodePx * 2) {
+                                sample *= 2
+                            }
+                            val decoded = BitmapFactory.decodeFile(
+                                customCoverPath,
+                                BitmapFactory.Options().apply { inSampleSize = sample },
+                            )
+                            if (decoded != null) playlistCoverCache.put(customCoverPath, decoded)
+                            decoded
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+        } else if (contentUri == null) {
             bitmap = null
         } else {
             bitmap = withContext(Dispatchers.IO) {
@@ -193,6 +225,7 @@ fun TrackRow(
     isFavourite: Boolean,
     onPlay: () -> Unit,
     onToggleFavourite: () -> Unit,
+    onEditTrack: (() -> Unit)? = null,
     reorderMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -208,7 +241,13 @@ fun TrackRow(
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArtBox(contentUri = track.contentUri, size = 46.dp, cornerRadius = 8.dp, maxDecodePx = 160)
+        AlbumArtBox(
+            contentUri = track.contentUri,
+            customCoverPath = track.customCoverPath,
+            size = 46.dp,
+            cornerRadius = 8.dp,
+            maxDecodePx = 160,
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -255,6 +294,16 @@ fun TrackRow(
                 )
             }
         } else {
+            if (onEditTrack != null) {
+                IconButton(onClick = onEditTrack, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit song details",
+                        tint = AppColors.Slate500,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
             IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -314,7 +363,13 @@ fun MiniPlayerBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AlbumArtBox(contentUri = track.contentUri, size = 40.dp, cornerRadius = 6.dp, maxDecodePx = 128)
+            AlbumArtBox(
+                contentUri = track.contentUri,
+                customCoverPath = track.customCoverPath,
+                size = 40.dp,
+                cornerRadius = 6.dp,
+                maxDecodePx = 128,
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,

@@ -32,6 +32,22 @@ class HamzahxviApplication : Application() {
                 YoutubeDL.getInstance().init(this@HamzahxviApplication)
                 FFmpeg.getInstance().init(this@HamzahxviApplication)
                 _downloaderState.value = DownloaderEngineState(ready = true, initializing = false, error = null)
+
+                // Silently keep yt-dlp up to date in background to prevent YouTube HTTP 403 errors
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(
+                        this@HamzahxviApplication,
+                        YoutubeDL.UpdateChannel.NIGHTLY,
+                    )
+                } catch (_: Exception) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(
+                            this@HamzahxviApplication,
+                            YoutubeDL.UpdateChannel.STABLE,
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (e: Exception) {
                 _downloaderState.value = DownloaderEngineState(
                     ready = false,

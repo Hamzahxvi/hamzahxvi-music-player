@@ -88,7 +88,16 @@ struct NowPlayingSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer(minLength: 8)
-                AlbumArtView(url: track.fileURL, size: 280, cornerRadius: 16, maxDecodePx: 640)
+                VStack(spacing: 8) {
+                    AlbumArtView(url: track.fileURL, size: 280, cornerRadius: 16, maxDecodePx: 640)
+                    Text("Tap cover for lyrics")
+                        .font(.system(size: 11))
+                        .foregroundColor(AppTheme.slate500)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    showLyricsView = true
+                }
                 Spacer(minLength: 8)
 
                 HStack(alignment: .center, spacing: 12) {

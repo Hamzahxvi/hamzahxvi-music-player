@@ -193,6 +193,8 @@ export const api = {
       query,
       avoidMvLiveCover,
     }),
+  getSongPreviewUrl: (url: string) =>
+    invoke<string>("get_song_preview_url", { url }),
   enqueueMp3Downloads: (request: DownloadRequest) =>
     invoke<DownloadJob[]>("enqueue_mp3_downloads", { request }),
   getDownloadJobs: () => invoke<DownloadJob[]>("get_download_jobs"),

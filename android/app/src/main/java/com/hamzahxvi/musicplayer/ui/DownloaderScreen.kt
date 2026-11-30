@@ -23,8 +23,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -380,6 +382,9 @@ fun DownloaderScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(searchRes.candidates.take(6), key = { it.id }) { cand ->
+                        val isThisPreview = ui.previewCandidateId == cand.id
+                        val isPreviewLoading = isThisPreview && ui.previewLoading
+                        val isPreviewPlaying = isThisPreview && ui.previewPlaying
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -390,36 +395,17 @@ fun DownloaderScreen(
                                     if (cand.isOfficialTopic) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
                                     RoundedCornerShape(10.dp),
                                 )
-                                .clickable {
-                                    viewModel.startMp3Download(cand.url, cand.title, qualityV0)
-                                    viewModel.dismissSongSearchResult()
-                                    inputText = ""
-                                }
                                 .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = cand.title,
-                                    color = AppColors.Slate100,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Download",
-                                    tint = AppColors.Teal400,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = cand.title,
+                                color = AppColors.Slate100,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -444,6 +430,94 @@ fun DownloaderScreen(
                                         text = "OFFICIAL AUDIO",
                                         color = AppColors.Teal300,
                                         fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (isThisPreview && ui.previewError != null) {
+                                Text(
+                                    text = ui.previewError,
+                                    color = AppColors.Rose400,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Song Preview button
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isPreviewPlaying) AppColors.Teal500.copy(alpha = 0.25f) else AppColors.Slate900)
+                                        .border(
+                                            1.dp,
+                                            if (isPreviewPlaying) AppColors.Teal400 else AppColors.Slate700,
+                                            RoundedCornerShape(8.dp),
+                                        )
+                                        .clickable { viewModel.toggleSongPreview(cand) }
+                                        .padding(vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (isPreviewLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(13.dp),
+                                            strokeWidth = 2.dp,
+                                            color = AppColors.Teal400,
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("Loading...", color = AppColors.Teal300, fontSize = 11.sp)
+                                    } else if (isPreviewPlaying) {
+                                        Icon(
+                                            imageVector = Icons.Default.Stop,
+                                            contentDescription = "Stop preview",
+                                            tint = AppColors.Teal300,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Stop", color = AppColors.Teal300, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = "Preview song",
+                                            tint = AppColors.Teal400,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Preview", color = AppColors.Slate200, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+
+                                // Confirm & Download MP3 button
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AppColors.Teal500)
+                                        .clickable {
+                                            viewModel.stopSongPreview()
+                                            viewModel.startMp3Download(cand.url, cand.title, qualityV0)
+                                            viewModel.dismissSongSearchResult()
+                                            inputText = ""
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "Download MP3",
+                                        tint = AppColors.Slate950,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Download",
+                                        color = AppColors.Slate950,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }

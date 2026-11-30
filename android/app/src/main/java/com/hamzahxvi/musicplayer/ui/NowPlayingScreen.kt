@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -55,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +93,7 @@ fun NowPlayingScreen(
     lyricsSearchError: String?,
     onSearchOnlineLyrics: () -> Unit,
     onSaveOnlineLyrics: (language: String, content: String) -> Unit,
+    onEditDetails: () -> Unit,
     onClose: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -165,31 +171,42 @@ fun NowPlayingScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (showLyricsView) AppColors.Teal500.copy(alpha = 0.2f) else AppColors.Slate900)
-                    .border(
-                        1.dp,
-                        if (showLyricsView) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
-                        RoundedCornerShape(8.dp),
-                    )
-                    .clickable { showLyricsView = !showLyricsView }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(onClick = onEditDetails, modifier = Modifier.size(34.dp)) {
                     Icon(
-                        imageVector = Icons.Default.Lyrics,
-                        contentDescription = "Toggle Lyrics",
-                        tint = if (showLyricsView) AppColors.Teal300 else AppColors.Slate400,
-                        modifier = Modifier.size(16.dp),
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit song details",
+                        tint = AppColors.Slate300,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Text(
-                        text = "Lyrics",
-                        color = if (showLyricsView) AppColors.Teal300 else AppColors.Slate300,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (showLyricsView) AppColors.Teal500.copy(alpha = 0.2f) else AppColors.Slate900)
+                        .border(
+                            1.dp,
+                            if (showLyricsView) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable { showLyricsView = !showLyricsView }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Lyrics,
+                            contentDescription = "Toggle Lyrics",
+                            tint = if (showLyricsView) AppColors.Teal300 else AppColors.Slate400,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Lyrics",
+                            color = if (showLyricsView) AppColors.Teal300 else AppColors.Slate300,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
         }
@@ -223,13 +240,27 @@ fun NowPlayingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                AlbumArtBox(
-                    contentUri = track.contentUri,
-                    size = 270.dp,
-                    cornerRadius = 16.dp,
-                    maxDecodePx = 640,
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showLyricsView = true },
+                ) {
+                    AlbumArtBox(
+                        contentUri = track.contentUri,
+                        customCoverPath = track.customCoverPath,
+                        size = 270.dp,
+                        cornerRadius = 16.dp,
+                        maxDecodePx = 640,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Tap cover for lyrics",
+                    color = AppColors.Slate500,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable { showLyricsView = true },
                 )
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -578,22 +609,24 @@ private fun MultiLanguageLyricsPane(
         } else {
             val leftScroll = rememberScrollState()
             val rightScroll = rememberScrollState()
-            var syncingFromLeft by remember { mutableStateOf(false) }
-            var syncingFromRight by remember { mutableStateOf(false) }
+            // Tracks which side the user's finger touched (1 = left, 2 = right) so synced panes never fight
+            var activeSide by remember { mutableIntStateOf(0) }
 
             LaunchedEffect(syncScroll) {
                 if (!syncScroll) return@LaunchedEffect
                 snapshotFlow { leftScroll.value }
                     .distinctUntilChanged()
                     .collect { v ->
-                        if (syncingFromRight) return@collect
+                        if (activeSide != 1) return@collect
                         val maxL = leftScroll.maxValue
                         val maxR = rightScroll.maxValue
                         if (maxL > 0 && maxR > 0) {
-                            syncingFromLeft = true
-                            val target = ((v.toFloat() / maxL.toFloat()) * maxR.toFloat()).toInt()
-                            rightScroll.scrollTo(target.coerceIn(0, maxR))
-                            syncingFromLeft = false
+                            val target = ((v.toFloat() / maxL.toFloat()) * maxR.toFloat())
+                                .toInt()
+                                .coerceIn(0, maxR)
+                            if (rightScroll.value != target) {
+                                rightScroll.scrollTo(target)
+                            }
                         }
                     }
             }
@@ -603,14 +636,16 @@ private fun MultiLanguageLyricsPane(
                 snapshotFlow { rightScroll.value }
                     .distinctUntilChanged()
                     .collect { v ->
-                        if (syncingFromLeft) return@collect
+                        if (activeSide != 2) return@collect
                         val maxR = rightScroll.maxValue
                         val maxL = leftScroll.maxValue
                         if (maxR > 0 && maxL > 0) {
-                            syncingFromRight = true
-                            val target = ((v.toFloat() / maxR.toFloat()) * maxL.toFloat()).toInt()
-                            leftScroll.scrollTo(target.coerceIn(0, maxL))
-                            syncingFromRight = false
+                            val target = ((v.toFloat() / maxR.toFloat()) * maxL.toFloat())
+                                .toInt()
+                                .coerceIn(0, maxL)
+                            if (leftScroll.value != target) {
+                                leftScroll.scrollTo(target)
+                            }
                         }
                     }
             }
@@ -637,6 +672,12 @@ private fun MultiLanguageLyricsPane(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    activeSide = 1
+                                }
+                            }
                             .verticalScroll(leftScroll)
                             .padding(10.dp),
                     ) {
@@ -672,6 +713,12 @@ private fun MultiLanguageLyricsPane(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    activeSide = 2
+                                }
+                            }
                             .verticalScroll(rightScroll)
                             .padding(10.dp),
                     ) {

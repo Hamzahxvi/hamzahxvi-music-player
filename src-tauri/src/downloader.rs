@@ -192,6 +192,65 @@ pub fn update_yt_dlp(bin_dir: &Path) -> Result<String, String> {
     }
 }
 
+/// Resolves a direct audio stream URL for listening to a song preview before confirming download.
+pub fn get_preview_audio_url(bin_dir: &Path, url: &str) -> Result<String, String> {
+    let yt_dlp = resolve_yt_dlp(bin_dir)
+        .ok_or_else(|| "yt-dlp is not installed yet.".to_string())?;
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("Preview URL is empty".to_string());
+    }
+
+    let attempts: [&[&str]; 2] = [
+        &[
+            "-g",
+            "-f",
+            "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+            "--no-playlist",
+            "--no-warnings",
+            "--extractor-args",
+            "youtube:player_client=android_vr,android,ios,tv_embedded",
+        ],
+        &[
+            "-g",
+            "-f",
+            "bestaudio[ext=m4a]/bestaudio/best",
+            "--no-playlist",
+            "--no-warnings",
+        ],
+    ];
+
+    let mut last_err = String::new();
+    for args in attempts {
+        let mut cmd = hidden_command(&yt_dlp.to_string_lossy());
+        cmd.args(args).arg(trimmed);
+        match cmd.output() {
+            Ok(out) if out.status.success() => {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                if let Some(stream_url) = stdout
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| l.starts_with("http://") || l.starts_with("https://"))
+                {
+                    return Ok(stream_url.to_string());
+                }
+            }
+            Ok(out) => {
+                last_err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            }
+            Err(e) => {
+                last_err = e.to_string();
+            }
+        }
+    }
+
+    Err(if last_err.is_empty() {
+        "Could not load song preview stream.".to_string()
+    } else {
+        last_err
+    })
+}
+
 const EXCLUDED_KEYWORDS: &[&str] = &[
     // Music Videos / PV / Visual clips
     "music video",

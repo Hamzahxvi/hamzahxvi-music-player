@@ -69,11 +69,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.hamzahxvi.musicplayer.model.LyricEntry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,16 +107,28 @@ fun HamzahxviApp(
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var editingTrack by remember { mutableStateOf<Track?>(null) }
+    var editingTrackLyrics by remember { mutableStateOf<List<LyricEntry>>(emptyList()) }
     var reorderSongsMode by remember { mutableStateOf(false) }
     var reorderFoldersMode by remember { mutableStateOf(false) }
     var reorderPlaylistsMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(editingTrack?.relativeKey) {
+        val t = editingTrack
+        editingTrackLyrics = if (t != null) {
+            viewModel.loadMergedLyricsForEditor(t)
+        } else {
+            emptyList()
+        }
+    }
 
     val currentTrack = remember(ui.allTracks, ui.currentTrackKey) {
         ui.allTracks.find { it.relativeKey == ui.currentTrackKey }
     }
 
     // Proper Android Back button navigation across the entire app (never unexpectedly exits to launcher!)
-    val canNavigateBack = showNowPlaying ||
+    val canNavigateBack = editingTrack != null ||
+        showNowPlaying ||
         selectedFolder != null ||
         selectedPlaylistId != null ||
         reorderSongsMode ||
@@ -126,6 +140,7 @@ fun HamzahxviApp(
 
     BackHandler(enabled = canNavigateBack) {
         when {
+            editingTrack != null -> editingTrack = null
             showNowPlaying -> showNowPlaying = false
             reorderSongsMode -> reorderSongsMode = false
             reorderFoldersMode -> reorderFoldersMode = false
@@ -155,6 +170,7 @@ fun HamzahxviApp(
             onSaveOnlineLyrics = { lang, content ->
                 viewModel.saveOnlineLyricsForTrack(currentTrack.relativeKey, lang, content)
             },
+            onEditDetails = { editingTrack = currentTrack },
             onClose = { showNowPlaying = false },
             onTogglePlayPause = viewModel::togglePlayPause,
             onPrevious = viewModel::previousTrack,
@@ -164,6 +180,25 @@ fun HamzahxviApp(
             onCycleRepeat = viewModel::cycleRepeatMode,
             onToggleFavourite = { viewModel.toggleFavourite(currentTrack.relativeKey) },
         )
+        editingTrack?.let { editT ->
+            EditTrackDetailsDialog(
+                track = editT,
+                initialLyrics = editingTrackLyrics,
+                onDismiss = { editingTrack = null },
+                onSave = { title, artist, album, coverUri, removeCover, lyrics ->
+                    viewModel.saveTrackDetails(
+                        relativeKey = editT.relativeKey,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        newCoverUri = coverUri,
+                        removeCover = removeCover,
+                        lyrics = lyrics,
+                    )
+                    editingTrack = null
+                },
+            )
+        }
         return
     }
 
@@ -327,6 +362,7 @@ fun HamzahxviApp(
                             },
                             onPlay = { t -> viewModel.playTrack(t, tracks) },
                             onToggleFavourite = viewModel::toggleFavourite,
+                            onEditTrack = { t -> editingTrack = t },
                             onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
                             onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
                         )
@@ -345,6 +381,7 @@ fun HamzahxviApp(
                                 reorderSongsMode = !reorderSongsMode
                                 if (reorderSongsMode) viewModel.setSortMode(SortMode.CUSTOM)
                             },
+                            onEditTrack = { t -> editingTrack = t },
                         )
                     }
 
@@ -358,6 +395,7 @@ fun HamzahxviApp(
                             onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
                             reorderSongsMode = reorderSongsMode,
                             onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
+                            onEditTrack = { t -> editingTrack = t },
                         )
                     }
 
@@ -375,6 +413,25 @@ fun HamzahxviApp(
                 }
             }
         }
+    }
+    editingTrack?.let { editT ->
+        EditTrackDetailsDialog(
+            track = editT,
+            initialLyrics = editingTrackLyrics,
+            onDismiss = { editingTrack = null },
+            onSave = { title, artist, album, coverUri, removeCover, lyrics ->
+                viewModel.saveTrackDetails(
+                    relativeKey = editT.relativeKey,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    newCoverUri = coverUri,
+                    removeCover = removeCover,
+                    lyrics = lyrics,
+                )
+                editingTrack = null
+            },
+        )
     }
 }
 
@@ -540,6 +597,7 @@ private fun TrackListPane(
     emptyMessage: String,
     onPlay: (Track) -> Unit,
     onToggleFavourite: (String) -> Unit,
+    onEditTrack: ((Track) -> Unit)? = null,
     reorderMode: Boolean = false,
     onMoveUp: ((Track) -> Unit)? = null,
     onMoveDown: ((Track) -> Unit)? = null,
@@ -570,6 +628,7 @@ private fun TrackListPane(
                 isFavourite = track.relativeKey in favourites,
                 onPlay = { onPlay(track) },
                 onToggleFavourite = { onToggleFavourite(track.relativeKey) },
+                onEditTrack = onEditTrack?.let { { it(track) } },
                 reorderMode = reorderMode,
                 canMoveUp = idx > 0,
                 canMoveDown = idx < tracks.lastIndex,
@@ -592,6 +651,7 @@ private fun FoldersScreen(
     onToggleReorderFolders: () -> Unit,
     reorderSongsMode: Boolean,
     onToggleReorderSongs: () -> Unit,
+    onEditTrack: (Track) -> Unit,
 ) {
     if (selectedFolder != null) {
         val folderTracks = remember(ui.allTracks, selectedFolder, ui.sortMode, ui.customOrderIndex, ui.searchQuery) {
@@ -636,6 +696,7 @@ private fun FoldersScreen(
                 emptyMessage = "No tracks in this folder.",
                 onPlay = { t -> viewModel.playTrack(t, folderTracks) },
                 onToggleFavourite = viewModel::toggleFavourite,
+                onEditTrack = onEditTrack,
                 onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, folderTracks) },
                 onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, folderTracks) },
             )
@@ -767,6 +828,7 @@ private fun PlaylistsScreen(
     onToggleReorderPlaylists: () -> Unit,
     reorderSongsMode: Boolean,
     onToggleReorderSongs: () -> Unit,
+    onEditTrack: (Track) -> Unit,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<Playlist?>(null) }
@@ -900,6 +962,7 @@ private fun PlaylistsScreen(
                 emptyMessage = "This playlist is empty.\nTap '+ Add Music' above to pick songs.",
                 onPlay = { t -> viewModel.playTrack(t, playlistTracks) },
                 onToggleFavourite = viewModel::toggleFavourite,
+                onEditTrack = onEditTrack,
                 onMoveUp = { t -> viewModel.moveTrackInPlaylist(activePlaylist.id, t.relativeKey, -1) },
                 onMoveDown = { t -> viewModel.moveTrackInPlaylist(activePlaylist.id, t.relativeKey, +1) },
                 onRemoveFromPlaylist = { t -> viewModel.removeTrackFromPlaylist(activePlaylist.id, t.relativeKey) },
