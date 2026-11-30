@@ -56,14 +56,13 @@ export const TitleBar: React.FC = () => {
         onDoubleClick={handleToggleMaximize}
         className="flex-1 h-full flex items-center gap-2 pl-3 pr-2 min-w-0"
       >
-        <div
+        <img
+          src="/logo.png"
+          alt="hamzahxvi"
+          draggable={false}
           data-tauri-drag-region
-          className="w-4 h-4 rounded bg-teal-500/15 border border-teal-500/35 flex items-center justify-center gap-[1.5px] shrink-0 pointer-events-none"
-        >
-          <span className="w-[1.5px] h-1.5 bg-teal-400 rounded-full" />
-          <span className="w-[1.5px] h-2.5 bg-teal-300 rounded-full" />
-          <span className="w-[1.5px] h-2 bg-teal-400 rounded-full" />
-        </div>
+          className="w-4 h-4 rounded object-cover border border-slate-700/80 shrink-0 pointer-events-none"
+        />
         <span
           data-tauri-drag-region
           className="text-[11px] font-medium tracking-wide text-slate-300 truncate pointer-events-none"

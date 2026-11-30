@@ -4,7 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.hamzahxvi.musicplayer.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -178,20 +182,34 @@ fun HamzahxviApp(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column {
-                        Text(
-                            text = "hamzahxvi",
-                            color = AppColors.Slate100,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.app_logo_mark),
+                            contentDescription = "hamzahxvi logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp)),
                         )
-                        Text(
-                            text = "MUSIC PLAYER · ${ui.tracks.size} tracks",
-                            color = AppColors.Teal400,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.2.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Column {
+                            Text(
+                                text = "hamzahxvi",
+                                color = AppColors.Slate100,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "MUSIC PLAYER · ${ui.tracks.size} tracks",
+                                color = AppColors.Teal400,
+                                fontSize = 10.sp,
+                                letterSpacing = 1.2.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     IconButton(onClick = { viewModel.scanLibrary(triggerSystemScan = true) }) {
                         Icon(

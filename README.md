@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/128x128.png" alt="hamzahxvi music player" width="84" />
+<img src="public/logo-full.png" alt="hamzahxvi music player" width="180" />
 
 # hamzahxvi music player
 

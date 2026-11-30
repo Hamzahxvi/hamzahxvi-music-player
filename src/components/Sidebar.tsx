@@ -352,11 +352,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand header + Minimize Toggle */}
       <div className="h-14 px-4 flex items-center justify-between gap-2 border-b border-slate-800/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-md bg-teal-500/15 border border-teal-500/30 flex items-center justify-center gap-0.5 shrink-0">
-            <span className="w-0.5 h-2.5 bg-teal-400 rounded-full" />
-            <span className="w-0.5 h-4 bg-teal-300 rounded-full" />
-            <span className="w-0.5 h-3 bg-teal-400 rounded-full" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="hamzahxvi music player"
+            draggable={false}
+            className="w-8 h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
+          />
           <div className="leading-tight min-w-0">
             <h1 className="text-sm font-semibold tracking-tight text-slate-100 truncate">
               hamzahxvi
