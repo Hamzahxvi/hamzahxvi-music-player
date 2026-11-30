@@ -9,6 +9,13 @@ dist-ssr/
 src-tauri/target/
 src-tauri/gen/schemas/
 
+# Android Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+
 # Personal Windows shortcuts (contain machine-specific absolute paths)
 *.lnk
 

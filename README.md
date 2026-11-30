@@ -42,3 +42,17 @@ cargo test --manifest-path src-tauri/Cargo.toml --bin hamzah-music-player
 ```
 
 Or double-click `Start hamzahxvi music player.bat` to build on first launch and start the standalone app.
+
+## Android Companion App (`android/`)
+
+A native **Kotlin + Jetpack Compose + AndroidX Media3 (ExoPlayer + MediaSessionService)** Android companion app lives in `android/`:
+- Full **background playback** and **lock-screen / Bluetooth media controls**
+- Plays **100% offline** even when your Windows PC is turned off
+- Reads your embedded **multi-language lyrics** (`=== [Language] ===`) directly from synced MP3/FLAC/M4A/WAV files with **Single** and **Side-by-Side (Sync Scroll)** views
+- Imports/exports the same **`hamzahxvi-sync.json`** file to sync playlists (with cover pictures & descriptions), favourites, and custom track order via Syncthing, Google Drive, or OneDrive
+
+### Downloading the Android APK (No Android Studio Required)
+Every push to `main` touching `android/` triggers the **Build Android APK** GitHub Actions workflow (`.github/workflows/build-android.yml`):
+1. Open the **Actions** tab on GitHub → select the latest **Build Android APK** run.
+2. Download the **`hamzahxvi-music-player-android-apk`** artifact, unzip it, and install `hamzahxvi-music-player-android.apk` on your Android phone.
+
