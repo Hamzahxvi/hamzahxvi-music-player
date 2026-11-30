@@ -12,6 +12,7 @@ object AppColors {
     val Slate700 = Color(0xFF334155)
     val Slate500 = Color(0xFF64748B)
     val Slate400 = Color(0xFF94A3B8)
+    val Slate300 = Color(0xFFCBD5E1)
     val Slate200 = Color(0xFFE2E8F0)
     val Slate100 = Color(0xFFF1F5F9)
     val Teal500 = Color(0xFF14B8A6)
