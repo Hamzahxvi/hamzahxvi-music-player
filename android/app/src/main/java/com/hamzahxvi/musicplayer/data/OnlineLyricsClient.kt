@@ -74,9 +74,9 @@ object OnlineLyricsClient {
             }
         }
         return when {
-            jp >= 6 -> "Japanese"
-            kr >= 6 -> "Korean"
-            cn >= 12 -> "Chinese"
+            jp >= 2 -> "Japanese"
+            kr >= 2 -> "Korean"
+            cn >= 8 -> "Chinese"
             else -> "English"
         }
     }
