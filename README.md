@@ -1,6 +1,30 @@
-# 🎵 hamzahxvi music player
+<div align="center">
 
-A clean, lightweight, offline-first music player for **Windows** and **Android** — built for people who want to keep their own music library, read multi-language lyrics side by side, and listen anywhere without subscriptions or cloud accounts.
+<img src="src-tauri/icons/128x128.png" alt="hamzahxvi music player" width="84" />
+
+# hamzahxvi music player
+
+**A clean, lightweight, 100% offline music player for Windows & Android**  
+Built for keeping your own music library, reading multi-language lyrics side by side, and listening anywhere with no accounts or subscriptions.
+
+<p>
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0F172A?style=flat-square&logo=windows&logoColor=2DD4BF" alt="Windows" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B-0F172A?style=flat-square&logo=android&logoColor=2DD4BF" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/100%25-Offline%20%26%20Private-0F172A?style=flat-square&logo=shield&logoColor=2DD4BF" alt="100% Offline & Private" />
+  <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/actions/workflows/build-android.yml">
+    <img src="https://github.com/Hamzahxvi/hamzahxvi-music-player/actions/workflows/build-android.yml/badge.svg" alt="Build Android APK" />
+  </a>
+</p>
+
+<br />
+
+<a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk">
+  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Android%20APK-One--Click%20Install-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" height="44" />
+</a>
+
+<sub>Direct download (`hamzahxvi-music-player-android.apk`) · Android 8.0+ · No login or unzipping needed</sub>
+
+</div>
 
 ---
 
@@ -24,15 +48,26 @@ A clean, lightweight, offline-first music player for **Windows** and **Android**
 
 ## 🚀 Getting Started
 
-### Windows
+### 📱 Android — One-Click Download
+
+<div align="center">
+
+| Platform | Direct Download | Requirements |
+| :---: | :---: | :---: |
+| **Android Companion** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk"><img src="https://img.shields.io/badge/Download%20APK-hamzahxvi--music--player-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" /></a> | Android 8.0+ |
+
+</div>
+
+> [!TIP]
+> **How to install on your phone:**
+> 1. Tap the **Download APK** button above on your Android phone.
+> 2. Open the downloaded **`hamzahxvi-music-player-android.apk`** file and tap **Install** (if Android asks, allow *Install unknown apps* for your browser).
+> 3. Grant audio permission so the app can find songs in your phone's `Music/` folder.
+
+### 🖥️ Windows
 1. Download or clone this project.
 2. Double-click **`Start hamzahxvi music player.bat`** (on first run it will build the app automatically and open it).
 3. Click **Add Folder** in the sidebar and pick your music folder — you're ready to listen!
-
-### Android (No coding tools needed)
-1. Go to the **Actions** tab at the top of this GitHub page.
-2. Click the latest green **Build Android APK** run.
-3. Scroll down to **Artifacts**, download **`hamzahxvi-music-player-android-apk`**, unzip it, and install `hamzahxvi-music-player-android.apk` on your phone.
 
 ---
 
@@ -84,6 +119,6 @@ cargo test --manifest-path src-tauri/Cargo.toml --bin hamzah-music-player
 ```
 
 ### Android CI Build
-Every push to `main` touching `android/` runs `.github/workflows/build-android.yml`, which executes `gradle testDebugUnitTest` and `gradle assembleDebug` on GitHub Actions and publishes the installable APK artifact.
+Every push to `main` touching `android/` runs `.github/workflows/build-android.yml`, which executes `gradle testDebugUnitTest`, compiles `assembleDebug`, and automatically updates the latest GitHub Release APK so the 1-click download button always points to the newest build.
 
 </details>

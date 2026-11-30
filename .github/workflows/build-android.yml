@@ -11,13 +11,15 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -44,3 +46,17 @@ jobs:
           name: hamzahxvi-music-player-android-apk
           path: hamzahxvi-music-player-android.apk
           retention-days: 30
+
+      - name: Update Latest GitHub Release APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release upload v0.1.0 hamzahxvi-music-player-android.apk --clobber
+          else
+            gh release create v0.1.0 hamzahxvi-music-player-android.apk \
+              --title "hamzahxvi music player v0.1.0 (Android APK)" \
+              --notes "Latest Android companion APK for hamzahxvi music player." \
+              --latest
+          fi
