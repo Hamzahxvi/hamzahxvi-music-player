@@ -1,0 +1,1018 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type {
+  BatchFetchLyricsRequest,
+  BatchTagUpdate,
+  DownloadJob,
+  DownloaderStatus,
+  LibraryView,
+  PlaybackState,
+  Playlist,
+  PlaylistUpdate,
+  RepeatMode,
+  SetupProgressEvent,
+  SortDirection,
+  SortField,
+  TagUpdate,
+  Track,
+} from "./types/music";
+import { api, pickMusicFolder } from "./lib/api";
+import { reorderByInsertion } from "./lib/reorder";
+import {
+  buildFolderTree,
+  formatTotalDuration,
+  getFolderDisplayName,
+  isPathInsideFolder,
+  normalizePath,
+} from "./lib/format";
+import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
+import { TrackList } from "./components/TrackList";
+import { PlaybackBar } from "./components/PlaybackBar";
+import { LyricsStudio } from "./components/LyricsStudio";
+import { DownloaderView } from "./components/DownloaderView";
+import { PlaylistHeader } from "./components/PlaylistHeader";
+import { TrackEditorModal } from "./components/TrackEditorModal";
+import { LyricsSidebar } from "./components/LyricsSidebar";
+import { TitleBar } from "./components/TitleBar";
+import { SyncModal } from "./components/SyncModal";
+
+const INITIAL_PLAYBACK: PlaybackState = {
+  currentPath: null,
+  isPlaying: false,
+  positionMs: 0,
+  durationMs: 0,
+  volume: 0.85,
+  shuffle: false,
+  repeatMode: "off",
+  queueLen: 0,
+};
+
+export const App: React.FC = () => {
+  const [folders, setFolders] = useState<string[]>([]);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [lyricsPanelOpen, setLyricsPanelOpen] = useState(true);
+  const [activeView, setActiveView] = useState<LibraryView>({ type: "all" });
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortField, setSortField] = useState<SortField>(() => {
+    const saved = localStorage.getItem("hamzahxvi_sort_field");
+    if (
+      saved === "custom" ||
+      saved === "title" ||
+      saved === "recent" ||
+      saved === "artist" ||
+      saved === "album" ||
+      saved === "duration"
+    ) {
+      return saved;
+    }
+    return "custom";
+  });
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() => {
+    const saved = localStorage.getItem("hamzahxvi_sort_dir");
+    return saved === "desc" ? "desc" : "asc";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("hamzahxvi_sort_field", sortField);
+    localStorage.setItem("hamzahxvi_sort_dir", sortDirection);
+  }, [sortField, sortDirection]);
+
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const lastClickedIndexRef = useRef<number | null>(null);
+
+  // Centered popup modal for editing track details (single or batch)
+  const [editorTrackPaths, setEditorTrackPaths] = useState<string[] | null>(null);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+
+  const [isScanning, setIsScanning] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const [playback, setPlayback] = useState<PlaybackState>(INITIAL_PLAYBACK);
+
+  // Multi-language Lyrics Studio modal
+  const [lyricsStudio, setLyricsStudio] = useState<{
+    trackPath: string;
+    layout: "single" | "side-by-side";
+  } | null>(null);
+
+  // MP3 Downloader state
+  const [downloaderStatus, setDownloaderStatus] = useState<DownloaderStatus | null>(null);
+  const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
+  const [setupProgress, setSetupProgress] = useState<SetupProgressEvent | null>(null);
+  const seenCompletedJobsRef = useRef<Set<string>>(new Set());
+
+  const applySnapshot = useCallback(
+    (snapshot: { folders: string[]; tracks: Track[]; playlists: Playlist[] }) => {
+      setFolders(snapshot.folders);
+      setTracks(snapshot.tracks);
+      setPlaylists(snapshot.playlists);
+    },
+    []
+  );
+
+  // Initial load + Rust event subscriptions
+  useEffect(() => {
+    let mounted = true;
+    const unlisteners: Array<() => void> = [];
+
+    (async () => {
+      try {
+        const [snapshot, pbState, dlStatus, dlJobs] = await Promise.all([
+          api.getLibrary(),
+          api.getPlaybackState(),
+          api.getDownloaderStatus(),
+          api.getDownloadJobs(),
+        ]);
+        if (mounted) {
+          applySnapshot(snapshot);
+          setPlayback(pbState);
+          setDownloaderStatus(dlStatus);
+          setDownloadJobs(dlJobs);
+          dlJobs.forEach((j) => {
+            if (j.status === "completed") seenCompletedJobsRef.current.add(j.id);
+          });
+        }
+      } catch (err) {
+        if (mounted) {
+          setErrorBanner(`Failed to initialize library: ${String(err)}`);
+        }
+      }
+
+      const [unState, unPos, unLib, unJobs, unSetup] = await Promise.all([
+        api.onPlaybackState((state) => {
+          if (mounted) setPlayback(state);
+        }),
+        api.onPlaybackPosition((pos) => {
+          if (mounted) {
+            setPlayback((prev) => ({
+              ...prev,
+              positionMs: pos.positionMs,
+              durationMs: pos.durationMs > 0 ? pos.durationMs : prev.durationMs,
+              isPlaying: pos.isPlaying,
+            }));
+          }
+        }),
+        api.onLibraryUpdated((snapshot) => {
+          if (mounted) applySnapshot(snapshot);
+        }),
+        api.onDownloadJobs((jobs) => {
+          if (!mounted) return;
+          setDownloadJobs(jobs);
+          let hasNewCompletion = false;
+          for (const job of jobs) {
+            if (
+              job.status === "completed" &&
+              !seenCompletedJobsRef.current.has(job.id)
+            ) {
+              seenCompletedJobsRef.current.add(job.id);
+              hasNewCompletion = true;
+            }
+          }
+          if (hasNewCompletion) {
+            api
+              .rescanLibrary()
+              .then((snap) => {
+                if (mounted) applySnapshot(snap);
+              })
+              .catch(console.error);
+          }
+        }),
+        api.onDownloaderSetup((ev) => {
+          if (mounted) setSetupProgress(ev);
+        }),
+      ]);
+
+      if (mounted) {
+        unlisteners.push(unState, unPos, unLib, unJobs, unSetup);
+      } else {
+        unState();
+        unPos();
+        unLib();
+        unJobs();
+        unSetup();
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [applySnapshot]);
+
+  // Global in-window keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if (isTyping) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        api.togglePlayPause().catch(console.error);
+      } else if (e.ctrlKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        api.nextTrack().catch(console.error);
+      } else if (e.ctrlKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        api.previousTrack().catch(console.error);
+      } else if (e.key === "Escape") {
+        if (lyricsStudio) {
+          setLyricsStudio(null);
+        } else if (editorTrackPaths) {
+          setEditorTrackPaths(null);
+        } else {
+          setSelectedPaths(new Set());
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lyricsStudio, editorTrackPaths]);
+
+  const trackByPath = useMemo(() => {
+    const map = new Map<string, Track>();
+    for (const t of tracks) {
+      map.set(t.path, t);
+    }
+    return map;
+  }, [tracks]);
+
+  const favouritesCount = useMemo(
+    () => tracks.reduce((acc, t) => acc + (t.isFavourite ? 1 : 0), 0),
+    [tracks]
+  );
+
+  const downloadedTracksAll = useMemo(() => {
+    const dlFolder = downloaderStatus?.downloadFolder;
+    if (!dlFolder) return [];
+    return tracks.filter((t) => isPathInsideFolder(t.path, dlFolder));
+  }, [tracks, downloaderStatus?.downloadFolder]);
+
+  const activeDownloadsCount = useMemo(
+    () =>
+      downloadJobs.filter(
+        (j) =>
+          j.status === "queued" ||
+          j.status === "downloading" ||
+          j.status === "converting"
+      ).length,
+    [downloadJobs]
+  );
+
+  const folderTree = useMemo(() => buildFolderTree(folders, tracks), [folders, tracks]);
+
+  const activePlaylist = useMemo(
+    () =>
+      activeView.type === "playlist"
+        ? playlists.find((p) => p.id === activeView.id) ?? null
+        : null,
+    [activeView, playlists]
+  );
+
+  // Visible tracks for current view + search + sort
+  const visibleTracks = useMemo(() => {
+    let base: Track[];
+    switch (activeView.type) {
+      case "all":
+        base = tracks;
+        break;
+      case "favourites":
+        base = tracks.filter((t) => t.isFavourite);
+        break;
+      case "downloads":
+        base = downloadedTracksAll;
+        break;
+      case "folder":
+        base = tracks.filter((t) => isPathInsideFolder(t.path, activeView.path));
+        break;
+      case "playlist": {
+        if (!activePlaylist) {
+          base = [];
+        } else {
+          base = activePlaylist.trackPaths
+            .map((p) => trackByPath.get(p))
+            .filter((t): t is Track => t !== undefined);
+        }
+        break;
+      }
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? base.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.artist.toLowerCase().includes(q) ||
+            t.album.toLowerCase().includes(q)
+        )
+      : [...base];
+
+    if (activeView.type === "downloads") {
+      filtered.sort((a, b) => b.modifiedMs - a.modifiedMs);
+      return filtered;
+    }
+
+    if (sortField === "custom") {
+      // Playlists already come in exact playlist_tracks.position order
+      if (activeView.type !== "playlist") {
+        filtered.sort((a, b) => a.customOrder - b.customOrder);
+      }
+      return filtered;
+    }
+
+    const dir = sortDirection === "asc" ? 1 : -1;
+    filtered.sort((a, b) => {
+      switch (sortField) {
+        case "title":
+          return a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) * dir;
+        case "recent": {
+          const aTime = a.addedAt || a.modifiedMs;
+          const bTime = b.addedAt || b.modifiedMs;
+          return (aTime - bTime) * dir;
+        }
+        case "artist": {
+          const cmp = a.artist.localeCompare(b.artist, undefined, { sensitivity: "base" });
+          if (cmp !== 0) return cmp * dir;
+          return a.album.localeCompare(b.album, undefined, { sensitivity: "base" }) * dir;
+        }
+        case "album": {
+          const cmp = a.album.localeCompare(b.album, undefined, { sensitivity: "base" });
+          if (cmp !== 0) return cmp * dir;
+          return a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) * dir;
+        }
+        case "duration":
+          return (a.durationMs - b.durationMs) * dir;
+      }
+    });
+
+    return filtered;
+  }, [
+    activeView,
+    activePlaylist,
+    tracks,
+    downloadedTracksAll,
+    trackByPath,
+    searchQuery,
+    sortField,
+    sortDirection,
+  ]);
+
+  const currentPlayingTrack = useMemo(
+    () => (playback.currentPath ? trackByPath.get(playback.currentPath) ?? null : null),
+    [playback.currentPath, trackByPath]
+  );
+
+  const selectedTracks = useMemo(() => {
+    if (selectedPaths.size === 0) return [];
+    const list: Track[] = [];
+    for (const p of selectedPaths) {
+      const t = trackByPath.get(p);
+      if (t) list.push(t);
+    }
+    return list;
+  }, [selectedPaths, trackByPath]);
+
+  const editorTracks = useMemo(() => {
+    if (!editorTrackPaths || editorTrackPaths.length === 0) return [];
+    return editorTrackPaths
+      .map((p) => trackByPath.get(p))
+      .filter((t): t is Track => t !== undefined);
+  }, [editorTrackPaths, trackByPath]);
+
+  const lyricsStudioTrack = useMemo(
+    () => (lyricsStudio ? trackByPath.get(lyricsStudio.trackPath) ?? null : null),
+    [lyricsStudio, trackByPath]
+  );
+
+  const viewHeader = useMemo(() => {
+    const totalMs = visibleTracks.reduce((acc, t) => acc + t.durationMs, 0);
+    const countLabel = `${visibleTracks.length} ${
+      visibleTracks.length === 1 ? "track" : "tracks"
+    }${visibleTracks.length > 0 ? ` · ${formatTotalDuration(totalMs)}` : ""}`;
+
+    switch (activeView.type) {
+      case "all":
+        return { title: "All Tracks", subtitle: countLabel };
+      case "favourites":
+        return { title: "Favourites", subtitle: countLabel };
+      case "downloads":
+        return {
+          title: "MP3 Downloader",
+          subtitle: `${countLabel} in Downloads folder`,
+        };
+      case "folder":
+        return {
+          title: getFolderDisplayName(activeView.path),
+          subtitle: `${countLabel} · ${activeView.path}`,
+        };
+      case "playlist":
+        return {
+          title: activePlaylist?.name ?? "Playlist",
+          subtitle: countLabel,
+        };
+    }
+  }, [activeView, activePlaylist, visibleTracks]);
+
+  // Handlers
+  const handleSelectView = useCallback((view: LibraryView) => {
+    setActiveView(view);
+    setSelectedPaths(new Set());
+    lastClickedIndexRef.current = null;
+  }, []);
+
+  const handleAddMusicFolder = useCallback(async () => {
+    try {
+      const folder = await pickMusicFolder();
+      if (!folder) return;
+      setIsScanning(true);
+      setErrorBanner(null);
+      const snapshot = await api.addMusicFolder(folder);
+      applySnapshot(snapshot);
+    } catch (err) {
+      setErrorBanner(`Failed to add music folder: ${String(err)}`);
+    } finally {
+      setIsScanning(false);
+    }
+  }, [applySnapshot]);
+
+  const handleRescan = useCallback(async () => {
+    setIsScanning(true);
+    setErrorBanner(null);
+    try {
+      const snapshot = await api.rescanLibrary();
+      applySnapshot(snapshot);
+    } catch (err) {
+      setErrorBanner(`Rescan failed: ${String(err)}`);
+    } finally {
+      setIsScanning(false);
+    }
+  }, [applySnapshot]);
+
+  const handleToggleFavourite = useCallback(async (path: string) => {
+    try {
+      const isFav = await api.toggleFavourite(path);
+      setTracks((prev) =>
+        prev.map((t) => (t.path === path ? { ...t, isFavourite: isFav } : t))
+      );
+    } catch (err) {
+      setErrorBanner(`Failed to update favourite: ${String(err)}`);
+    }
+  }, []);
+
+  const handleCreatePlaylist = useCallback(async (name: string) => {
+    try {
+      const created = await api.createPlaylist(name);
+      setPlaylists((prev) => [...prev, created]);
+    } catch (err) {
+      setErrorBanner(`Failed to create playlist: ${String(err)}`);
+    }
+  }, []);
+
+  const handleUpdatePlaylistDetails = useCallback(async (update: PlaylistUpdate) => {
+    const updated = await api.updatePlaylistDetails(update);
+    setPlaylists((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }, []);
+
+  const handleDeletePlaylist = useCallback(
+    async (id: number) => {
+      try {
+        await api.deletePlaylist(id);
+        setPlaylists((prev) => prev.filter((p) => p.id !== id));
+        if (activeView.type === "playlist" && activeView.id === id) {
+          setActiveView({ type: "all" });
+        }
+      } catch (err) {
+        setErrorBanner(`Failed to delete playlist: ${String(err)}`);
+      }
+    },
+    [activeView]
+  );
+
+  const handleAddToPlaylist = useCallback(async (playlistId: number, paths: string[]) => {
+    try {
+      await api.addTracksToPlaylist(playlistId, paths);
+      setPlaylists((prev) =>
+        prev.map((p) => {
+          if (p.id !== playlistId) return p;
+          const existing = new Set(p.trackPaths);
+          const merged = [...p.trackPaths];
+          for (const path of paths) {
+            if (!existing.has(path)) {
+              existing.add(path);
+              merged.push(path);
+            }
+          }
+          return { ...p, trackPaths: merged };
+        })
+      );
+    } catch (err) {
+      setErrorBanner(`Failed to add tracks to playlist: ${String(err)}`);
+    }
+  }, []);
+
+  const handleCreatePlaylistAndAdd = useCallback(
+    async (name: string, paths: string[]) => {
+      try {
+        const created = await api.createPlaylist(name);
+        await api.addTracksToPlaylist(created.id, paths);
+        setPlaylists((prev) => [...prev, { ...created, trackPaths: [...paths] }]);
+      } catch (err) {
+        setErrorBanner(`Failed to create playlist: ${String(err)}`);
+      }
+    },
+    []
+  );
+
+  const handleRemoveFromPlaylist = useCallback(async (playlistId: number, path: string) => {
+    try {
+      await api.removeTrackFromPlaylist(playlistId, path);
+      setPlaylists((prev) =>
+        prev.map((p) =>
+          p.id === playlistId
+            ? { ...p, trackPaths: p.trackPaths.filter((tp) => tp !== path) }
+            : p
+        )
+      );
+    } catch (err) {
+      setErrorBanner(`Failed to remove track from playlist: ${String(err)}`);
+    }
+  }, []);
+
+  const handleSelectTrack = useCallback(
+    (path: string, index: number, modifiers: { ctrl: boolean; shift: boolean }) => {
+      if (modifiers.shift && lastClickedIndexRef.current !== null) {
+        const start = Math.min(lastClickedIndexRef.current, index);
+        const end = Math.max(lastClickedIndexRef.current, index);
+        const range = visibleTracks.slice(start, end + 1).map((t) => t.path);
+        setSelectedPaths((prev) => {
+          const next = modifiers.ctrl ? new Set(prev) : new Set<string>();
+          range.forEach((p) => next.add(p));
+          return next;
+        });
+      } else if (modifiers.ctrl) {
+        setSelectedPaths((prev) => {
+          const next = new Set(prev);
+          if (next.has(path)) next.delete(path);
+          else next.add(path);
+          return next;
+        });
+        lastClickedIndexRef.current = index;
+      } else {
+        setSelectedPaths(new Set([path]));
+        lastClickedIndexRef.current = index;
+      }
+    },
+    [visibleTracks]
+  );
+
+  const handlePlayTrack = useCallback(
+    async (track: Track) => {
+      try {
+        const queue = visibleTracks.map((t) => t.path);
+        await api.playTrack(track.path, queue);
+      } catch (err) {
+        setErrorBanner(`Playback error: ${String(err)}`);
+      }
+    },
+    [visibleTracks]
+  );
+
+  const handleSaveTrackTags = useCallback(async (update: TagUpdate) => {
+    const updated = await api.saveTrackTags(update);
+    const normUpdated = normalizePath(updated.path);
+    setTracks((prev) =>
+      prev.map((t) => (normalizePath(t.path) === normUpdated ? updated : t))
+    );
+  }, []);
+
+  const handleBatchSaveTags = useCallback(async (update: BatchTagUpdate) => {
+    const updatedList = await api.batchSaveTags(update);
+    const updatedMap = new Map(updatedList.map((t) => [normalizePath(t.path), t]));
+    setTracks((prev) => prev.map((t) => updatedMap.get(normalizePath(t.path)) ?? t));
+  }, []);
+
+  const handleBatchFetchLyrics = useCallback(
+    async (request: BatchFetchLyricsRequest) => {
+      const summary = await api.batchFetchLyrics(request);
+      if (summary.updatedTracks.length > 0) {
+        const updatedMap = new Map(
+          summary.updatedTracks.map((t) => [normalizePath(t.path), t])
+        );
+        setTracks((prev) =>
+          prev.map((t) => updatedMap.get(normalizePath(t.path)) ?? t)
+        );
+      }
+      return summary;
+    },
+    []
+  );
+
+  const handleQuickFetchLyrics = useCallback(
+    async (track: Track): Promise<boolean> => {
+      const summary = await handleBatchFetchLyrics({
+        paths: [track.path],
+        overwriteExisting: false,
+        translateToCode: "en",
+        translateToLabel: "English",
+        includeRomaji: true,
+      });
+      return summary.fetchedCount > 0;
+    },
+    [handleBatchFetchLyrics]
+  );
+
+  // Downloader handlers
+  const handleRefreshDownloaderStatus = useCallback(async () => {
+    const status = await api.getDownloaderStatus();
+    setDownloaderStatus(status);
+  }, []);
+
+  const handleChangeDownloadFolder = useCallback(
+    async (path: string) => {
+      const status = await api.setDownloadFolder(path);
+      setDownloaderStatus(status);
+      const snapshot = await api.getLibrary();
+      applySnapshot(snapshot);
+    },
+    [applySnapshot]
+  );
+
+  const handleInstallTools = useCallback(async () => {
+    const status = await api.installDownloaderTools();
+    setDownloaderStatus(status);
+  }, []);
+
+  const handleUpdateYtDlp = useCallback(async () => {
+    const msg = await api.updateYtDlp();
+    const status = await api.getDownloaderStatus();
+    setDownloaderStatus(status);
+    return msg;
+  }, []);
+
+  const handleEnqueueDownloads = useCallback(
+    async (urls: string[], quality: string, allowPlaylist: boolean) => {
+      const jobs = await api.enqueueMp3Downloads({ urls, quality, allowPlaylist });
+      setDownloadJobs(jobs);
+    },
+    []
+  );
+
+  const handleClearFinishedJobs = useCallback(async () => {
+    const jobs = await api.clearFinishedDownloads();
+    setDownloadJobs(jobs);
+  }, []);
+
+  const handleMoveTrack = useCallback(
+    async (trackPath: string, destFolder: string) => {
+      const snapshot = await api.moveTrackToFolder(trackPath, destFolder);
+      applySnapshot(snapshot);
+      setSelectedPaths(new Set());
+    },
+    [applySnapshot]
+  );
+
+  const handleDeleteTrack = useCallback(
+    async (trackPath: string) => {
+      const snapshot = await api.deleteTrackFile(trackPath);
+      applySnapshot(snapshot);
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        next.delete(trackPath);
+        return next;
+      });
+    },
+    [applySnapshot]
+  );
+
+  const handleToggleSort = useCallback((field: SortField) => {
+    if (field === "custom") {
+      setSortField("custom");
+      setSortDirection("asc");
+      return;
+    }
+    setSortField((prevField) => {
+      if (prevField === field) {
+        setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
+        return prevField;
+      }
+      setSortDirection(field === "recent" ? "desc" : "asc");
+      return field;
+    });
+  }, []);
+
+  const handleReorderFolders = useCallback((orderedPaths: string[]) => {
+    setFolders(orderedPaths);
+    api.reorderFolders(orderedPaths).catch((err) => {
+      setErrorBanner(`Failed to save folder order: ${String(err)}`);
+    });
+  }, []);
+
+  const handleReorderPlaylists = useCallback((orderedIds: number[]) => {
+    setPlaylists((prev) => {
+      const map = new Map(prev.map((p) => [p.id, p]));
+      const next = orderedIds
+        .map((id) => map.get(id))
+        .filter((p): p is Playlist => p !== undefined);
+      return next.length === prev.length ? next : prev;
+    });
+    api.reorderPlaylists(orderedIds).catch((err) => {
+      setErrorBanner(`Failed to save playlist order: ${String(err)}`);
+    });
+  }, []);
+
+  const handleReorderTracks = useCallback(
+    (fromIndex: number, insertIndex: number) => {
+      const reorderedVisible = reorderByInsertion(
+        visibleTracks,
+        fromIndex,
+        insertIndex
+      );
+      if (reorderedVisible === visibleTracks) return;
+
+      if (activeView.type === "playlist" && activePlaylist) {
+        const newPaths = reorderedVisible.map((t) => t.path);
+        const playlistId = activePlaylist.id;
+        setPlaylists((prev) =>
+          prev.map((p) =>
+            p.id === playlistId ? { ...p, trackPaths: newPaths } : p
+          )
+        );
+        setSortField("custom");
+        setSortDirection("asc");
+        api.reorderPlaylistTracks(playlistId, newPaths).catch((err) => {
+          setErrorBanner(`Failed to save playlist track order: ${String(err)}`);
+        });
+        return;
+      }
+
+      // Library view (All Tracks / Favourites / Folder): slot reordered subset back into full order
+      const visiblePathSet = new Set(visibleTracks.map((t) => t.path));
+      const baseOrdered = [...tracks].sort((a, b) => a.customOrder - b.customOrder);
+      let visCursor = 0;
+      const merged = baseOrdered.map((t) => {
+        if (visiblePathSet.has(t.path)) {
+          return reorderedVisible[visCursor++];
+        }
+        return t;
+      });
+      const updatedWithOrder = merged.map((t, idx) => ({
+        ...t,
+        customOrder: idx,
+      }));
+      setTracks(updatedWithOrder);
+      setSortField("custom");
+      setSortDirection("asc");
+      api
+        .reorderTracks(updatedWithOrder.map((t) => t.path))
+        .catch((err) => {
+          setErrorBanner(`Failed to save custom song order: ${String(err)}`);
+        });
+    },
+    [visibleTracks, activeView, activePlaylist, tracks]
+  );
+
+  const handleCycleRepeat = useCallback(() => {
+    const order: RepeatMode[] = ["off", "all", "one"];
+    const next = order[(order.indexOf(playback.repeatMode) + 1) % order.length];
+    api.setRepeatMode(next).catch(console.error);
+  }, [playback.repeatMode]);
+
+  const handleEditTrackDetails = useCallback((paths: string[]) => {
+    if (paths.length === 0) return;
+    setSelectedPaths(new Set(paths));
+    setEditorTrackPaths(paths);
+  }, []);
+
+  const handleFocusCurrentLyrics = useCallback(() => {
+    if (!currentPlayingTrack) return;
+    setLyricsPanelOpen(true);
+  }, [currentPlayingTrack]);
+
+  const handleOpenTrackLyrics = useCallback(
+    (path: string) => {
+      const target = trackByPath.get(path);
+      if (!target) return;
+      setLyricsStudio({
+        trackPath: target.path,
+        layout: target.lyricEntries.length >= 2 ? "side-by-side" : "single",
+      });
+    },
+    [trackByPath]
+  );
+
+  const handleOpenLyricsForCurrent = useCallback(() => {
+    const target = currentPlayingTrack ?? selectedTracks[0] ?? null;
+    if (!target) return;
+    setLyricsStudio({
+      trackPath: target.path,
+      layout: target.lyricEntries.length >= 2 ? "side-by-side" : "single",
+    });
+  }, [currentPlayingTrack, selectedTracks]);
+
+  const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden border border-slate-800/70">
+      {/* Custom Dark Window Title Bar */}
+      <TitleBar />
+
+      {/* Main Workspace */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* Left Collapsible Sidebar */}
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          activeView={activeView}
+          onSelectView={handleSelectView}
+          totalTrackCount={tracks.length}
+          favouritesCount={favouritesCount}
+          downloadedCount={downloadedTracksAll.length}
+          activeDownloadsCount={activeDownloadsCount}
+          folderTree={folderTree}
+          playlists={playlists}
+          isScanning={isScanning}
+          onAddMusicFolder={handleAddMusicFolder}
+          onCreatePlaylist={handleCreatePlaylist}
+          onReorderFolders={handleReorderFolders}
+          onReorderPlaylists={handleReorderPlaylists}
+        />
+
+        {/* Main Center Panel */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0">
+          <TopBar
+            title={viewHeader.title}
+            subtitle={viewHeader.subtitle}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            isScanning={isScanning}
+            onRescan={handleRescan}
+            onOpenSync={() => setSyncModalOpen(true)}
+            lyricsPanelOpen={lyricsPanelOpen}
+            onToggleLyricsPanel={() => setLyricsPanelOpen((o) => !o)}
+            selectedCount={selectedPaths.size}
+          />
+
+          {errorBanner && (
+            <div className="px-5 py-2 bg-rose-500/15 border-b border-rose-500/30 text-xs text-rose-200 flex items-center justify-between gap-3 shrink-0">
+              <span className="truncate">{errorBanner}</span>
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                className="text-rose-300 hover:text-rose-100 font-medium shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {activeView.type === "downloads" ? (
+            <DownloaderView
+              status={downloaderStatus}
+              jobs={downloadJobs}
+              setupProgress={setupProgress}
+              libraryFolders={folders}
+              downloadedTracks={visibleTracks}
+              currentPlayingPath={playback.currentPath}
+              isPlaying={playback.isPlaying}
+              selectedPaths={selectedPaths}
+              playlists={playlists}
+              onRefreshStatus={handleRefreshDownloaderStatus}
+              onChangeDownloadFolder={handleChangeDownloadFolder}
+              onInstallTools={handleInstallTools}
+              onUpdateYtDlp={handleUpdateYtDlp}
+              onEnqueueDownloads={handleEnqueueDownloads}
+              onClearFinishedJobs={handleClearFinishedJobs}
+              onSelectTrack={handleSelectTrack}
+              onPlayTrack={handlePlayTrack}
+              onEditTrackDetails={handleEditTrackDetails}
+              onOpenTrackLyrics={handleOpenTrackLyrics}
+              onToggleFavourite={handleToggleFavourite}
+              onAddToPlaylist={handleAddToPlaylist}
+              onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+              onMoveTrack={handleMoveTrack}
+              onDeleteTrack={handleDeleteTrack}
+            />
+          ) : (
+            <>
+              {activePlaylist && (
+                <PlaylistHeader
+                  playlist={activePlaylist}
+                  allTracks={tracks}
+                  trackCount={visibleTracks.length}
+                  totalDurationMs={visibleTracks.reduce(
+                    (acc, t) => acc + t.durationMs,
+                    0
+                  )}
+                  onPlayAll={() => {
+                    if (visibleTracks[0]) handlePlayTrack(visibleTracks[0]);
+                  }}
+                  onAddTracks={handleAddToPlaylist}
+                  onUpdatePlaylist={handleUpdatePlaylistDetails}
+                  onDeletePlaylist={handleDeletePlaylist}
+                />
+              )}
+              <TrackList
+                tracks={visibleTracks}
+                hasFolders={folders.length > 0}
+                currentPlayingPath={playback.currentPath}
+                isPlaying={playback.isPlaying}
+                selectedPaths={selectedPaths}
+                onSelectTrack={handleSelectTrack}
+                onPlayTrack={handlePlayTrack}
+                onEditTrackDetails={handleEditTrackDetails}
+                onOpenTrackLyrics={handleOpenTrackLyrics}
+                onToggleFavourite={handleToggleFavourite}
+                playlists={playlists}
+                activePlaylistId={activeView.type === "playlist" ? activeView.id : null}
+                onAddToPlaylist={handleAddToPlaylist}
+                onRemoveFromPlaylist={handleRemoveFromPlaylist}
+                onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+                onAddMusicFolder={handleAddMusicFolder}
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onToggleSort={handleToggleSort}
+                onReorderTracks={handleReorderTracks}
+                searchQuery={searchQuery}
+              />
+            </>
+          )}
+        </main>
+
+        {/* Right Read-Only Lyrics Panel */}
+        {lyricsPanelOpen && (
+          <LyricsSidebar
+            track={lyricsSidebarTrack}
+            onOpenSideBySide={(track) =>
+              setLyricsStudio({
+                trackPath: track.path,
+                layout: "side-by-side",
+              })
+            }
+            onQuickFetchLyrics={handleQuickFetchLyrics}
+            onClose={() => setLyricsPanelOpen(false)}
+          />
+        )}
+      </div>
+
+      {/* Centered Popup Modal for Editing Song Details & Multi-Language Lyrics */}
+      {editorTracks.length > 0 && (
+        <TrackEditorModal
+          tracks={editorTracks}
+          onSaveTrackTags={handleSaveTrackTags}
+          onBatchSaveTags={handleBatchSaveTags}
+          onBatchFetchLyrics={handleBatchFetchLyrics}
+          onOpenLyricsStudio={(track, layout) =>
+            setLyricsStudio({ trackPath: track.path, layout })
+          }
+          onClose={() => setEditorTrackPaths(null)}
+        />
+      )}
+
+      {/* Multi-Language / Side-by-Side Lyrics Studio Modal */}
+      {lyricsStudioTrack && lyricsStudio && (
+        <LyricsStudio
+          track={lyricsStudioTrack}
+          initialLayout={lyricsStudio.layout}
+          onSaveTrackTags={handleSaveTrackTags}
+          onClose={() => setLyricsStudio(null)}
+        />
+      )}
+
+      {/* Portable Library Sync Modal */}
+      {syncModalOpen && (
+        <SyncModal
+          onLibrarySynced={applySnapshot}
+          onClose={() => setSyncModalOpen(false)}
+        />
+      )}
+
+      {/* Fixed Bottom Playback Bar */}
+      <PlaybackBar
+        currentTrack={currentPlayingTrack}
+        playback={playback}
+        onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
+        onNext={() => api.nextTrack().catch(console.error)}
+        onPrevious={() => api.previousTrack().catch(console.error)}
+        onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
+        onVolumeChange={(v) => api.setVolume(v).catch(console.error)}
+        onToggleShuffle={() => api.setShuffle(!playback.shuffle).catch(console.error)}
+        onCycleRepeat={handleCycleRepeat}
+        onToggleFavourite={handleToggleFavourite}
+        onInspectCurrent={handleFocusCurrentLyrics}
+        onOpenLyrics={handleOpenLyricsForCurrent}
+      />
+    </div>
+  );
+};
+
+export default App;

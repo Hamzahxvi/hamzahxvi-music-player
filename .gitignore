@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+dist-ssr/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Personal Windows shortcuts (contain machine-specific absolute paths)
+*.lnk
+
+# Local database / runtime files
+*.db
+*.db-wal
+*.db-shm
+hamzahxvi-sync.json
+
+# Environment & Editor files
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+*.log
