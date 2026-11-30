@@ -402,7 +402,7 @@ struct NowPlayingSheet: View {
     }
 }
 
-final class LyricsScrollSyncCoordinator: NSObject, ObservableObject, UIScrollViewDelegate {
+final class LyricsScrollSyncCoordinator: NSObject, ObservableObject, UITextViewDelegate {
     var syncEnabled = true
     weak var leftTextView: UITextView?
     weak var rightTextView: UITextView?
