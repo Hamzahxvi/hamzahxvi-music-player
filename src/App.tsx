@@ -142,19 +142,9 @@ export const App: React.FC = () => {
         }
       }
 
-      const [unState, unPos, unLib, unJobs, unSetup] = await Promise.all([
+      const [unState, unLib, unJobs, unSetup] = await Promise.all([
         api.onPlaybackState((state) => {
           if (mounted) setPlayback(state);
-        }),
-        api.onPlaybackPosition((pos) => {
-          if (mounted) {
-            setPlayback((prev) => ({
-              ...prev,
-              positionMs: pos.positionMs,
-              durationMs: pos.durationMs > 0 ? pos.durationMs : prev.durationMs,
-              isPlaying: pos.isPlaying,
-            }));
-          }
         }),
         api.onLibraryUpdated((snapshot) => {
           if (mounted) applySnapshot(snapshot);
@@ -187,10 +177,9 @@ export const App: React.FC = () => {
       ]);
 
       if (mounted) {
-        unlisteners.push(unState, unPos, unLib, unJobs, unSetup);
+        unlisteners.push(unState, unLib, unJobs, unSetup);
       } else {
         unState();
-        unPos();
         unLib();
         unJobs();
         unSetup();

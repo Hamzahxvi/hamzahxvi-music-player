@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -265,7 +265,7 @@ fun HamzahxviApp(
                     val items = listOf(
                         BottomTab.SONGS to Icons.Default.LibraryMusic,
                         BottomTab.FOLDERS to Icons.Default.Folder,
-                        BottomTab.PLAYLISTS to Icons.Default.QueueMusic,
+                        BottomTab.PLAYLISTS to Icons.AutoMirrored.Filled.QueueMusic,
                         BottomTab.DOWNLOAD to Icons.Default.Download,
                         BottomTab.SYNC to Icons.Default.Sync,
                     )

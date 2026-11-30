@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Heart,
   Languages,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
-import { getCoverUrl } from "../lib/api";
+import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
 
 interface PlaybackBarProps {
@@ -49,11 +49,40 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   onOpenLyrics,
 }) => {
   const [draggingSeek, setDraggingSeek] = useState<number | null>(null);
+  const [livePosMs, setLivePosMs] = useState<number>(playback.positionMs);
+  const [liveDurationMs, setLiveDurationMs] = useState<number>(playback.durationMs);
   const lastNonZeroVolume = useRef<number>(0.85);
 
+  // Sync local seek bar when playback state changes (track switch, seek, pause/play)
+  useEffect(() => {
+    setLivePosMs(playback.positionMs);
+    setLiveDurationMs(playback.durationMs);
+  }, [playback.currentPath, playback.positionMs, playback.durationMs]);
+
+  // Listen to 250ms position ticks locally so App/Sidebar/TrackList don't re-render while playing
+  useEffect(() => {
+    let mounted = true;
+    let unlisten: (() => void) | null = null;
+    api
+      .onPlaybackPosition((pos) => {
+        if (!mounted) return;
+        setLivePosMs(pos.positionMs);
+        if (pos.durationMs > 0) setLiveDurationMs(pos.durationMs);
+      })
+      .then((fn) => {
+        if (mounted) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, []);
+
   const durationMs =
-    playback.durationMs > 0 ? playback.durationMs : currentTrack?.durationMs ?? 0;
-  const displayedPos = draggingSeek !== null ? draggingSeek : playback.positionMs;
+    liveDurationMs > 0 ? liveDurationMs : currentTrack?.durationMs ?? 0;
+  const displayedPos = draggingSeek !== null ? draggingSeek : livePosMs;
   const seekPercent =
     durationMs > 0 ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100)) : 0;
 

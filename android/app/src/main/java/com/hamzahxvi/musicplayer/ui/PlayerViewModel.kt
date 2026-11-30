@@ -270,8 +270,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     currentLyrics = if (currentStillExists) it.currentLyrics else emptyList(),
                 )
             }
-            if (currentStillExists && prevCurrent != null) {
-                loadLyricsForTrackKey(prevCurrent)
+            if (currentStillExists) {
+                prevCurrent?.let { loadLyricsForTrackKey(it) }
             }
         }
     }

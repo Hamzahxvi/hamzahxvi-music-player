@@ -109,16 +109,6 @@ async fn add_music_folder(
 }
 
 #[tauri::command]
-async fn remove_music_folder(
-    path: String,
-    state: State<'_, AppState>,
-) -> Result<LibrarySnapshot, String> {
-    let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
-    db.remove_folder(&path)?;
-    db.get_library_snapshot()
-}
-
-#[tauri::command]
 async fn rescan_library(state: State<'_, AppState>) -> Result<LibrarySnapshot, String> {
     let folders = {
         let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
@@ -953,7 +943,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library,
             add_music_folder,
-            remove_music_folder,
             rescan_library,
             toggle_favourite,
             create_playlist,

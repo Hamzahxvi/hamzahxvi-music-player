@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,7 +131,7 @@ fun PlaylistCoverBox(
     var bitmap by remember(path) { mutableStateOf<Bitmap?>(path?.let { playlistCoverCache.get(it) }) }
 
     LaunchedEffect(path) {
-        if (path == null || coverFile == null || !coverFile.isFile) {
+        if (coverFile == null || path == null || !coverFile.isFile) {
             bitmap = null
         } else {
             playlistCoverCache.get(path)?.let {
@@ -177,7 +177,7 @@ fun PlaylistCoverBox(
             )
         } else {
             Icon(
-                imageVector = Icons.Default.QueueMusic,
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = AppColors.Slate700,
                 modifier = Modifier.size(size * 0.45f),
