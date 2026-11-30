@@ -1,0 +1,459 @@
+import SwiftUI
+import UIKit
+
+struct NowPlayingSheet: View {
+    @ObservedObject var vm: LibraryViewModel
+    let track: Track
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var showLyricsView = false
+    @State private var sideBySide = false
+    @State private var syncScroll = true
+    @State private var selectedLang = ""
+    @State private var leftLang = ""
+    @State private var rightLang = ""
+    @State private var showOnlineLyricsSheet = false
+    @State private var isDraggingSeek = false
+    @State private var dragSeekSec: Double = 0
+
+    @StateObject private var syncCoordinator = LyricsScrollSyncCoordinator()
+
+    private var totalDuration: Double {
+        vm.player.durationSec > 0 ? vm.player.durationSec : track.durationSec
+    }
+
+    private var displayPosition: Double {
+        isDraggingSeek ? dragSeekSec : vm.player.positionSec
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            // Top bar
+            HStack {
+                Button {
+                    if showLyricsView {
+                        showLyricsView = false
+                    } else {
+                        dismiss()
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(AppTheme.slate200)
+                        .frame(width: 36, height: 36)
+                }
+
+                Spacer()
+
+                VStack(spacing: 2) {
+                    Text(showLyricsView ? "LYRICS" : "NOW PLAYING")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundColor(AppTheme.teal400)
+                    if showLyricsView {
+                        Text(track.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(AppTheme.slate200)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    showLyricsView.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.quote")
+                            .font(.system(size: 12))
+                        Text("Lyrics")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundColor(showLyricsView ? AppTheme.teal300 : AppTheme.slate300)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(showLyricsView ? AppTheme.teal500.opacity(0.2) : AppTheme.slate900)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(showLyricsView ? AppTheme.teal500.opacity(0.5) : AppTheme.slate800, lineWidth: 1)
+                    )
+                    .cornerRadius(8)
+                }
+            }
+            .padding(.top, 8)
+
+            // Main content: Cover Art or Multi-Language Lyrics
+            if showLyricsView {
+                lyricsPane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer(minLength: 8)
+                AlbumArtView(url: track.fileURL, size: 280, cornerRadius: 16, maxDecodePx: 640)
+                Spacer(minLength: 8)
+
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(track.title)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(AppTheme.slate100)
+                            .lineLimit(2)
+                        Text("\(track.artist) · \(track.album)")
+                            .font(.system(size: 13))
+                            .foregroundColor(AppTheme.slate400)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button {
+                        vm.toggleFavourite(track.relativeKey)
+                    } label: {
+                        let isFav = vm.favourites.contains(track.relativeKey)
+                        Image(systemName: isFav ? "heart.fill" : "heart")
+                            .font(.system(size: 22))
+                            .foregroundColor(isFav ? AppTheme.teal400 : AppTheme.slate400)
+                    }
+                }
+            }
+
+            // Seek slider
+            VStack(spacing: 4) {
+                Slider(
+                    value: Binding(
+                        get: { min(displayPosition, max(totalDuration, 1)) },
+                        set: { val in
+                            isDraggingSeek = true
+                            dragSeekSec = val
+                        }
+                    ),
+                    in: 0...max(totalDuration, 1),
+                    onEditingChanged: { editing in
+                        if !editing && isDraggingSeek {
+                            vm.player.seek(to: dragSeekSec)
+                            isDraggingSeek = false
+                        }
+                    }
+                )
+                .tint(AppTheme.teal400)
+
+                HStack {
+                    Text(formatDuration(displayPosition))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(AppTheme.slate400)
+                    Spacer()
+                    Text(formatDuration(totalDuration))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(AppTheme.slate400)
+                }
+            }
+
+            // Transport controls
+            HStack {
+                Button { vm.player.toggleShuffle() } label: {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 18))
+                        .foregroundColor(vm.player.shuffleEnabled ? AppTheme.teal400 : AppTheme.slate500)
+                }
+                Spacer()
+                Button { vm.player.previousTrack() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(AppTheme.slate100)
+                }
+                Spacer()
+                Button { vm.player.togglePlayPause() } label: {
+                    ZStack {
+                        Circle()
+                            .fill(AppTheme.teal500)
+                            .frame(width: 64, height: 64)
+                        Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 26))
+                            .foregroundColor(AppTheme.slate950)
+                            .offset(x: vm.player.isPlaying ? 0 : 2)
+                    }
+                }
+                Spacer()
+                Button { vm.player.nextTrack() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(AppTheme.slate100)
+                }
+                Spacer()
+                Button { vm.player.cycleRepeatMode() } label: {
+                    Image(systemName: vm.player.repeatMode == .one ? "repeat.1" : "repeat")
+                        .font(.system(size: 18))
+                        .foregroundColor(vm.player.repeatMode != .off ? AppTheme.teal400 : AppTheme.slate500)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 20)
+        .background(AppTheme.slate950.ignoresSafeArea())
+        .onAppear { syncLanguageDefaults() }
+        .onChange(of: vm.currentLyrics) { _ in syncLanguageDefaults() }
+        .onChange(of: syncScroll) { enabled in syncCoordinator.syncEnabled = enabled }
+        .sheet(isPresented: $showOnlineLyricsSheet) {
+            onlineLyricsSheet
+        }
+    }
+
+    private func syncLanguageDefaults() {
+        let lyrics = vm.currentLyrics
+        if selectedLang.isEmpty || !lyrics.contains(where: { $0.language == selectedLang }) {
+            selectedLang = lyrics.first?.language ?? ""
+        }
+        if leftLang.isEmpty || !lyrics.contains(where: { $0.language == leftLang }) {
+            leftLang = lyrics.first?.language ?? ""
+        }
+        if rightLang.isEmpty || !lyrics.contains(where: { $0.language == rightLang }) {
+            rightLang = lyrics.count > 1 ? lyrics[1].language : (lyrics.first?.language ?? "")
+        }
+    }
+
+    private var lyricsPane: some View {
+        VStack(spacing: 0) {
+            // Toolbar
+            HStack(spacing: 6) {
+                pillButton("Single", selected: !sideBySide) { sideBySide = false }
+                if vm.currentLyrics.count >= 2 {
+                    pillButton("Side by Side", selected: sideBySide) { sideBySide = true }
+                    if sideBySide {
+                        pillButton(syncScroll ? "Sync On" : "Sync Off", selected: syncScroll) {
+                            syncScroll.toggle()
+                        }
+                    }
+                }
+                Spacer()
+                pillButton("Find Online", selected: false) {
+                    showOnlineLyricsSheet = true
+                    vm.searchOnlineLyrics(for: track)
+                }
+            }
+            .padding(10)
+
+            Divider().background(AppTheme.slate800)
+
+            if vm.currentLyrics.isEmpty {
+                VStack(spacing: 8) {
+                    Text("No lyrics saved for this song yet.")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(AppTheme.slate300)
+                    Text("Tap 'Find Online' above to search LRCLIB, or sync embedded multi-language lyrics from Windows.")
+                        .font(.system(size: 12))
+                        .foregroundColor(AppTheme.slate500)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !sideBySide || vm.currentLyrics.count < 2 {
+                if vm.currentLyrics.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(vm.currentLyrics) { entry in
+                                pillButton(entry.language, selected: entry.language == selectedLang) {
+                                    selectedLang = entry.language
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    }
+                    Divider().background(AppTheme.slate800.opacity(0.6))
+                }
+                let active = vm.currentLyrics.first(where: { $0.language == selectedLang }) ?? vm.currentLyrics[0]
+                ScrollView {
+                    Text(active.content)
+                        .font(.system(size: 15))
+                        .lineSpacing(7)
+                        .foregroundColor(AppTheme.slate200)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                }
+            } else {
+                // Side-by-Side with Smooth Bidirectional Sync Scroll
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                ForEach(vm.currentLyrics) { entry in
+                                    pillButton(entry.language, selected: entry.language == leftLang) {
+                                        leftLang = entry.language
+                                    }
+                                }
+                            }
+                            .padding(6)
+                        }
+                        Divider().background(AppTheme.slate800.opacity(0.6))
+                        let leftEntry = vm.currentLyrics.first(where: { $0.language == leftLang }) ?? vm.currentLyrics[0]
+                        SyncedLyricsTextView(
+                            text: leftEntry.content,
+                            isLeft: true,
+                            coordinator: syncCoordinator
+                        )
+                    }
+
+                    Rectangle()
+                        .fill(AppTheme.slate800)
+                        .frame(width: 1)
+
+                    VStack(spacing: 0) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                ForEach(vm.currentLyrics) { entry in
+                                    pillButton(entry.language, selected: entry.language == rightLang) {
+                                        rightLang = entry.language
+                                    }
+                                }
+                            }
+                            .padding(6)
+                        }
+                        Divider().background(AppTheme.slate800.opacity(0.6))
+                        let rightEntry = vm.currentLyrics.first(where: { $0.language == rightLang }) ?? vm.currentLyrics.last!
+                        SyncedLyricsTextView(
+                            text: rightEntry.content,
+                            isLeft: false,
+                            coordinator: syncCoordinator
+                        )
+                    }
+                }
+            }
+        }
+        .background(AppTheme.slate900)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(AppTheme.slate800, lineWidth: 1)
+        )
+        .cornerRadius(14)
+    }
+
+    private func pillButton(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .foregroundColor(selected ? AppTheme.teal300 : AppTheme.slate400)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(selected ? AppTheme.teal500.opacity(0.2) : AppTheme.slate950)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(selected ? AppTheme.teal500.opacity(0.5) : AppTheme.slate800, lineWidth: 1)
+                )
+                .cornerRadius(6)
+        }
+    }
+
+    private var onlineLyricsSheet: some View {
+        NavigationStack {
+            Group {
+                if vm.lyricsSearching {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(AppTheme.teal400)
+                        Text("Searching LRCLIB...")
+                            .font(.system(size: 13))
+                            .foregroundColor(AppTheme.slate400)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = vm.lyricsSearchError {
+                    Text(err)
+                        .font(.system(size: 13))
+                        .foregroundColor(AppTheme.rose400)
+                        .padding()
+                } else {
+                    List(vm.lyricsSearchResults) { res in
+                        Button {
+                            vm.saveOnlineLyrics(for: track.relativeKey, language: res.detectedLanguage, content: res.lyrics)
+                            showOnlineLyricsSheet = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(res.trackName)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(AppTheme.slate100)
+                                    Spacer()
+                                    Text(res.detectedLanguage)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(AppTheme.teal300)
+                                }
+                                Text(res.artistName)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(AppTheme.slate400)
+                                Text(res.lyrics.components(separatedBy: .newlines).prefix(2).joined(separator: " / "))
+                                    .font(.system(size: 11))
+                                    .foregroundColor(AppTheme.slate500)
+                                    .lineLimit(2)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .listRowBackground(AppTheme.slate900)
+                    }
+                    .scrollContentBackground(.hidden)
+                }
+            }
+            .background(AppTheme.slate950)
+            .navigationTitle("Find Online Lyrics")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showOnlineLyricsSheet = false }
+                        .foregroundColor(AppTheme.teal400)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+final class LyricsScrollSyncCoordinator: NSObject, ObservableObject, UIScrollViewDelegate {
+    var syncEnabled = true
+    weak var leftTextView: UITextView?
+    weak var rightTextView: UITextView?
+    private var isSyncing = false
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard syncEnabled, !isSyncing else { return }
+        let sourceIsLeft = (scrollView === leftTextView)
+        guard let target = sourceIsLeft ? rightTextView : leftTextView else { return }
+
+        let srcMax = scrollView.contentSize.height - scrollView.bounds.height
+        let dstMax = target.contentSize.height - target.bounds.height
+        guard srcMax > 1, dstMax > 1 else { return }
+
+        let ratio = max(0, min(1, scrollView.contentOffset.y / srcMax))
+        isSyncing = true
+        target.contentOffset.y = ratio * dstMax
+        isSyncing = false
+    }
+}
+
+struct SyncedLyricsTextView: UIViewRepresentable {
+    let text: String
+    let isLeft: Bool
+    let coordinator: LyricsScrollSyncCoordinator
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.backgroundColor = .clear
+        tv.textColor = UIColor(red: 226/255, green: 232/255, blue: 240/255, alpha: 1)
+        tv.font = .systemFont(ofSize: 13.5)
+        tv.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 16, right: 8)
+        tv.delegate = coordinator
+        if isLeft {
+            coordinator.leftTextView = tv
+        } else {
+            coordinator.rightTextView = tv
+        }
+        return tv
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        if uiView.text != text {
+            uiView.text = text
+        }
+        if isLeft {
+            coordinator.leftTextView = uiView
+        } else {
+            coordinator.rightTextView = uiView
+        }
+    }
+}

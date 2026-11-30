@@ -1,0 +1,995 @@
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum AppTab: Int {
+    case songs
+    case folders
+    case playlists
+    case sync
+}
+
+struct ContentView: View {
+    @ObservedObject var vm: LibraryViewModel
+
+    @State private var activeTab: AppTab = .songs
+    @State private var favouritesOnly = false
+    @State private var reorderSongs = false
+    @State private var reorderFolders = false
+    @State private var reorderPlaylists = false
+    @State private var showNowPlaying = false
+    @State private var showAudioImporter = false
+
+    @State private var showCreatePlaylist = false
+    @State private var editingPlaylist: Playlist? = nil
+    @State private var addingSongsToPlaylist: Playlist? = nil
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top Brand Header
+            HStack(spacing: 10) {
+                Image("LogoMark")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(AppTheme.slate800, lineWidth: 1)
+                    )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("hamzahxvi")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(AppTheme.slate100)
+                    Text("MUSIC PLAYER · \(vm.visibleTracks.count) TRACKS")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1.1)
+                        .foregroundColor(AppTheme.teal400)
+                }
+
+                Spacer()
+
+                Button {
+                    showAudioImporter = true
+                } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 18))
+                        .foregroundColor(AppTheme.slate300)
+                }
+                .padding(.trailing, 4)
+
+                Button {
+                    Task { await vm.scanLibrary() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 17))
+                        .foregroundColor(AppTheme.slate300)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(AppTheme.slate950)
+
+            // Active Tab Content
+            Group {
+                switch activeTab {
+                case .songs:
+                    songsTabView
+                case .folders:
+                    foldersTabView
+                case .playlists:
+                    playlistsTabView
+                case .sync:
+                    SyncView(vm: vm)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Floating Mini Player Bar
+            if let current = vm.player.currentTrack {
+                MiniPlayerView(vm: vm, track: current) {
+                    showNowPlaying = true
+                }
+            }
+
+            // Bottom Navigation Bar
+            Divider().background(AppTheme.slate800)
+            HStack(spacing: 0) {
+                tabButton(.songs, title: "Songs", icon: "music.note.house.fill")
+                tabButton(.folders, title: "Folders", icon: "folder.fill")
+                tabButton(.playlists, title: "Playlists", icon: "music.note.list")
+                tabButton(.sync, title: "Sync", icon: "arrow.triangle.2.circlepath")
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(AppTheme.slate900)
+        }
+        .background(AppTheme.slate950.ignoresSafeArea())
+        .sheet(isPresented: $showNowPlaying) {
+            if let current = vm.player.currentTrack {
+                NowPlayingSheet(vm: vm, track: current)
+            }
+        }
+        .sheet(isPresented: $showCreatePlaylist) {
+            PlaylistEditorSheet(
+                title: "New Playlist",
+                initialName: "",
+                initialDescription: "",
+                initialCoverURL: nil
+            ) { name, desc, coverData, _ in
+                vm.createPlaylist(name: name, description: desc, coverData: coverData)
+            }
+        }
+        .sheet(item: $editingPlaylist) { pl in
+            PlaylistEditorSheet(
+                title: "Edit Playlist",
+                initialName: pl.name,
+                initialDescription: pl.description,
+                initialCoverURL: vm.coverURL(for: pl.coverFileName)
+            ) { name, desc, coverData, removeCover in
+                vm.updatePlaylist(
+                    id: pl.id,
+                    name: name,
+                    description: desc,
+                    newCoverData: coverData,
+                    removeCover: removeCover
+                )
+            }
+        }
+        .sheet(item: $addingSongsToPlaylist) { pl in
+            AddMusicSheet(
+                allTracks: vm.visibleTracks,
+                alreadyInPlaylist: Set(pl.trackKeys)
+            ) { selectedKeys in
+                vm.addTracksToPlaylist(id: pl.id, keys: selectedKeys)
+            }
+        }
+        .fileImporter(
+            isPresented: $showAudioImporter,
+            allowedContentTypes: [.audio],
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result {
+                vm.importFiles(urls)
+            }
+        }
+    }
+
+    private func tabButton(_ tab: AppTab, title: String, icon: String) -> some View {
+        let selected = activeTab == tab
+        return Button {
+            activeTab = tab
+            reorderSongs = false
+            reorderFolders = false
+            reorderPlaylists = false
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 17))
+                Text(title)
+                    .font(.system(size: 10, weight: selected ? .semibold : .regular))
+            }
+            .foregroundColor(selected ? AppTheme.teal400 : AppTheme.slate500)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - Songs Tab
+
+    private var songsTabView: some View {
+        let source = favouritesOnly
+            ? vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }
+            : vm.visibleTracks
+        let tracks = vm.sortedTracks(source)
+        let favCount = vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }.count
+
+        return VStack(spacing: 8) {
+            // Search box
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(AppTheme.slate500)
+                TextField("Search songs, artist, album...", text: $vm.searchQuery)
+                    .foregroundColor(AppTheme.slate100)
+                    .font(.system(size: 14))
+                if !vm.searchQuery.isEmpty {
+                    Button { vm.searchQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(AppTheme.slate500)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(AppTheme.slate900)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(AppTheme.slate800, lineWidth: 1)
+            )
+            .cornerRadius(10)
+            .padding(.horizontal, 16)
+
+            // Filter + Sort + Reorder pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    chipButton("♥ Favs (\(favCount))", selected: favouritesOnly) {
+                        favouritesOnly.toggle()
+                    }
+                    ForEach(SortMode.allCases) { mode in
+                        chipButton(mode.rawValue, selected: vm.sortMode == mode && !reorderSongs) {
+                            vm.sortMode = mode
+                            if mode != .custom { reorderSongs = false }
+                        }
+                    }
+                    Button {
+                        reorderSongs.toggle()
+                        if reorderSongs { vm.sortMode = .custom }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: reorderSongs ? "checkmark" : "arrow.up.arrow.down")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(reorderSongs ? "Done" : "Reorder")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundColor(reorderSongs ? AppTheme.slate950 : AppTheme.teal300)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(reorderSongs ? AppTheme.teal500 : AppTheme.slate900)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(reorderSongs ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
+                        )
+                        .cornerRadius(8)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+
+            // Track List
+            if tracks.isEmpty {
+                VStack(spacing: 8) {
+                    Text(
+                        vm.isScanning
+                            ? "Scanning music files..."
+                            : (favouritesOnly
+                                ? "No favourite songs yet.\nTap the heart icon on any song."
+                                : "No songs on iPhone yet.\nOpen the Sync tab to copy songs from Windows, or tap + to import from Files.")
+                    )
+                    .font(.system(size: 13))
+                    .foregroundColor(AppTheme.slate400)
+                    .multilineTextAlignment(.center)
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(tracks.enumerated()), id: \.element.relativeKey) { idx, track in
+                            TrackRowView(
+                                track: track,
+                                isCurrent: vm.player.currentTrack?.relativeKey == track.relativeKey,
+                                isFavourite: vm.favourites.contains(track.relativeKey),
+                                reorderMode: reorderSongs && vm.searchQuery.isEmpty,
+                                canMoveUp: idx > 0,
+                                canMoveDown: idx < tracks.count - 1,
+                                onPlay: { vm.player.playTrack(track, in: tracks) },
+                                onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                                onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
+                                onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
+                            )
+                            Divider().background(AppTheme.slate900)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Folders Tab
+
+    private var foldersTabView: some View {
+        NavigationStack {
+            let folders = vm.orderedFolders()
+            VStack(spacing: 0) {
+                HStack {
+                    Text("FOLDERS (\(folders.count))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(1)
+                        .foregroundColor(AppTheme.slate400)
+                    Spacer()
+                    if folders.count > 1 {
+                        Button(reorderFolders ? "Done" : "Reorder") {
+                            reorderFolders.toggle()
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(AppTheme.teal400)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+
+                if folders.isEmpty {
+                    Text("No folders yet. Sync with Windows or import songs.")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppTheme.slate400)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(folders.enumerated()), id: \.element.name) { idx, item in
+                                let hidden = vm.hiddenFolders.contains(item.name)
+                                HStack(spacing: 12) {
+                                    if reorderFolders {
+                                        folderRowLabel(name: item.name, count: item.count, hidden: hidden)
+                                        Spacer()
+                                        Button { vm.moveFolderOrder(item.name, delta: -1) } label: {
+                                            Image(systemName: "arrow.up")
+                                                .foregroundColor(idx > 0 ? AppTheme.teal400 : AppTheme.slate700)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .disabled(idx == 0)
+                                        Button { vm.moveFolderOrder(item.name, delta: +1) } label: {
+                                            Image(systemName: "arrow.down")
+                                                .foregroundColor(idx < folders.count - 1 ? AppTheme.teal400 : AppTheme.slate700)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .disabled(idx == folders.count - 1)
+                                    } else {
+                                        NavigationLink {
+                                            FolderDetailView(vm: vm, folderName: item.name)
+                                        } label: {
+                                            folderRowLabel(name: item.name, count: item.count, hidden: hidden)
+                                        }
+                                        Spacer()
+                                        Button {
+                                            vm.toggleFolderHidden(item.name)
+                                        } label: {
+                                            Image(systemName: hidden ? "eye.slash" : "eye")
+                                                .font(.system(size: 15))
+                                                .foregroundColor(hidden ? AppTheme.rose400 : AppTheme.slate500)
+                                                .frame(width: 34, height: 34)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                Divider().background(AppTheme.slate900)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(AppTheme.slate950)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func folderRowLabel(name: String, count: Int, hidden: Bool) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(AppTheme.slate900)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate800, lineWidth: 1))
+                Image(systemName: "folder.fill")
+                    .foregroundColor(hidden ? AppTheme.slate500 : AppTheme.teal400)
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(hidden ? AppTheme.slate500 : AppTheme.slate100)
+                Text(hidden ? "\(count) songs · Hidden from Songs tab" : "\(count) songs")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.slate400)
+            }
+        }
+    }
+
+    // MARK: - Playlists Tab
+
+    private var playlistsTabView: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("PLAYLISTS (\(vm.playlists.count))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(1)
+                        .foregroundColor(AppTheme.slate400)
+                    Spacer()
+                    if vm.playlists.count > 1 {
+                        Button(reorderPlaylists ? "Done" : "Reorder") {
+                            reorderPlaylists.toggle()
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(AppTheme.slate300)
+                        .padding(.trailing, 8)
+                    }
+                    Button {
+                        showCreatePlaylist = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                            Text("New")
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(AppTheme.teal300)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+
+                if vm.playlists.isEmpty {
+                    Text("No playlists yet.\nTap '+ New' above or Sync with your Windows PC.")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppTheme.slate400)
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(vm.playlists.enumerated()), id: \.element.id) { idx, pl in
+                                HStack(spacing: 12) {
+                                    if reorderPlaylists {
+                                        playlistRowLabel(pl)
+                                        Spacer()
+                                        Button { vm.movePlaylistOrder(pl.id, delta: -1) } label: {
+                                            Image(systemName: "arrow.up")
+                                                .foregroundColor(idx > 0 ? AppTheme.teal400 : AppTheme.slate700)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .disabled(idx == 0)
+                                        Button { vm.movePlaylistOrder(pl.id, delta: +1) } label: {
+                                            Image(systemName: "arrow.down")
+                                                .foregroundColor(idx < vm.playlists.count - 1 ? AppTheme.teal400 : AppTheme.slate700)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .disabled(idx == vm.playlists.count - 1)
+                                    } else {
+                                        NavigationLink {
+                                            PlaylistDetailView(
+                                                vm: vm,
+                                                playlistId: pl.id,
+                                                onEdit: { editingPlaylist = $0 },
+                                                onAddSongs: { addingSongsToPlaylist = $0 }
+                                            )
+                                        } label: {
+                                            playlistRowLabel(pl)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                Divider().background(AppTheme.slate900)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(AppTheme.slate950)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func playlistRowLabel(_ pl: Playlist) -> some View {
+        HStack(spacing: 12) {
+            PlaylistCoverView(url: vm.coverURL(for: pl.coverFileName), size: 50, cornerRadius: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pl.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(AppTheme.slate100)
+                    .lineLimit(1)
+                Text(pl.description.isEmpty ? "\(pl.trackKeys.count) songs" : "\(pl.trackKeys.count) songs · \(pl.description)")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.slate400)
+                    .lineLimit(1)
+            }
+            Spacer()
+        }
+    }
+
+    private func chipButton(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .foregroundColor(selected ? AppTheme.teal300 : AppTheme.slate400)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(selected ? AppTheme.teal500.opacity(0.2) : AppTheme.slate900)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(selected ? AppTheme.teal500.opacity(0.55) : AppTheme.slate800, lineWidth: 1)
+                )
+                .cornerRadius(8)
+        }
+    }
+}
+
+// MARK: - Subviews
+
+struct TrackRowView: View {
+    let track: Track
+    let isCurrent: Bool
+    let isFavourite: Bool
+    var reorderMode: Bool = false
+    var canMoveUp: Bool = false
+    var canMoveDown: Bool = false
+    let onPlay: () -> Void
+    let onToggleFavourite: () -> Void
+    var onMoveUp: (() -> Void)? = nil
+    var onMoveDown: (() -> Void)? = nil
+    var onRemoveFromPlaylist: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AlbumArtView(url: track.fileURL, size: 46, cornerRadius: 8, maxDecodePx: 160)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.title)
+                    .font(.system(size: 14, weight: isCurrent ? .semibold : .medium))
+                    .foregroundColor(isCurrent ? AppTheme.teal400 : AppTheme.slate100)
+                    .lineLimit(1)
+                Text("\(track.artist) · \(formatDuration(track.durationSec))")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.slate400)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            if reorderMode {
+                Button { onMoveUp?() } label: {
+                    Image(systemName: "arrow.up")
+                        .foregroundColor(canMoveUp ? AppTheme.teal400 : AppTheme.slate700)
+                        .frame(width: 32, height: 32)
+                }
+                .disabled(!canMoveUp)
+                Button { onMoveDown?() } label: {
+                    Image(systemName: "arrow.down")
+                        .foregroundColor(canMoveDown ? AppTheme.teal400 : AppTheme.slate700)
+                        .frame(width: 32, height: 32)
+                }
+                .disabled(!canMoveDown)
+            } else {
+                Button(action: onToggleFavourite) {
+                    Image(systemName: isFavourite ? "heart.fill" : "heart")
+                        .font(.system(size: 16))
+                        .foregroundColor(isFavourite ? AppTheme.teal400 : AppTheme.slate500)
+                        .frame(width: 34, height: 34)
+                }
+                if let onRemoveFromPlaylist {
+                    Button(action: onRemoveFromPlaylist) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13))
+                            .foregroundColor(AppTheme.slate500)
+                            .frame(width: 28, height: 34)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(isCurrent ? AppTheme.teal500.opacity(0.12) : AppTheme.slate950)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if !reorderMode { onPlay() }
+        }
+    }
+}
+
+struct MiniPlayerView: View {
+    @ObservedObject var vm: LibraryViewModel
+    let track: Track
+    let onTap: () -> Void
+
+    var body: some View {
+        let total = vm.player.durationSec > 0 ? vm.player.durationSec : track.durationSec
+        let frac = total > 0 ? min(max(vm.player.positionSec / total, 0), 1) : 0
+
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(AppTheme.slate800)
+                    Rectangle()
+                        .fill(AppTheme.teal400)
+                        .frame(width: geo.size.width * frac)
+                }
+            }
+            .frame(height: 2)
+
+            HStack(spacing: 10) {
+                AlbumArtView(url: track.fileURL, size: 40, cornerRadius: 6, maxDecodePx: 128)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(AppTheme.slate100)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.system(size: 11))
+                        .foregroundColor(AppTheme.slate400)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button { vm.player.togglePlayPause() } label: {
+                    Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(AppTheme.teal400)
+                        .frame(width: 36, height: 36)
+                }
+                Button { vm.player.nextTrack() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 16))
+                        .foregroundColor(AppTheme.slate200)
+                        .frame(width: 34, height: 36)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(AppTheme.slate900)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+        }
+    }
+}
+
+struct FolderDetailView: View {
+    @ObservedObject var vm: LibraryViewModel
+    let folderName: String
+    @State private var reorderMode = false
+
+    var body: some View {
+        let tracks = vm.sortedTracks(vm.allTracks.filter { $0.folderName == folderName })
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(tracks.enumerated()), id: \.element.relativeKey) { idx, track in
+                        TrackRowView(
+                            track: track,
+                            isCurrent: vm.player.currentTrack?.relativeKey == track.relativeKey,
+                            isFavourite: vm.favourites.contains(track.relativeKey),
+                            reorderMode: reorderMode,
+                            canMoveUp: idx > 0,
+                            canMoveDown: idx < tracks.count - 1,
+                            onPlay: { vm.player.playTrack(track, in: tracks) },
+                            onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                            onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
+                            onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
+                        )
+                        Divider().background(AppTheme.slate900)
+                    }
+                }
+            }
+        }
+        .background(AppTheme.slate950)
+        .navigationTitle("\(folderName) (\(tracks.count))")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(reorderMode ? "Done" : "Reorder") {
+                    reorderMode.toggle()
+                    if reorderMode { vm.sortMode = .custom }
+                }
+                .foregroundColor(AppTheme.teal400)
+            }
+        }
+    }
+}
+
+struct PlaylistDetailView: View {
+    @ObservedObject var vm: LibraryViewModel
+    let playlistId: String
+    let onEdit: (Playlist) -> Void
+    let onAddSongs: (Playlist) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var reorderMode = false
+
+    var body: some View {
+        if let pl = vm.playlists.first(where: { $0.id == playlistId }) {
+            let trackMap = Dictionary(uniqueKeysWithValues: vm.allTracks.map { ($0.relativeKey, $0) })
+            let tracks = pl.trackKeys.compactMap { trackMap[$0] }
+
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        PlaylistCoverView(url: vm.coverURL(for: pl.coverFileName), size: 60, cornerRadius: 10)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(pl.name)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundColor(AppTheme.slate100)
+                            if !pl.description.isEmpty {
+                                Text(pl.description)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(AppTheme.slate400)
+                                    .lineLimit(2)
+                            }
+                            Text("\(tracks.count) songs")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(AppTheme.teal400)
+                        }
+                        Spacer()
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if let first = tracks.first {
+                                Button {
+                                    vm.player.playTrack(first, in: tracks)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "play.fill")
+                                        Text("Play")
+                                    }
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(AppTheme.slate950)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(AppTheme.teal500)
+                                    .cornerRadius(8)
+                                }
+                            }
+
+                            Button {
+                                onAddSongs(pl)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "plus")
+                                    Text("Add Music")
+                                }
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(AppTheme.teal300)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
+                            }
+
+                            Button {
+                                onEdit(pl)
+                            } label: {
+                                Text("Edit")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(AppTheme.slate200)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
+                            }
+
+                            if tracks.count > 1 {
+                                Button {
+                                    reorderMode.toggle()
+                                } label: {
+                                    Text(reorderMode ? "Done" : "Reorder")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(AppTheme.teal300)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
+                                }
+                            }
+
+                            Button {
+                                vm.deletePlaylist(id: pl.id)
+                                dismiss()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(AppTheme.rose400)
+                                    .padding(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+                .background(AppTheme.slate900)
+
+                if tracks.isEmpty {
+                    Text("This playlist is empty.\nTap '+ Add Music' above to pick songs.")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppTheme.slate400)
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(tracks.enumerated()), id: \.element.relativeKey) { idx, track in
+                                TrackRowView(
+                                    track: track,
+                                    isCurrent: vm.player.currentTrack?.relativeKey == track.relativeKey,
+                                    isFavourite: vm.favourites.contains(track.relativeKey),
+                                    reorderMode: reorderMode,
+                                    canMoveUp: idx > 0,
+                                    canMoveDown: idx < tracks.count - 1,
+                                    onPlay: { vm.player.playTrack(track, in: tracks) },
+                                    onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                                    onMoveUp: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: -1) },
+                                    onMoveDown: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: +1) },
+                                    onRemoveFromPlaylist: { vm.removeTrackFromPlaylist(id: pl.id, key: track.relativeKey) }
+                                )
+                                Divider().background(AppTheme.slate900)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(AppTheme.slate950)
+            .navigationTitle(pl.name)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+struct PlaylistEditorSheet: View {
+    let title: String
+    let initialName: String
+    let initialDescription: String
+    let initialCoverURL: URL?
+    let onSave: (String, String, Data?, Bool) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var desc = ""
+    @State private var pickedItem: PhotosPickerItem? = nil
+    @State private var pickedData: Data? = nil
+    @State private var removeCover = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Cover Photo") {
+                    HStack(spacing: 14) {
+                        if let data = pickedData, let img = UIImage(data: data) {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        } else {
+                            PlaylistCoverView(url: removeCover ? nil : initialCoverURL, size: 60, cornerRadius: 10)
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            PhotosPicker(selection: $pickedItem, matching: .images) {
+                                Text(pickedData != nil ? "Photo Selected ✓" : "Choose Cover Photo")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(AppTheme.teal400)
+                            }
+                            if (initialCoverURL != nil || pickedData != nil) && !removeCover {
+                                Button("Remove Cover") {
+                                    pickedData = nil
+                                    pickedItem = nil
+                                    removeCover = true
+                                }
+                                .font(.system(size: 12))
+                                .foregroundColor(AppTheme.rose400)
+                            }
+                        }
+                    }
+                }
+
+                Section("Details") {
+                    TextField("Playlist name", text: $name)
+                    TextField("Description (optional)", text: $desc, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.slate950)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundColor(AppTheme.slate400)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(name, desc, pickedData, removeCover)
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .foregroundColor(AppTheme.teal400)
+                }
+            }
+            .onAppear {
+                name = initialName
+                desc = initialDescription
+            }
+            .onChange(of: pickedItem) { item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        pickedData = data
+                        removeCover = false
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct AddMusicSheet: View {
+    let allTracks: [Track]
+    let alreadyInPlaylist: Set<String>
+    let onAdd: ([String]) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var selected = Set<String>()
+
+    private var available: [Track] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return allTracks.filter { t in
+            !alreadyInPlaylist.contains(t.relativeKey)
+                && (q.isEmpty || t.title.lowercased().contains(q) || t.artist.lowercased().contains(q))
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                TextField("Search songs...", text: $query)
+                    .padding(10)
+                    .background(AppTheme.slate900)
+                    .cornerRadius(8)
+                    .padding(12)
+
+                if available.isEmpty {
+                    Text("No more songs available to add.")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppTheme.slate400)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(available) { track in
+                        let checked = selected.contains(track.relativeKey)
+                        Button {
+                            if checked { selected.remove(track.relativeKey) }
+                            else { selected.insert(track.relativeKey) }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(checked ? AppTheme.teal400 : AppTheme.slate500)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.title)
+                                        .font(.system(size: 14))
+                                        .foregroundColor(AppTheme.slate100)
+                                        .lineLimit(1)
+                                    Text(track.artist)
+                                        .font(.system(size: 12))
+                                        .foregroundColor(AppTheme.slate400)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .listRowBackground(AppTheme.slate900)
+                    }
+                    .scrollContentBackground(.hidden)
+                }
+            }
+            .background(AppTheme.slate950)
+            .navigationTitle("Add Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundColor(AppTheme.slate400)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add (\(selected.count))") {
+                        onAdd(Array(selected))
+                        dismiss()
+                    }
+                    .disabled(selected.isEmpty)
+                    .foregroundColor(AppTheme.teal400)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}

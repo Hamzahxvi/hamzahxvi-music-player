@@ -16,6 +16,12 @@ android/app/build/
 android/local.properties
 *.apk
 
+# iOS build artifacts
+ios/build/
+ios/*.xcodeproj/
+ios/Info.plist
+*.ipa
+
 # Personal Windows shortcuts (contain machine-specific absolute paths)
 *.lnk
 

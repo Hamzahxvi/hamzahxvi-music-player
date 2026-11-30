@@ -4,25 +4,29 @@
 
 # hamzahxvi music player
 
-**A clean, lightweight, 100% offline music player for Windows & Android**  
+**A clean, lightweight, 100% offline music player for Windows, Android & iOS**  
 Built for keeping your own music library, reading multi-language lyrics side by side, and listening anywhere with no accounts or subscriptions.
 
 <p>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0F172A?style=flat-square&logo=windows&logoColor=2DD4BF" alt="Windows" />
   <img src="https://img.shields.io/badge/Android-8.0%2B-0F172A?style=flat-square&logo=android&logoColor=2DD4BF" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/iOS-16.0%2B-0F172A?style=flat-square&logo=apple&logoColor=2DD4BF" alt="iOS 16.0+" />
   <img src="https://img.shields.io/badge/100%25-Offline%20%26%20Private-0F172A?style=flat-square&logo=shield&logoColor=2DD4BF" alt="100% Offline & Private" />
-  <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/actions/workflows/build-android.yml">
-    <img src="https://github.com/Hamzahxvi/hamzahxvi-music-player/actions/workflows/build-android.yml/badge.svg" alt="Build Android APK" />
-  </a>
 </p>
 
 <br />
 
-<a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk">
-  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Android%20APK-One--Click%20Install-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" height="44" />
-</a>
+<p>
+  <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk">
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Android%20APK-One--Click%20Install-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" height="44" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-ios.ipa">
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20iOS%20IPA-Sideload%20(iPhone)-38BDF8?style=for-the-badge&logo=apple&logoColor=020617&labelColor=0F172A" alt="Download iOS IPA" height="44" />
+  </a>
+</p>
 
-<sub>Direct download (`hamzahxvi-music-player-android.apk`) · Android 8.0+ · No login or unzipping needed</sub>
+<sub>Direct downloads · Android 8.0+ (APK) · iOS 16.0+ (IPA via SideStore / AltStore / Sideloadly) · No login or unzipping needed</sub>
 
 </div>
 
@@ -49,21 +53,20 @@ Built for keeping your own music library, reading multi-language lyrics side by 
 
 ## 🚀 Getting Started
 
-### 📱 Android — One-Click Download
+### 📱 Mobile Downloads (Android & iOS)
 
 <div align="center">
 
 | Platform | Direct Download | Requirements |
 | :---: | :---: | :---: |
-| **Android Companion** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk"><img src="https://img.shields.io/badge/Download%20APK-hamzahxvi--music--player-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" /></a> | Android 8.0+ |
+| **Android (APK)** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk"><img src="https://img.shields.io/badge/Download%20APK-hamzahxvi--music--player-14B8A6?style=for-the-badge&logo=android&logoColor=020617&labelColor=0F172A" alt="Download Android APK" /></a> | Android 8.0+ (arm64) |
+| **iOS (IPA)** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-ios.ipa"><img src="https://img.shields.io/badge/Download%20IPA-hamzahxvi--music--player-38BDF8?style=for-the-badge&logo=apple&logoColor=020617&labelColor=0F172A" alt="Download iOS IPA" /></a> | iOS 16.0+ (iPhone / iPad) |
 
 </div>
 
 > [!TIP]
-> **How to install on your phone:**
-> 1. Tap the **Download APK** button above on your Android phone.
-> 2. Open the downloaded **`hamzahxvi-music-player-android.apk`** file and tap **Install** (if Android asks, allow *Install unknown apps* for your browser).
-> 3. Grant audio permission so the app can find songs in your phone's `Music/` folder.
+> **Install on Android:** Tap **Download APK**, open `hamzahxvi-music-player-android.apk`, and tap **Install**.  
+> **Install on iPhone (Free):** Download `hamzahxvi-music-player-ios.ipa` and install it with **[SideStore](https://sidestore.io/)**, **[AltStore](https://altstore.io/)**, or **[Sideloadly](https://sideloadly.io/)** (or via Xcode / TestFlight if you have an Apple Developer account). Once installed, use **Wi-Fi Sync** or the iOS **Files** app to load your offline songs!
 
 ### 🖥️ Windows
 1. Download or clone this project.
