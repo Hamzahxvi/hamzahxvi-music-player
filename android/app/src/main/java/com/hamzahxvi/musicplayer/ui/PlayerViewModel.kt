@@ -10,17 +10,28 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.hamzahxvi.musicplayer.HamzahxviApplication
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.data.LibraryStore
 import com.hamzahxvi.musicplayer.data.MediaScanner
+import com.hamzahxvi.musicplayer.data.Mp3Downloader
+import com.hamzahxvi.musicplayer.data.OnlineLyricsClient
+import com.hamzahxvi.musicplayer.data.WifiSyncClient
+import com.hamzahxvi.musicplayer.model.AndroidDownloadJob
+import com.hamzahxvi.musicplayer.model.DiscoveredPc
+import com.hamzahxvi.musicplayer.model.DownloadStatus
 import com.hamzahxvi.musicplayer.model.LyricEntry
+import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.PersistedLibraryState
 import com.hamzahxvi.musicplayer.model.Playlist
 import com.hamzahxvi.musicplayer.model.RepeatMode
+import com.hamzahxvi.musicplayer.model.SongSearchResult
 import com.hamzahxvi.musicplayer.model.SortMode
 import com.hamzahxvi.musicplayer.model.Track
+import com.hamzahxvi.musicplayer.model.WifiSyncProgress
 import com.hamzahxvi.musicplayer.playback.PlaybackService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,10 +44,14 @@ import java.io.File
 import java.util.UUID
 
 data class PlayerUiState(
-    val tracks: List<Track> = emptyList(),
+    val allTracks: List<Track> = emptyList(),
     val favourites: Set<String> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
+    val customTrackOrder: List<String> = emptyList(),
     val customOrderIndex: Map<String, Int> = emptyMap(),
+    val folderOrder: List<String> = emptyList(),
+    val hiddenFolders: Set<String> = emptySet(),
+    val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val isScanning: Boolean = false,
     val searchQuery: String = "",
     val sortMode: SortMode = SortMode.CUSTOM,
@@ -47,16 +62,43 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val currentLyrics: List<LyricEntry> = emptyList(),
+    // Online lyrics search
+    val lyricsSearching: Boolean = false,
+    val lyricsSearchResults: List<OnlineLyricResult> = emptyList(),
+    val lyricsSearchError: String? = null,
+    // Wi-Fi Sync & File Sync
+    val discoveredPcs: List<DiscoveredPc> = emptyList(),
+    val lastWifiIp: String = "",
+    val lastWifiPin: String = "",
+    val wifiSyncProgress: WifiSyncProgress = WifiSyncProgress(),
     val syncMessage: String? = null,
     val syncIsError: Boolean = false,
-)
+    // Built-in MP3 Downloader
+    val downloadJobs: List<AndroidDownloadJob> = emptyList(),
+    val songSearching: Boolean = false,
+    val songSearchResult: SongSearchResult? = null,
+    val songSearchError: String? = null,
+    val ytDlpUpdateMessage: String? = null,
+    val ytDlpUpdating: Boolean = false,
+) {
+    /** Visible tracks excluding any folders the user chose to hide (e.g. Download meme clips). */
+    val tracks: List<Track>
+        get() = if (hiddenFolders.isEmpty()) {
+            allTracks
+        } else {
+            allTracks.filter { it.folderName !in hiddenFolders }
+        }
+}
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LibraryStore(application)
     private var controller: MediaController? = null
+    private var discoveryJob: Job? = null
 
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
+
+    val downloaderEngineState = HamzahxviApplication.downloaderState
 
     init {
         val persisted = store.loadState()
@@ -71,23 +113,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 favourites = state.favourites.toSet(),
                 playlists = state.playlists,
+                customTrackOrder = state.customTrackOrder,
                 customOrderIndex = orderMap,
+                folderOrder = state.folderOrder,
+                hiddenFolders = state.hiddenFolders.toSet(),
+                localLyrics = state.localLyrics,
+                lastWifiIp = state.lastWifiIp,
+                lastWifiPin = state.lastWifiPin,
             )
         }
     }
 
-    private fun persistCurrentState() {
+    private fun snapshotPersistedState(): PersistedLibraryState {
         val cur = _ui.value
-        val orderedKeys = cur.tracks
-            .sortedBy { cur.customOrderIndex[it.relativeKey] ?: Int.MAX_VALUE }
-            .map { it.relativeKey }
-        store.saveState(
-            PersistedLibraryState(
-                favourites = cur.favourites.toList(),
-                playlists = cur.playlists,
-                customTrackOrder = orderedKeys,
-            )
+        return PersistedLibraryState(
+            favourites = cur.favourites.toList(),
+            playlists = cur.playlists,
+            customTrackOrder = cur.customTrackOrder,
+            folderOrder = cur.folderOrder,
+            hiddenFolders = cur.hiddenFolders.toList(),
+            localLyrics = cur.localLyrics,
+            lastWifiIp = cur.lastWifiIp,
+            lastWifiPin = cur.lastWifiPin,
         )
+    }
+
+    private fun persistCurrentState() {
+        val snapshot = snapshotPersistedState()
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveState(snapshot)
+        }
     }
 
     private fun connectController() {
@@ -171,14 +226,53 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun scanLibrary() {
+    fun scanLibrary(triggerSystemScan: Boolean = true) {
         viewModelScope.launch {
             _ui.update { it.copy(isScanning = true) }
+            val ctx = getApplication<Application>()
             val scanned = withContext(Dispatchers.IO) {
-                MediaScanner.scanDeviceAudio(getApplication())
+                if (triggerSystemScan) {
+                    MediaScanner.triggerMediaStoreRefresh(ctx)
+                }
+                MediaScanner.scanDeviceAudio(ctx)
             }
-            _ui.update { it.copy(tracks = scanned, isScanning = false) }
-            _ui.value.currentTrackKey?.let { loadLyricsForTrackKey(it) }
+
+            val scannedKeys = scanned.map { it.relativeKey }.toSet()
+            val prevCurrent = _ui.value.currentTrackKey
+            val currentStillExists = prevCurrent != null && prevCurrent in scannedKeys
+
+            if (!currentStillExists && prevCurrent != null) {
+                controller?.stop()
+                controller?.clearMediaItems()
+            }
+
+            // Preserve custom order for existing tracks and append any new tracks
+            val prevOrder = _ui.value.customTrackOrder
+            val seen = mutableSetOf<String>()
+            val nextOrder = buildList {
+                for (k in prevOrder) {
+                    if (k in scannedKeys && seen.add(k)) add(k)
+                }
+                for (t in scanned) {
+                    if (seen.add(t.relativeKey)) add(t.relativeKey)
+                }
+            }
+            val nextOrderMap = nextOrder.withIndex().associate { (i, k) -> k to i }
+
+            _ui.update {
+                it.copy(
+                    allTracks = scanned,
+                    customTrackOrder = nextOrder,
+                    customOrderIndex = nextOrderMap,
+                    isScanning = false,
+                    currentTrackKey = if (currentStillExists) prevCurrent else null,
+                    isPlaying = if (currentStillExists) it.isPlaying else false,
+                    currentLyrics = if (currentStillExists) it.currentLyrics else emptyList(),
+                )
+            }
+            if (currentStillExists && prevCurrent != null) {
+                loadLyricsForTrackKey(prevCurrent)
+            }
         }
     }
 
@@ -218,6 +312,113 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             SortMode.NAME -> filtered.sortedBy { it.title.lowercase() }
             SortMode.RECENT -> filtered.sortedByDescending { it.dateAddedSec }
         }
+    }
+
+    fun orderedFolders(): List<Pair<String, Int>> {
+        val state = _ui.value
+        val counts = state.allTracks.groupingBy { it.folderName }.eachCount()
+        val orderIdx = state.folderOrder.withIndex().associate { (i, name) -> name to i }
+        return counts.entries
+            .sortedWith(
+                compareBy<Map.Entry<String, Int>> { orderIdx[it.key] ?: Int.MAX_VALUE }
+                    .thenBy { it.key.lowercase() }
+            )
+            .map { it.key to it.value }
+    }
+
+    fun toggleFolderHidden(folderName: String) {
+        _ui.update { state ->
+            val next = state.hiddenFolders.toMutableSet()
+            if (!next.add(folderName)) next.remove(folderName)
+            state.copy(hiddenFolders = next)
+        }
+        persistCurrentState()
+    }
+
+    /**
+     * Moves a song up (delta = -1) or down (delta = +1) in the current visible list
+     * and persists the new Custom Order immediately.
+     */
+    fun moveTrackCustomOrder(trackKey: String, delta: Int, displayedTracks: List<Track>) {
+        val idx = displayedTracks.indexOfFirst { it.relativeKey == trackKey }
+        if (idx < 0) return
+        val targetIdx = (idx + delta).coerceIn(0, displayedTracks.lastIndex)
+        if (targetIdx == idx) return
+
+        val reorderedSubset = displayedTracks.map { it.relativeKey }.toMutableList()
+        val moved = reorderedSubset.removeAt(idx)
+        reorderedSubset.add(targetIdx, moved)
+
+        val subsetSet = reorderedSubset.toSet()
+        val fullOrder = _ui.value.customTrackOrder.ifEmpty { _ui.value.allTracks.map { it.relativeKey } }
+        val iter = reorderedSubset.iterator()
+        val merged = buildList {
+            for (k in fullOrder) {
+                if (k in subsetSet) {
+                    if (iter.hasNext()) add(iter.next())
+                } else {
+                    add(k)
+                }
+            }
+            while (iter.hasNext()) add(iter.next())
+        }
+        val orderMap = merged.withIndex().associate { (i, k) -> k to i }
+
+        _ui.update {
+            it.copy(
+                sortMode = SortMode.CUSTOM,
+                customTrackOrder = merged,
+                customOrderIndex = orderMap,
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, trackKey: String, delta: Int) {
+        _ui.update { state ->
+            val updated = state.playlists.map { pl ->
+                if (pl.id != playlistId) {
+                    pl
+                } else {
+                    val list = pl.trackKeys.toMutableList()
+                    val idx = list.indexOf(trackKey)
+                    val target = (idx + delta).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+                    if (idx >= 0 && target != idx) {
+                        val moved = list.removeAt(idx)
+                        list.add(target, moved)
+                    }
+                    pl.copy(trackKeys = list)
+                }
+            }
+            state.copy(playlists = updated, sortMode = SortMode.CUSTOM)
+        }
+        persistCurrentState()
+    }
+
+    fun moveFolderOrder(folderName: String, delta: Int) {
+        val current = orderedFolders().map { it.first }.toMutableList()
+        val idx = current.indexOf(folderName)
+        if (idx < 0) return
+        val target = (idx + delta).coerceIn(0, current.lastIndex)
+        if (target == idx) return
+        val moved = current.removeAt(idx)
+        current.add(target, moved)
+        _ui.update { it.copy(folderOrder = current) }
+        persistCurrentState()
+    }
+
+    fun movePlaylistOrder(playlistId: String, delta: Int) {
+        _ui.update { state ->
+            val list = state.playlists.toMutableList()
+            val idx = list.indexOfFirst { it.id == playlistId }
+            val target = (idx + delta).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+            if (idx >= 0 && target != idx) {
+                val moved = list.removeAt(idx)
+                list.add(target, moved)
+            }
+            state.copy(playlists = list)
+        }
+        persistCurrentState()
     }
 
     fun playTrack(track: Track, queue: List<Track>) {
@@ -302,23 +503,85 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistCurrentState()
     }
 
-    fun createPlaylist(name: String, description: String = "") {
+    fun createPlaylist(name: String, description: String = "", coverUri: Uri? = null) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        val pl = Playlist(
-            id = UUID.randomUUID().toString(),
-            name = trimmed,
-            description = description.trim(),
-        )
-        _ui.update { it.copy(playlists = it.playlists + pl) }
+        viewModelScope.launch {
+            val coverFileName = coverUri?.let {
+                withContext(Dispatchers.IO) { store.saveCoverFromUri(it) }
+            }
+            val pl = Playlist(
+                id = UUID.randomUUID().toString(),
+                name = trimmed,
+                description = description.trim(),
+                coverFileName = coverFileName,
+            )
+            _ui.update { it.copy(playlists = it.playlists + pl) }
+            persistCurrentState()
+        }
+    }
+
+    fun updatePlaylistDetails(
+        playlistId: String,
+        name: String,
+        description: String,
+        newCoverUri: Uri? = null,
+        removeCover: Boolean = false,
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val savedCover = if (!removeCover && newCoverUri != null) {
+                withContext(Dispatchers.IO) { store.saveCoverFromUri(newCoverUri) }
+            } else {
+                null
+            }
+            _ui.update { state ->
+                val updated = state.playlists.map { pl ->
+                    if (pl.id != playlistId) {
+                        pl
+                    } else {
+                        pl.copy(
+                            name = trimmed,
+                            description = description.trim(),
+                            coverFileName = when {
+                                removeCover -> null
+                                savedCover != null -> savedCover
+                                else -> pl.coverFileName
+                            },
+                        )
+                    }
+                }
+                state.copy(playlists = updated)
+            }
+            persistCurrentState()
+        }
+    }
+
+    fun addTracksToPlaylist(playlistId: String, trackKeys: List<String>) {
+        if (trackKeys.isEmpty()) return
+        _ui.update { state ->
+            val updated = state.playlists.map { pl ->
+                if (pl.id == playlistId) {
+                    val merged = pl.trackKeys.toMutableList()
+                    for (k in trackKeys) {
+                        if (k !in merged) merged.add(k)
+                    }
+                    pl.copy(trackKeys = merged)
+                } else {
+                    pl
+                }
+            }
+            state.copy(playlists = updated)
+        }
         persistCurrentState()
     }
 
-    fun addTrackToPlaylist(playlistId: String, trackKey: String) {
+    fun removeTrackFromPlaylist(playlistId: String, trackKey: String) {
         _ui.update { state ->
             val updated = state.playlists.map { pl ->
-                if (pl.id == playlistId && trackKey !in pl.trackKeys) {
-                    pl.copy(trackKeys = pl.trackKeys + trackKey)
+                if (pl.id == playlistId) {
+                    pl.copy(trackKeys = pl.trackKeys.filterNot { it == trackKey })
                 } else {
                     pl
                 }
@@ -336,30 +599,240 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun loadLyricsForTrackKey(relativeKey: String) {
-        val track = _ui.value.tracks.find { it.relativeKey == relativeKey } ?: return
+        val localSaved = _ui.value.localLyrics[relativeKey].orEmpty()
+        val track = _ui.value.allTracks.find { it.relativeKey == relativeKey } ?: return
         if (track.lyricsLoaded) {
-            _ui.update { it.copy(currentLyrics = track.lyricEntries) }
+            _ui.update { it.copy(currentLyrics = mergeLyricEntries(track.lyricEntries, localSaved)) }
             return
         }
         viewModelScope.launch {
-            val parsed = withContext(Dispatchers.IO) {
+            val embedded = withContext(Dispatchers.IO) {
                 EmbeddedTagReader.readLyrics(getApplication(), track.contentUri, track.format)
             }
             _ui.update { state ->
-                val updatedTracks = state.tracks.map { t ->
+                val updatedTracks = state.allTracks.map { t ->
                     if (t.relativeKey == relativeKey) {
-                        t.copy(lyricsLoaded = true, lyricEntries = parsed)
+                        t.copy(lyricsLoaded = true, lyricEntries = embedded)
                     } else {
                         t
                     }
                 }
+                val merged = mergeLyricEntries(embedded, state.localLyrics[relativeKey].orEmpty())
                 state.copy(
-                    tracks = updatedTracks,
-                    currentLyrics = if (state.currentTrackKey == relativeKey) parsed else state.currentLyrics,
+                    allTracks = updatedTracks,
+                    currentLyrics = if (state.currentTrackKey == relativeKey) merged else state.currentLyrics,
                 )
             }
         }
     }
+
+    private fun mergeLyricEntries(embedded: List<LyricEntry>, local: List<LyricEntry>): List<LyricEntry> {
+        if (local.isEmpty()) return embedded
+        val byLang = LinkedHashMap<String, LyricEntry>()
+        for (e in embedded) byLang[e.language.lowercase()] = e
+        for (e in local) byLang[e.language.lowercase()] = e
+        return byLang.values.toList()
+    }
+
+    fun searchOnlineLyrics(track: Track) {
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(
+                    lyricsSearching = true,
+                    lyricsSearchResults = emptyList(),
+                    lyricsSearchError = null,
+                )
+            }
+            try {
+                val results = OnlineLyricsClient.search(track.title, track.artist)
+                _ui.update {
+                    it.copy(
+                        lyricsSearching = false,
+                        lyricsSearchResults = results,
+                        lyricsSearchError = if (results.isEmpty()) "No online lyrics found for this song." else null,
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        lyricsSearching = false,
+                        lyricsSearchError = e.message ?: "Could not search LRCLIB right now.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveOnlineLyricsForTrack(relativeKey: String, language: String, content: String) {
+        val cleanLang = language.trim().ifEmpty { "Lyrics" }
+        val cleanContent = content.trim()
+        if (cleanContent.isEmpty()) return
+
+        _ui.update { state ->
+            val existingLocal = state.localLyrics[relativeKey].orEmpty().toMutableList()
+            val idx = existingLocal.indexOfFirst { it.language.equals(cleanLang, ignoreCase = true) }
+            if (idx >= 0) {
+                existingLocal[idx] = LyricEntry(cleanLang, cleanContent)
+            } else {
+                existingLocal.add(LyricEntry(cleanLang, cleanContent))
+            }
+            val nextMap = state.localLyrics + (relativeKey to existingLocal)
+            val embedded = state.allTracks.find { it.relativeKey == relativeKey }?.lyricEntries.orEmpty()
+            val merged = mergeLyricEntries(embedded, existingLocal)
+            state.copy(
+                localLyrics = nextMap,
+                currentLyrics = if (state.currentTrackKey == relativeKey) merged else state.currentLyrics,
+            )
+        }
+        persistCurrentState()
+    }
+
+    // --- 1-Tap Wi-Fi Sync with Windows PC ---
+
+    fun startPcDiscovery() {
+        if (discoveryJob?.isActive == true) return
+        discoveryJob = viewModelScope.launch {
+            WifiSyncClient.listenForPcs(getApplication()) { pc ->
+                _ui.update { state ->
+                    val filtered = state.discoveredPcs.filterNot { it.ip == pc.ip }
+                    state.copy(discoveredPcs = listOf(pc) + filtered)
+                }
+            }
+        }
+    }
+
+    fun stopPcDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+    }
+
+    fun syncFromWindowsPc(ip: String, port: Int, pin: String) {
+        val cleanIp = ip.trim()
+        val cleanPin = pin.trim()
+        if (cleanIp.isEmpty() || cleanPin.isEmpty()) {
+            _ui.update {
+                it.copy(
+                    syncIsError = true,
+                    syncMessage = "Tap your PC (or enter its IP) and type the 4-digit code shown on Windows.",
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(
+                    lastWifiIp = cleanIp,
+                    lastWifiPin = cleanPin,
+                    syncMessage = null,
+                    syncIsError = false,
+                    wifiSyncProgress = WifiSyncProgress(active = true, message = "Connecting to $cleanIp...", 0, 1),
+                )
+            }
+            persistCurrentState()
+
+            try {
+                val ctx = getApplication<Application>()
+                val res = WifiSyncClient.syncFromWindowsPc(
+                    context = ctx,
+                    ip = cleanIp,
+                    port = port,
+                    pin = cleanPin,
+                    existingTracks = _ui.value.allTracks,
+                    onProgress = { msg, done, total ->
+                        _ui.update {
+                            it.copy(
+                                wifiSyncProgress = WifiSyncProgress(
+                                    active = true,
+                                    message = msg,
+                                    completed = done,
+                                    total = total,
+                                )
+                            )
+                        }
+                    },
+                )
+
+                // Rescan device storage so newly saved songs are picked up immediately
+                val freshTracks = withContext(Dispatchers.IO) {
+                    MediaScanner.scanDeviceAudio(ctx)
+                }
+
+                val currentPersisted = snapshotPersistedState()
+                val (mergedState, mergeResult) = withContext(Dispatchers.IO) {
+                    store.importSyncBundle(res.manifest.bundle, freshTracks, currentPersisted)
+                }
+                withContext(Dispatchers.IO) {
+                    store.saveState(mergedState)
+                }
+                applyPersistedState(mergedState)
+                _ui.update {
+                    it.copy(
+                        allTracks = freshTracks,
+                        wifiSyncProgress = WifiSyncProgress(active = false),
+                        syncIsError = false,
+                        syncMessage = buildString {
+                            append("Synced with ${res.manifest.pcName}! ")
+                            if (res.downloadedCount > 0) append("${res.downloadedCount} new songs saved offline. ")
+                            if (res.skippedCount > 0) append("${res.skippedCount} already up to date. ")
+                            append("${mergeResult.playlistsMerged} playlists & ${mergeResult.favouritesRestored} favourites synced.")
+                            if (res.failedCount > 0) append(" (${res.failedCount} failed)")
+                        },
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        wifiSyncProgress = WifiSyncProgress(active = false),
+                        syncIsError = true,
+                        syncMessage = e.message ?: "Could not connect to Windows PC. Check Wi-Fi & 4-digit code.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun pushChangesToWindowsPc(ip: String, port: Int, pin: String) {
+        val cleanIp = ip.trim()
+        val cleanPin = pin.trim()
+        if (cleanIp.isEmpty() || cleanPin.isEmpty()) {
+            _ui.update {
+                it.copy(syncIsError = true, syncMessage = "Select your PC and enter the 4-digit code first.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(
+                    wifiSyncProgress = WifiSyncProgress(active = true, message = "Sending playlists & favourites to PC...", 0, 1),
+                    syncMessage = null,
+                )
+            }
+            try {
+                val bundleJson = withContext(Dispatchers.IO) {
+                    store.exportSyncJson(snapshotPersistedState(), _ui.value.allTracks)
+                }
+                WifiSyncClient.pushBundleToWindowsPc(cleanIp, port, cleanPin, bundleJson)
+                _ui.update {
+                    it.copy(
+                        wifiSyncProgress = WifiSyncProgress(active = false),
+                        syncIsError = false,
+                        syncMessage = "Sent your phone's playlists, favourites & custom order to Windows!",
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        wifiSyncProgress = WifiSyncProgress(active = false),
+                        syncIsError = true,
+                        syncMessage = e.message ?: "Could not send changes to PC.",
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Manual JSON Sync Fallback ---
 
     fun importSyncFileUri(uri: Uri) {
         viewModelScope.launch {
@@ -372,26 +845,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         ?: throw IllegalStateException("Could not open selected sync file")
                 }
 
-                val cur = _ui.value
-                val currentPersisted = PersistedLibraryState(
-                    favourites = cur.favourites.toList(),
-                    playlists = cur.playlists,
-                    customTrackOrder = cur.tracks
-                        .sortedBy { cur.customOrderIndex[it.relativeKey] ?: Int.MAX_VALUE }
-                        .map { it.relativeKey },
-                )
-
                 val (nextState, result) = withContext(Dispatchers.IO) {
-                    store.importSyncJson(raw, cur.tracks, currentPersisted)
+                    store.importSyncJson(raw, _ui.value.allTracks, snapshotPersistedState())
                 }
 
-                store.saveState(nextState)
+                withContext(Dispatchers.IO) { store.saveState(nextState) }
                 applyPersistedState(nextState)
                 _ui.update {
                     it.copy(
                         syncIsError = false,
-                        syncMessage = "Synced! ${result.playlistsMerged} playlists merged, ${result.favouritesRestored} favourites restored, ${result.tracksMatched} songs matched" +
-                            if (result.tracksUnmatched > 0) " (${result.tracksUnmatched} not synced to phone yet)." else ".",
+                        syncMessage = "Synced! ${result.playlistsMerged} playlists, ${result.favouritesRestored} favourites, ${result.tracksMatched} songs matched.",
                     )
                 }
             } catch (e: Exception) {
@@ -408,16 +871,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun exportSyncFileUri(uri: Uri) {
         viewModelScope.launch {
             try {
-                val cur = _ui.value
-                val currentPersisted = PersistedLibraryState(
-                    favourites = cur.favourites.toList(),
-                    playlists = cur.playlists,
-                    customTrackOrder = cur.tracks
-                        .sortedBy { cur.customOrderIndex[it.relativeKey] ?: Int.MAX_VALUE }
-                        .map { it.relativeKey },
-                )
                 withContext(Dispatchers.IO) {
-                    val content = store.exportSyncJson(currentPersisted, cur.tracks)
+                    val content = store.exportSyncJson(snapshotPersistedState(), _ui.value.allTracks)
                     getApplication<Application>().contentResolver
                         .openOutputStream(uri, "wt")
                         ?.bufferedWriter()
@@ -427,7 +882,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _ui.update {
                     it.copy(
                         syncIsError = false,
-                        syncMessage = "Exported hamzahxvi-sync.json cleanly! You can import it on Windows anytime.",
+                        syncMessage = "Saved hamzahxvi-sync.json cleanly!",
                     )
                 }
             } catch (e: Exception) {
@@ -441,7 +896,163 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // --- Built-in MP3 Downloader (Same workflow as Windows!) ---
+
+    fun searchSongsForDownload(query: String, avoidMvLiveCover: Boolean) {
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(
+                    songSearching = true,
+                    songSearchResult = null,
+                    songSearchError = null,
+                )
+            }
+            try {
+                val res = Mp3Downloader.searchSongs(query, avoidMvLiveCover)
+                _ui.update {
+                    it.copy(
+                        songSearching = false,
+                        songSearchResult = res,
+                        songSearchError = if (res.candidates.isEmpty()) {
+                            "No clean audio tracks found (filtered out ${res.filteredOutCount} MV/Live/Cover results). Try unchecking the filter or refining the song name."
+                        } else {
+                            null
+                        },
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        songSearching = false,
+                        songSearchError = e.message ?: "Search failed. Check your internet connection.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissSongSearchResult() {
+        _ui.update { it.copy(songSearchResult = null, songSearchError = null) }
+    }
+
+    fun startMp3Download(url: String, displayTitle: String, qualityV0: Boolean = true) {
+        val jobId = UUID.randomUUID().toString()
+        val initial = AndroidDownloadJob(
+            id = jobId,
+            queryOrUrl = url,
+            title = displayTitle.ifBlank { url },
+            status = DownloadStatus.DOWNLOADING,
+            progress = 0f,
+            detail = "Starting download...",
+        )
+        _ui.update { it.copy(downloadJobs = listOf(initial) + it.downloadJobs) }
+
+        viewModelScope.launch {
+            try {
+                val relKey = Mp3Downloader.downloadMp3ToLibrary(
+                    context = getApplication(),
+                    url = url,
+                    qualityV0 = qualityV0,
+                    onProgress = { pct, detail ->
+                        val st = if (detail.contains("Converting", ignoreCase = true)) {
+                            DownloadStatus.CONVERTING
+                        } else {
+                            DownloadStatus.DOWNLOADING
+                        }
+                        _ui.update { state ->
+                            state.copy(
+                                downloadJobs = state.downloadJobs.map { j ->
+                                    if (j.id == jobId) {
+                                        j.copy(status = st, progress = pct, detail = detail)
+                                    } else {
+                                        j
+                                    }
+                                }
+                            )
+                        }
+                    },
+                )
+
+                _ui.update { state ->
+                    state.copy(
+                        downloadJobs = state.downloadJobs.map { j ->
+                            if (j.id == jobId) {
+                                j.copy(
+                                    status = DownloadStatus.COMPLETED,
+                                    progress = 1f,
+                                    detail = "Saved to Music/${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}",
+                                    savedRelativeKey = relKey,
+                                )
+                            } else {
+                                j
+                            }
+                        }
+                    )
+                }
+                // Auto-refresh library immediately just like Windows!
+                scanLibrary(triggerSystemScan = false)
+            } catch (e: Exception) {
+                _ui.update { state ->
+                    state.copy(
+                        downloadJobs = state.downloadJobs.map { j ->
+                            if (j.id == jobId) {
+                                j.copy(
+                                    status = DownloadStatus.FAILED,
+                                    detail = "Failed",
+                                    error = e.message ?: "Download failed",
+                                )
+                            } else {
+                                j
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearFinishedDownloads() {
+        _ui.update { state ->
+            state.copy(
+                downloadJobs = state.downloadJobs.filter {
+                    it.status == DownloadStatus.QUEUED ||
+                        it.status == DownloadStatus.DOWNLOADING ||
+                        it.status == DownloadStatus.CONVERTING
+                }
+            )
+        }
+    }
+
+    fun moveTrackToFolder(track: Track, targetFolder: String) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                MediaScanner.moveTrackToFolder(getApplication(), track, targetFolder)
+            }
+            if (ok) {
+                scanLibrary(triggerSystemScan = false)
+            }
+        }
+    }
+
+    fun updateYtDlpEngine() {
+        viewModelScope.launch {
+            _ui.update { it.copy(ytDlpUpdating = true, ytDlpUpdateMessage = null) }
+            try {
+                val msg = Mp3Downloader.updateEngine(getApplication())
+                _ui.update { it.copy(ytDlpUpdating = false, ytDlpUpdateMessage = msg) }
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        ytDlpUpdating = false,
+                        ytDlpUpdateMessage = "Update failed: ${e.message ?: "Check connection"}",
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
+        stopPcDiscovery()
         controller?.release()
         controller = null
         super.onCleared()

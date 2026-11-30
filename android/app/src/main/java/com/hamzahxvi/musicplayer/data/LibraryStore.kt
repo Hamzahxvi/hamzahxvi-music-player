@@ -1,6 +1,7 @@
 package com.hamzahxvi.musicplayer.data
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import com.hamzahxvi.musicplayer.model.PersistedLibraryState
 import com.hamzahxvi.musicplayer.model.Playlist
@@ -46,7 +47,18 @@ class LibraryStore(private val context: Context) {
         return if (f.isFile) f else null
     }
 
-    private fun saveCoverBytes(bytes: ByteArray, mime: String?): String? {
+    fun saveCoverFromUri(uri: Uri): String? {
+        return try {
+            val mime = context.contentResolver.getType(uri)
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return null
+            saveCoverBytes(bytes, mime)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun saveCoverBytes(bytes: ByteArray, mime: String?): String? {
         if (bytes.isEmpty()) return null
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         val hex = digest.take(16).joinToString("") { "%02x".format(it) }
@@ -63,12 +75,11 @@ class LibraryStore(private val context: Context) {
         return name
     }
 
-    fun importSyncJson(
-        rawJson: String,
+    fun importSyncBundle(
+        bundle: SyncBundleDto,
         tracks: List<Track>,
         currentState: PersistedLibraryState,
     ): Pair<PersistedLibraryState, SyncImportResult> {
-        val bundle = json.decodeFromString<SyncBundleDto>(rawJson)
         return mergeSyncBundle(
             bundle = bundle,
             tracks = tracks,
@@ -82,6 +93,15 @@ class LibraryStore(private val context: Context) {
                 }
             },
         )
+    }
+
+    fun importSyncJson(
+        rawJson: String,
+        tracks: List<Track>,
+        currentState: PersistedLibraryState,
+    ): Pair<PersistedLibraryState, SyncImportResult> {
+        val bundle = json.decodeFromString<SyncBundleDto>(rawJson)
+        return importSyncBundle(bundle, tracks, currentState)
     }
 
     fun exportSyncJson(
@@ -199,7 +219,6 @@ class LibraryStore(private val context: Context) {
                         unmatchedKeys.add(k)
                     }
                 }
-                // Preserve any extra local tracks in that playlist
                 existing?.trackKeys?.forEach { localK ->
                     if (seenInPl.add(localK)) resolvedTracks.add(localK)
                 }
@@ -215,7 +234,6 @@ class LibraryStore(private val context: Context) {
                 )
                 playlistsMerged++
             }
-            // Append remaining local-only playlists
             mergedPlaylists.addAll(existingByName.values)
 
             // 3. Apply custom track order
@@ -234,7 +252,7 @@ class LibraryStore(private val context: Context) {
                 if (seenOrder.add(t.relativeKey)) newOrder.add(t.relativeKey)
             }
 
-            val nextState = PersistedLibraryState(
+            val nextState = currentState.copy(
                 favourites = favSet.toList(),
                 playlists = mergedPlaylists,
                 customTrackOrder = newOrder,

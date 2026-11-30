@@ -15,26 +15,26 @@ pub const SYNC_FILENAME: &str = "hamzahxvi-sync.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SyncPlaylist {
-    name: String,
+pub struct SyncPlaylist {
+    pub name: String,
     #[serde(default)]
-    description: String,
+    pub description: String,
     #[serde(default)]
-    cover_base64: Option<String>,
+    pub cover_base64: Option<String>,
     #[serde(default)]
-    cover_mime: Option<String>,
+    pub cover_mime: Option<String>,
     #[serde(default)]
-    track_keys: Vec<String>,
+    pub track_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SyncBundle {
-    version: u32,
-    exported_at: u64,
-    favourites: Vec<String>,
-    playlists: Vec<SyncPlaylist>,
-    custom_track_order: Vec<String>,
+pub struct SyncBundle {
+    pub version: u32,
+    pub exported_at: u64,
+    pub favourites: Vec<String>,
+    pub playlists: Vec<SyncPlaylist>,
+    pub custom_track_order: Vec<String>,
 }
 
 /// Converts an OS-specific track path into a portable cross-platform relative key:
@@ -75,14 +75,7 @@ fn filename_key(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
-pub fn export_sync_file(
-    db: &Database,
-    covers_dir: &Path,
-    dest_dir: &Path,
-) -> Result<SyncExportSummary, String> {
-    fs::create_dir_all(dest_dir)
-        .map_err(|e| format!("Failed to access sync directory: {e}"))?;
-
+pub fn build_sync_bundle(db: &Database, covers_dir: &Path) -> Result<SyncBundle, String> {
     let snapshot = db.get_library_snapshot()?;
     let mut track_key_by_path: HashMap<&str, String> = HashMap::new();
     for t in &snapshot.tracks {
@@ -146,13 +139,24 @@ pub fn export_sync_file(
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let bundle = SyncBundle {
+    Ok(SyncBundle {
         version: 1,
         exported_at,
         favourites,
         playlists,
         custom_track_order,
-    };
+    })
+}
+
+pub fn export_sync_file(
+    db: &Database,
+    covers_dir: &Path,
+    dest_dir: &Path,
+) -> Result<SyncExportSummary, String> {
+    fs::create_dir_all(dest_dir)
+        .map_err(|e| format!("Failed to access sync directory: {e}"))?;
+
+    let bundle = build_sync_bundle(db, covers_dir)?;
 
     let out_path = dest_dir.join(SYNC_FILENAME);
     let json = serde_json::to_string_pretty(&bundle)
@@ -181,7 +185,15 @@ pub fn import_sync_file(
 
     let raw = fs::read_to_string(sync_file_path)
         .map_err(|e| format!("Failed to read sync file: {e}"))?;
-    let bundle: SyncBundle = serde_json::from_str(&raw)
+    import_sync_bundle_str(db, covers_dir, &raw)
+}
+
+pub fn import_sync_bundle_str(
+    db: &mut Database,
+    covers_dir: &Path,
+    raw: &str,
+) -> Result<SyncImportSummary, String> {
+    let bundle: SyncBundle = serde_json::from_str(raw)
         .map_err(|e| format!("Invalid sync file format: {e}"))?;
 
     let current = db.get_library_snapshot()?;

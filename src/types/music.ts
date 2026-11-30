@@ -191,6 +191,15 @@ export interface SyncImportSummary {
   tracksUnmatched: number;
 }
 
+export interface WifiSyncStatus {
+  running: boolean;
+  ip: string;
+  port: number;
+  pin: string;
+  pcName: string;
+  trackCount: number;
+}
+
 export type LibraryView =
   | { type: "all" }
   | { type: "favourites" }

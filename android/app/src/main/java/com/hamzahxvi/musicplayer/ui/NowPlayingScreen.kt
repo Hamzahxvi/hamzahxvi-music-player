@@ -1,5 +1,6 @@
 package com.hamzahxvi.musicplayer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,15 +14,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -36,12 +41,15 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamzahxvi.musicplayer.model.LyricEntry
+import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.RepeatMode
 import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -74,6 +83,11 @@ fun NowPlayingScreen(
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
     lyrics: List<LyricEntry>,
+    lyricsSearching: Boolean,
+    lyricsSearchResults: List<OnlineLyricResult>,
+    lyricsSearchError: String?,
+    onSearchOnlineLyrics: () -> Unit,
+    onSaveOnlineLyrics: (language: String, content: String) -> Unit,
     onClose: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -84,6 +98,7 @@ fun NowPlayingScreen(
     onToggleFavourite: () -> Unit,
 ) {
     var showLyricsView by remember { mutableStateOf(false) }
+    var showOnlineLyricsDialog by remember { mutableStateOf(false) }
     var sideBySide by remember { mutableStateOf(false) }
     var syncScroll by remember { mutableStateOf(true) }
     var selectedLang by remember(track.relativeKey, lyrics) {
@@ -96,6 +111,15 @@ fun NowPlayingScreen(
         mutableStateOf(lyrics.getOrNull(1)?.language ?: lyrics.firstOrNull()?.language ?: "")
     }
 
+    // System back button closes Online Lyrics dialog -> closes Lyrics view -> minimizes Now Playing
+    BackHandler(enabled = true) {
+        when {
+            showOnlineLyricsDialog -> showOnlineLyricsDialog = false
+            showLyricsView -> showLyricsView = false
+            else -> onClose()
+        }
+    }
+
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     var draggingPos by remember { mutableFloatStateOf(-1f) }
     val displayPos = if (draggingPos >= 0f) draggingPos.toLong() else positionMs
@@ -105,6 +129,7 @@ fun NowPlayingScreen(
             .fillMaxSize()
             .background(AppColors.Slate950)
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         // Top Header
@@ -140,7 +165,6 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Toggle Lyrics View
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -173,7 +197,6 @@ fun NowPlayingScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (showLyricsView) {
-            // Multi-Language Lyrics Viewer (Single or Side-by-Side with Sync Scroll)
             MultiLanguageLyricsPane(
                 lyrics = lyrics,
                 sideBySide = sideBySide,
@@ -186,10 +209,13 @@ fun NowPlayingScreen(
                 onSelectLeftLang = { leftLang = it },
                 rightLang = rightLang,
                 onSelectRightLang = { rightLang = it },
+                onFindOnlineLyrics = {
+                    showOnlineLyricsDialog = true
+                    onSearchOnlineLyrics()
+                },
                 modifier = Modifier.weight(1f),
             )
         } else {
-            // Album Art & Track Info
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -239,7 +265,6 @@ fun NowPlayingScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Seek Slider + Timestamps
         Slider(
             value = displayPos.toFloat().coerceIn(0f, totalMs.coerceAtLeast(1L).toFloat()),
             onValueChange = { draggingPos = it },
@@ -261,19 +286,18 @@ fun NowPlayingScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = formatDuration(displayPos), color = AppColors.Slate400, fontSize = 11.sp)
-            Text(text = formatDuration(totalMs), color = AppColors.Slate400, fontSize = 11.sp)
+            Text(formatDuration(displayPos), color = AppColors.Slate400, fontSize = 11.sp)
+            Text(formatDuration(totalMs), color = AppColors.Slate400, fontSize = 11.sp)
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Transport Controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onToggleShuffle) {
                 Icon(
@@ -282,17 +306,17 @@ fun NowPlayingScreen(
                     tint = if (shuffleEnabled) AppColors.Teal400 else AppColors.Slate500,
                 )
             }
-            IconButton(onClick = onPrevious) {
+            IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Default.SkipPrevious,
                     contentDescription = "Previous",
                     tint = AppColors.Slate100,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(62.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(AppColors.Teal500)
                     .clickable(onClick = onTogglePlayPause),
@@ -305,12 +329,12 @@ fun NowPlayingScreen(
                     modifier = Modifier.size(34.dp),
                 )
             }
-            IconButton(onClick = onNext) {
+            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Default.SkipNext,
                     contentDescription = "Next",
                     tint = AppColors.Slate100,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
             IconButton(onClick = onCycleRepeat) {
@@ -321,6 +345,106 @@ fun NowPlayingScreen(
                 )
             }
         }
+    }
+
+    if (showOnlineLyricsDialog) {
+        AlertDialog(
+            onDismissRequest = { showOnlineLyricsDialog = false },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Find Online Lyrics",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                    when {
+                        lyricsSearching -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(color = AppColors.Teal400, modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text("Searching LRCLIB...", color = AppColors.Slate400, fontSize = 13.sp)
+                            }
+                        }
+
+                        lyricsSearchError != null -> {
+                            Text(lyricsSearchError, color = AppColors.Rose400, fontSize = 13.sp)
+                        }
+
+                        lyricsSearchResults.isEmpty() -> {
+                            Text("No lyrics found online for this song.", color = AppColors.Slate400, fontSize = 13.sp)
+                        }
+
+                        else -> {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(lyricsSearchResults, key = { it.id }) { res ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(AppColors.Slate950)
+                                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                onSaveOnlineLyrics(res.detectedLanguage, res.lyrics)
+                                                showOnlineLyricsDialog = false
+                                            }
+                                            .padding(10.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = res.trackName,
+                                                color = AppColors.Slate100,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = res.detectedLanguage,
+                                                color = AppColors.Teal300,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                        Text(
+                                            text = res.artistName,
+                                            color = AppColors.Slate400,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = res.lyrics.lines().take(2).joinToString(" / "),
+                                            color = AppColors.Slate500,
+                                            fontSize = 11.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOnlineLyricsDialog = false }) {
+                    Text("Close", color = AppColors.Slate300)
+                }
+            },
+        )
     }
 }
 
@@ -337,105 +461,121 @@ private fun MultiLanguageLyricsPane(
     onSelectLeftLang: (String) -> Unit,
     rightLang: String,
     onSelectRightLang: (String) -> Unit,
+    onFindOnlineLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (lyrics.isEmpty()) {
-        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "No embedded lyrics found in this audio file.\nAdd multi-language lyrics in the Windows app and sync your MP3.",
-                color = AppColors.Slate500,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp,
-            )
-        }
-        return
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        // Controls row: Single vs Side-by-Side + Sync Scroll
-        if (lyrics.size >= 2) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ModeChip(
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.Slate900)
+            .border(1.dp, AppColors.Slate800, RoundedCornerShape(14.dp)),
+    ) {
+        // Lyrics Toolbar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                ModePill(
                     label = "Single",
-                    active = !sideBySide,
+                    selected = !sideBySide,
                     onClick = { onToggleSideBySide(false) },
                 )
-                ModeChip(
-                    label = "Side by Side",
-                    active = sideBySide,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.ViewColumn,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (sideBySide) AppColors.Teal300 else AppColors.Slate400,
-                        )
-                    },
-                    onClick = { onToggleSideBySide(true) },
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                if (sideBySide) {
-                    ModeChip(
+                if (lyrics.size >= 2) {
+                    ModePill(
+                        label = "Side by Side",
+                        selected = sideBySide,
+                        icon = Icons.Default.ViewColumn,
+                        onClick = { onToggleSideBySide(true) },
+                    )
+                }
+                if (sideBySide && lyrics.size >= 2) {
+                    ModePill(
                         label = "Sync",
-                        active = syncScroll,
-                        icon = {
-                            Icon(
-                                imageVector = if (syncScroll) Icons.Default.Link else Icons.Default.LinkOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = if (syncScroll) AppColors.Teal300 else AppColors.Slate400,
-                            )
-                        },
+                        selected = syncScroll,
+                        icon = if (syncScroll) Icons.Default.Link else Icons.Default.LinkOff,
                         onClick = onToggleSyncScroll,
                     )
                 }
             }
+
+            ModePill(
+                label = "Find Online",
+                selected = false,
+                icon = Icons.Default.CloudDownload,
+                onClick = onFindOnlineLyrics,
+            )
         }
 
-        if (!sideBySide || lyrics.size < 2) {
-            // Language selector pills
-            Row(
+        HorizontalDivider(color = AppColors.Slate800)
+
+        if (lyrics.isEmpty()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                for (entry in lyrics) {
-                    ModeChip(
-                        label = entry.language,
-                        active = entry.language == selectedLang,
-                        onClick = { onSelectLang(entry.language) },
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "No lyrics saved for this song yet.",
+                        color = AppColors.Slate300,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Tap 'Find Online' above to search LRCLIB, or sync embedded multi-language lyrics from Windows.",
+                        color = AppColors.Slate500,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp,
                     )
                 }
             }
+            return
+        }
+
+        if (!sideBySide || lyrics.size < 2) {
+            if (lyrics.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (entry in lyrics) {
+                        ModePill(
+                            label = entry.language,
+                            selected = entry.language == selectedLang,
+                            onClick = { onSelectLang(entry.language) },
+                        )
+                    }
+                }
+                HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.6f))
+            }
+
             val active = lyrics.find { it.language == selectedLang } ?: lyrics.first()
-            Box(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AppColors.Slate900)
-                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp))
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
                 Text(
                     text = active.content,
-                    color = AppColors.Slate100,
+                    color = AppColors.Slate200,
                     fontSize = 15.sp,
-                    lineHeight = 26.sp,
+                    lineHeight = 25.sp,
                 )
             }
         } else {
-            // Side-by-Side synced columns
             val leftScroll = rememberScrollState()
             val rightScroll = rememberScrollState()
             var syncingFromLeft by remember { mutableStateOf(false) }
@@ -445,14 +585,14 @@ private fun MultiLanguageLyricsPane(
                 if (!syncScroll) return@LaunchedEffect
                 snapshotFlow { leftScroll.value }
                     .distinctUntilChanged()
-                    .collect { pos ->
+                    .collect { v ->
                         if (syncingFromRight) return@collect
                         val maxL = leftScroll.maxValue
                         val maxR = rightScroll.maxValue
                         if (maxL > 0 && maxR > 0) {
                             syncingFromLeft = true
-                            val target = ((pos.toFloat() / maxL.toFloat()) * maxR).toInt()
-                            rightScroll.scrollTo(target)
+                            val target = ((v.toFloat() / maxL.toFloat()) * maxR.toFloat()).toInt()
+                            rightScroll.scrollTo(target.coerceIn(0, maxR))
                             syncingFromLeft = false
                         }
                     }
@@ -462,87 +602,86 @@ private fun MultiLanguageLyricsPane(
                 if (!syncScroll) return@LaunchedEffect
                 snapshotFlow { rightScroll.value }
                     .distinctUntilChanged()
-                    .collect { pos ->
+                    .collect { v ->
                         if (syncingFromLeft) return@collect
-                        val maxL = leftScroll.maxValue
                         val maxR = rightScroll.maxValue
-                        if (maxL > 0 && maxR > 0) {
+                        val maxL = leftScroll.maxValue
+                        if (maxR > 0 && maxL > 0) {
                             syncingFromRight = true
-                            val target = ((pos.toFloat() / maxR.toFloat()) * maxL).toInt()
-                            leftScroll.scrollTo(target)
+                            val target = ((v.toFloat() / maxR.toFloat()) * maxL.toFloat()).toInt()
+                            leftScroll.scrollTo(target.coerceIn(0, maxL))
                             syncingFromRight = false
                         }
                     }
             }
 
-            // Cycle left / right language headers on tap
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val nextLeft = {
-                    val idx = lyrics.indexOfFirst { it.language == leftLang }.coerceAtLeast(0)
-                    onSelectLeftLang(lyrics[(idx + 1) % lyrics.size].language)
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (entry in lyrics) {
+                            ModePill(
+                                label = entry.language,
+                                selected = entry.language == leftLang,
+                                onClick = { onSelectLeftLang(entry.language) },
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.6f))
+                    val leftEntry = lyrics.find { it.language == leftLang } ?: lyrics.first()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(leftScroll)
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = leftEntry.content,
+                            color = AppColors.Slate200,
+                            fontSize = 13.sp,
+                            lineHeight = 22.sp,
+                        )
+                    }
                 }
-                val nextRight = {
-                    val idx = lyrics.indexOfFirst { it.language == rightLang }.coerceAtLeast(0)
-                    onSelectRightLang(lyrics[(idx + 1) % lyrics.size].language)
-                }
-                ModeChip(
-                    label = leftLang,
-                    active = true,
-                    onClick = nextLeft,
-                    modifier = Modifier.weight(1f),
-                )
-                ModeChip(
-                    label = rightLang,
-                    active = true,
-                    onClick = nextRight,
-                    modifier = Modifier.weight(1f),
-                )
-            }
 
-            val leftEntry = lyrics.find { it.language == leftLang } ?: lyrics.first()
-            val rightEntry = lyrics.find { it.language == rightLang } ?: lyrics.last()
+                VerticalDivider(color = AppColors.Slate800)
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AppColors.Slate900)
-                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(leftScroll)
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = leftEntry.content,
-                        color = AppColors.Slate100,
-                        fontSize = 13.sp,
-                        lineHeight = 23.sp,
-                    )
-                }
-                VerticalDivider(color = AppColors.Slate800, thickness = 1.dp)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rightScroll)
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = rightEntry.content,
-                        color = AppColors.Slate200,
-                        fontSize = 13.sp,
-                        lineHeight = 23.sp,
-                    )
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (entry in lyrics) {
+                            ModePill(
+                                label = entry.language,
+                                selected = entry.language == rightLang,
+                                onClick = { onSelectRightLang(entry.language) },
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.6f))
+                    val rightEntry = lyrics.find { it.language == rightLang } ?: lyrics.last()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rightScroll)
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = rightEntry.content,
+                            color = AppColors.Slate200,
+                            fontSize = 13.sp,
+                            lineHeight = 22.sp,
+                        )
+                    }
                 }
             }
         }
@@ -550,38 +689,40 @@ private fun MultiLanguageLyricsPane(
 }
 
 @Composable
-private fun ModeChip(
+private fun ModePill(
     label: String,
-    active: Boolean,
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) AppColors.Teal500.copy(alpha = 0.16f) else AppColors.Slate900)
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) AppColors.Teal500.copy(alpha = 0.2f) else AppColors.Slate950)
             .border(
                 1.dp,
-                if (active) AppColors.Teal500.copy(alpha = 0.45f) else AppColors.Slate800,
-                RoundedCornerShape(8.dp),
+                if (selected) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
+                RoundedCornerShape(6.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (icon != null) {
-            icon()
-            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) AppColors.Teal300 else AppColors.Slate400,
+                modifier = Modifier.size(13.dp),
+            )
         }
         Text(
             text = label,
-            color = if (active) AppColors.Teal300 else AppColors.Slate400,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) AppColors.Teal300 else AppColors.Slate400,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

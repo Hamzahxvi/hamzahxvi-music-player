@@ -24,6 +24,7 @@ import type {
   TagUpdate,
   Track,
   TranslateLyricsResult,
+  WifiSyncStatus,
 } from "../types/music";
 
 const isWindows =
@@ -203,7 +204,10 @@ export const api = {
   deleteTrackFile: (trackPath: string) =>
     invoke<LibrarySnapshot>("delete_track_file", { trackPath }),
 
-  // Portable Cross-Device Library Sync (Windows <-> Android via Syncthing / Drive)
+  // Portable Cross-Device Library Sync (Wi-Fi Sync + File Backup)
+  getWifiSyncStatus: () => invoke<WifiSyncStatus>("get_wifi_sync_status"),
+  startWifiSync: () => invoke<WifiSyncStatus>("start_wifi_sync"),
+  stopWifiSync: () => invoke<WifiSyncStatus>("stop_wifi_sync"),
   getSyncFolder: () => invoke<string | null>("get_sync_folder"),
   setSyncFolder: (path: string) => invoke<string>("set_sync_folder", { path }),
   exportSyncBundle: (folder: string) =>

@@ -2,6 +2,7 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
@@ -52,6 +56,10 @@ import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private val playlistCoverCache = object : LruCache<String, Bitmap>(12 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+}
 
 fun formatDuration(ms: Long): String {
     if (ms <= 0L) return "0:00"
@@ -119,19 +127,35 @@ fun PlaylistCoverBox(
     size: Dp,
     cornerRadius: Dp = 10.dp,
 ) {
-    var bitmap by remember(coverFile?.absolutePath) { mutableStateOf<Bitmap?>(null) }
+    val path = coverFile?.absolutePath
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(path?.let { playlistCoverCache.get(it) }) }
 
-    LaunchedEffect(coverFile?.absolutePath) {
-        bitmap = if (coverFile != null && coverFile.isFile) {
-            withContext(Dispatchers.IO) {
+    LaunchedEffect(path) {
+        if (path == null || coverFile == null || !coverFile.isFile) {
+            bitmap = null
+        } else {
+            playlistCoverCache.get(path)?.let {
+                bitmap = it
+                return@LaunchedEffect
+            }
+            bitmap = withContext(Dispatchers.IO) {
                 try {
-                    BitmapFactory.decodeFile(coverFile.absolutePath)
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(path, opts)
+                    var sample = 1
+                    while (opts.outWidth / sample > 512 || opts.outHeight / sample > 512) {
+                        sample *= 2
+                    }
+                    val decoded = BitmapFactory.decodeFile(
+                        path,
+                        BitmapFactory.Options().apply { inSampleSize = sample },
+                    )
+                    if (decoded != null) playlistCoverCache.put(path, decoded)
+                    decoded
                 } catch (_: Exception) {
                     null
                 }
             }
-        } else {
-            null
         }
     }
 
@@ -169,13 +193,19 @@ fun TrackRow(
     isFavourite: Boolean,
     onPlay: () -> Unit,
     onToggleFavourite: () -> Unit,
+    reorderMode: Boolean = false,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlay)
+            .clickable(enabled = !reorderMode, onClick = onPlay)
             .background(if (isCurrent) AppColors.Teal500.copy(alpha = 0.12f) else AppColors.Slate950)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtBox(contentUri = track.contentUri, size = 46.dp, cornerRadius = 8.dp, maxDecodePx = 160)
@@ -198,13 +228,51 @@ fun TrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onToggleFavourite) {
-            Icon(
-                imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = "Toggle Favourite",
-                tint = if (isFavourite) AppColors.Teal400 else AppColors.Slate500,
-                modifier = Modifier.size(20.dp),
-            )
+
+        if (reorderMode) {
+            IconButton(
+                onClick = { onMoveUp?.invoke() },
+                enabled = canMoveUp,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowUpward,
+                    contentDescription = "Move Up",
+                    tint = if (canMoveUp) AppColors.Teal400 else AppColors.Slate700,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = { onMoveDown?.invoke() },
+                enabled = canMoveDown,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDownward,
+                    contentDescription = "Move Down",
+                    tint = if (canMoveDown) AppColors.Teal400 else AppColors.Slate700,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Toggle Favourite",
+                    tint = if (isFavourite) AppColors.Teal400 else AppColors.Slate500,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (onRemoveFromPlaylist != null) {
+                IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Remove from playlist",
+                        tint = AppColors.Slate500,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -219,9 +287,8 @@ fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val effectiveDuration = if (durationMs > 0L) durationMs else track.durationMs
-    val progress = if (effectiveDuration > 0L) {
-        (positionMs.toFloat() / effectiveDuration.toFloat()).coerceIn(0f, 1f)
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -247,7 +314,7 @@ fun MiniPlayerBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AlbumArtBox(contentUri = track.contentUri, size = 42.dp, cornerRadius = 6.dp, maxDecodePx = 128)
+            AlbumArtBox(contentUri = track.contentUri, size = 40.dp, cornerRadius = 6.dp, maxDecodePx = 128)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,

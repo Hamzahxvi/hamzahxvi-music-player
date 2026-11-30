@@ -20,6 +20,7 @@ import com.hamzahxvi.musicplayer.ui.PlayerViewModel
 class MainActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
     private var hasAudioPermission by mutableStateOf(false)
+    private var hasResumedOnce = false
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -34,7 +35,7 @@ class MainActivity : ComponentActivity() {
         val granted = results[audioPermission] == true || checkAudioPermission()
         hasAudioPermission = granted
         if (granted) {
-            viewModel.scanLibrary()
+            viewModel.scanLibrary(triggerSystemScan = true)
         }
     }
 
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
 
         hasAudioPermission = checkAudioPermission()
         if (hasAudioPermission) {
-            viewModel.scanLibrary()
+            viewModel.scanLibrary(triggerSystemScan = false)
         } else {
             requestRequiredPermissions()
         }
@@ -60,6 +61,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val granted = checkAudioPermission()
+        hasAudioPermission = granted
+        // Automatically refresh when returning from File Manager so deleted/added songs update immediately
+        if (granted && hasResumedOnce) {
+            viewModel.scanLibrary(triggerSystemScan = false)
+        }
+        hasResumedOnce = true
+    }
+
     private fun checkAudioPermission(): Boolean {
         return ContextCompat.checkSelfPermission(this, audioPermission) ==
             PackageManager.PERMISSION_GRANTED
@@ -69,6 +81,9 @@ class MainActivity : ComponentActivity() {
         val perms = mutableListOf(audioPermission)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
         permissionLauncher.launch(perms.toTypedArray())
     }

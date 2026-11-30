@@ -3,11 +3,16 @@ package com.hamzahxvi.musicplayer
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.data.LibraryStore
 import com.hamzahxvi.musicplayer.data.LyricsParser
+import com.hamzahxvi.musicplayer.data.Mp3Downloader
+import com.hamzahxvi.musicplayer.data.OnlineLyricsClient
+import com.hamzahxvi.musicplayer.data.WifiSyncClient
 import com.hamzahxvi.musicplayer.model.PersistedLibraryState
 import com.hamzahxvi.musicplayer.model.SyncBundleDto
 import com.hamzahxvi.musicplayer.model.SyncPlaylistDto
 import com.hamzahxvi.musicplayer.model.Track
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -114,5 +119,23 @@ class LyricsAndSyncTest {
         assertEquals(listOf("Japanese/Never Ending.mp3"), state.favourites)
         assertEquals("Kalafina Favs", state.playlists[0].name)
         assertEquals("Synced from Windows", state.playlists[0].description)
+    }
+
+    @Test
+    fun parsesWifiDiscoveryBeaconAndFiltersDownloaderResults() {
+        val pc = WifiSyncClient.parseDiscoveryBeacon("HAMZAHXVI_SYNC|192.168.1.42|48521|HAMZAH-PC|16")
+        assertNotNull(pc)
+        assertEquals("192.168.1.42", pc!!.ip)
+        assertEquals(48521, pc.port)
+        assertEquals("HAMZAH-PC", pc.pcName)
+        assertEquals(16, pc.trackCount)
+
+        assertTrue(Mp3Downloader.shouldFilterOut("Kalafina - Never Ending (Official Music Video)", "Sony"))
+        assertTrue(Mp3Downloader.shouldFilterOut("Aimer - Last Stardust Live Concert", "Live"))
+        assertTrue(Mp3Downloader.shouldFilterOut("Acoustic Cover by Someone", "Covers"))
+        assertFalse(Mp3Downloader.shouldFilterOut("Never Ending", "Kalafina - Topic"))
+
+        assertEquals("Japanese", OnlineLyricsClient.detectLanguageLabel("光の旋律が空に響くよ"))
+        assertEquals("English", OnlineLyricsClient.detectLanguageLabel("Melody of light in the sky"))
     }
 }

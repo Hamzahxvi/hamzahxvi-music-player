@@ -2,15 +2,19 @@ import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   FolderOpen,
-  FolderSync,
   Loader2,
+  Power,
+  Smartphone,
   Upload,
+  Wifi,
   X,
 } from "lucide-react";
 
-import type { LibrarySnapshot } from "../types/music";
+import type { LibrarySnapshot, WifiSyncStatus } from "../types/music";
 import { api, pickMusicFolder } from "../lib/api";
 
 interface SyncModalProps {
@@ -22,6 +26,10 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onLibrarySynced,
   onClose,
 }) => {
+  const [wifiStatus, setWifiStatus] = useState<WifiSyncStatus | null>(null);
+  const [wifiBusy, setWifiBusy] = useState(false);
+
+  const [showManualBackup, setShowManualBackup] = useState(false);
   const [syncFolder, setSyncFolder] = useState<string>("");
   const [loadingFolder, setLoadingFolder] = useState(true);
   const [busy, setBusy] = useState<"export" | "import" | null>(null);
@@ -32,10 +40,11 @@ export const SyncModal: React.FC<SyncModalProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    api
-      .getSyncFolder()
-      .then((saved) => {
-        if (mounted && saved) setSyncFolder(saved);
+    Promise.all([api.getWifiSyncStatus(), api.getSyncFolder()])
+      .then(([wifi, saved]) => {
+        if (!mounted) return;
+        setWifiStatus(wifi);
+        if (saved) setSyncFolder(saved);
       })
       .catch(() => {})
       .finally(() => {
@@ -54,8 +63,26 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [busy, onClose]);
 
+  const handleToggleWifiSync = async () => {
+    setWifiBusy(true);
+    setStatus(null);
+    try {
+      const next = wifiStatus?.running
+        ? await api.stopWifiSync()
+        : await api.startWifiSync();
+      setWifiStatus(next);
+    } catch (err) {
+      setStatus({
+        type: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setWifiBusy(false);
+    }
+  };
+
   const handlePickFolder = async () => {
-    const picked = await pickMusicFolder("Select Synced Music Folder (Syncthing / Drive)");
+    const picked = await pickMusicFolder("Choose Backup Folder");
     if (!picked) return;
     try {
       const saved = await api.setSyncFolder(picked);
@@ -77,7 +104,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       const res = await api.exportSyncBundle(syncFolder);
       setStatus({
         type: "success",
-        message: `Exported hamzahxvi-sync.json (${res.playlistsCount} playlists, ${res.favouritesCount} favourites, ${res.tracksOrderedCount} ordered tracks).`,
+        message: `Saved hamzahxvi-sync.json (${res.playlistsCount} playlists, ${res.favouritesCount} favourites, ${res.tracksOrderedCount} songs).`,
       });
     } catch (err) {
       setStatus({
@@ -98,9 +125,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       onLibrarySynced(res.snapshot);
       setStatus({
         type: "success",
-        message: `Imported sync file: ${res.playlistsMerged} playlists merged, ${res.favouritesRestored} favourites restored, ${res.tracksMatched} tracks matched${
-          res.tracksUnmatched > 0 ? ` (${res.tracksUnmatched} not on this device yet)` : ""
-        }.`,
+        message: `Imported ${res.playlistsMerged} playlists, ${res.favouritesRestored} favourites, ${res.tracksMatched} songs matched.`,
       });
     } catch (err) {
       setStatus({
@@ -111,6 +136,8 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       setBusy(null);
     }
   };
+
+  const isRunning = wifiStatus?.running ?? false;
 
   return (
     <div
@@ -124,9 +151,9 @@ export const SyncModal: React.FC<SyncModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FolderSync className="w-4 h-4 text-teal-400" />
+            <Smartphone className="w-4 h-4 text-teal-400" />
             <h3 className="text-sm font-semibold text-slate-100">
-              Portable Library Sync
+              Sync with Phone (Wi-Fi)
             </h3>
           </div>
           <button
@@ -140,67 +167,171 @@ export const SyncModal: React.FC<SyncModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Sync playlists, favourites, cover pictures, and custom song order across
-            Windows &amp; Android using relative paths (<code className="text-teal-300">hamzahxvi-sync.json</code>).
-            Your MP3 tags, album art, and multi-language lyrics are already embedded in each
-            audio file, so every device plays 100% offline even when other devices are off.
-          </p>
+          {/* Primary: Easy 1-Click Wi-Fi Sync */}
+          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Wifi
+                    className={`w-4 h-4 ${
+                      isRunning ? "text-teal-400" : "text-slate-400"
+                    }`}
+                  />
+                  <span className="text-sm font-semibold text-slate-100">
+                    Direct Wi-Fi Sync
+                  </span>
+                  {isRunning && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                      READY
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Copies your songs, album covers, multi-language lyrics,
+                  playlists, and custom order directly to your phone over home
+                  Wi-Fi. Everything stays offline on your phone even when this
+                  PC is off.
+                </p>
+              </div>
+            </div>
 
-          {/* Sync Folder Picker */}
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Synced Folder (Syncthing / Drive / OneDrive)
-              </span>
+            {isRunning && wifiStatus ? (
+              <div className="rounded-lg bg-slate-900 border border-teal-500/30 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      4-Digit Pairing Code
+                    </div>
+                    <div className="text-2xl font-bold tracking-[0.25em] text-teal-400 font-mono mt-0.5">
+                      {wifiStatus.pin}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      PC Address (Auto-found)
+                    </div>
+                    <div className="text-xs font-mono text-slate-200 mt-1">
+                      {wifiStatus.ip}:{wifiStatus.port}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {wifiStatus.trackCount} songs ready
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-300 bg-slate-950/70 rounded-md p-2.5 space-y-1">
+                  <div>
+                    <strong className="text-teal-300">1.</strong> Make sure your
+                    phone is on the same Wi-Fi.
+                  </div>
+                  <div>
+                    <strong className="text-teal-300">2.</strong> Open{" "}
+                    <strong>hamzahxvi</strong> on Android → tap{" "}
+                    <strong>Sync</strong> → tap your PC → enter{" "}
+                    <strong className="font-mono text-teal-300">
+                      {wifiStatus.pin}
+                    </strong>{" "}
+                    and hit <strong>Sync Now</strong>.
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={wifiBusy}
+                  onClick={handleToggleWifiSync}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                >
+                  {wifiBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Power className="w-3.5 h-3.5" />
+                  )}
+                  <span>Stop Wi-Fi Sync</span>
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={handlePickFolder}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 cursor-pointer"
+                disabled={wifiBusy}
+                onClick={handleToggleWifiSync}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-teal-500 hover:bg-teal-400 text-slate-950 transition-colors cursor-pointer"
               >
-                <FolderOpen className="w-3 h-3" />
-                <span>{syncFolder ? "Change" : "Choose Folder"}</span>
+                {wifiBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Wifi className="w-4 h-4" />
+                )}
+                <span>Start Wi-Fi Sync</span>
               </button>
-            </div>
-            <p
-              className="text-xs font-mono text-slate-300 truncate"
-              title={syncFolder || undefined}
-            >
-              {loadingFolder
-                ? "Loading..."
-                : syncFolder || "No sync folder selected yet"}
-            </p>
+            )}
           </div>
 
-          {/* Export & Import Buttons */}
-          <div className="grid grid-cols-2 gap-2.5">
+          {/* Collapsible Optional Manual File Backup */}
+          <div className="rounded-lg border border-slate-800/90 bg-slate-950/50 overflow-hidden">
             <button
               type="button"
-              disabled={!syncFolder || busy !== null}
-              onClick={handleExport}
-              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
+              onClick={() => setShowManualBackup((v) => !v)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
             >
-              {busy === "export" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Manual File Backup (hamzahxvi-sync.json)</span>
+              {showManualBackup ? (
+                <ChevronDown className="w-4 h-4" />
               ) : (
-                <Upload className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
               )}
-              <span>Export Sync File</span>
             </button>
 
-            <button
-              type="button"
-              disabled={!syncFolder || busy !== null}
-              onClick={handleImport}
-              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-45 transition-colors cursor-pointer"
-            >
-              {busy === "import" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400" />
-              ) : (
-                <Download className="w-3.5 h-3.5 text-teal-400" />
-              )}
-              <span>Import &amp; Merge</span>
-            </button>
+            {showManualBackup && (
+              <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-slate-800/70">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-xs font-mono text-slate-300 truncate"
+                    title={syncFolder || undefined}
+                  >
+                    {loadingFolder
+                      ? "Loading..."
+                      : syncFolder || "No backup folder selected"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handlePickFolder}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 shrink-0 cursor-pointer"
+                  >
+                    <FolderOpen className="w-3 h-3" />
+                    <span>{syncFolder ? "Change" : "Choose"}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!syncFolder || busy !== null}
+                    onClick={handleExport}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 disabled:opacity-45 cursor-pointer"
+                  >
+                    {busy === "export" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>Export File</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!syncFolder || busy !== null}
+                    onClick={handleImport}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 disabled:opacity-45 cursor-pointer"
+                  >
+                    {busy === "import" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>Import File</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {status && (

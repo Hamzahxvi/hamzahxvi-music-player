@@ -38,11 +38,12 @@ Built for keeping your own music library, reading multi-language lyrics side by 
 - **Organize your way** — create playlists with custom cover photos and descriptions, drag and drop to reorder folders, playlists, and songs, or sort by **Name**, **Recently Added**, or **Custom Order**.
 - **Built-in MP3 Downloader** — type a song name (it automatically filters out Music Videos, Concerts/Live, and Covers and asks you to confirm first) or paste links to download MP3s straight into your library and move them into your folders.
 
-### 📱 On Android (Companion App)
+### 📱 On Android (Full Companion App)
 - **True background & lock-screen playback** — lock your screen, switch apps, or use Bluetooth headphones without interruption.
-- **Works 100% offline** — even when your Windows PC is turned off, all your songs, album covers, and lyrics stay right on your phone.
-- **Multi-language lyrics on the go** — reads the exact same embedded lyrics from your songs, complete with **Single** and **Side-by-Side (Sync Scroll)** views.
-- **Matches your Windows library** — sync your favourites, playlists (including playlist cover photos), and custom song order between PC and phone.
+- **Built-in MP3 Downloader** — type a song name (filters out Music Videos, Concerts/Live, and Covers + asks confirmation) or paste links to download MP3s directly on your phone and move them into folders.
+- **Multi-language & online lyrics** — reads embedded lyrics with **Single** and **Side-by-Side (Sync Scroll)** views, plus one-tap **Find Online Lyrics** (LRCLIB).
+- **Same organization as Windows** — custom order reordering for songs, folders, and playlists, playlist cover photos & descriptions, `+ Add Music` picker, and hide unwanted system folders in one tap.
+- **Built-in 1-Tap Wi-Fi Sync** — sync all your songs, covers, lyrics, playlists, favourites, and custom song order directly from your Windows PC over home Wi-Fi (no extra apps or cables needed — everything saves locally on your phone so it still plays 100% offline when your PC is off).
 
 ---
 
@@ -71,16 +72,15 @@ Built for keeping your own music library, reading multi-language lyrics side by 
 
 ---
 
-## 🔄 Syncing Windows ↔ Android (Works Even When One Device Is Off)
+## 🔄 Easy Wi-Fi Sync: Windows ↔ Android (No Extra Apps Needed!)
 
-Because everything is stored locally on each device, **you never need your PC to be on while listening on your phone** (and vice versa).
+Because everything saves locally on each device, **you never need your PC to be on while listening on your phone** (and vice versa).
 
-1. **Sync your music folders** between your PC and your phone's `Music/` folder using a free local sync app like **[Syncthing](https://syncthing.net/)** (or just copy them via USB / Google Drive / OneDrive).
-   - *Tip: Because album art, titles, and multi-language lyrics are saved inside the audio files themselves, they automatically show up on both devices!*
-2. **Sync playlists, favourites & custom song order:**
-   - **On Windows:** Click **Sync / Backup** → **Export Sync Bundle** and save `hamzahxvi-sync.json` inside your synced music folder.
-   - **On Android:** Open the **Sync** tab → tap **Import `hamzahxvi-sync.json`**.
-   - Made changes on your phone? Tap **Export** on Android and import that file back into Windows anytime.
+1. Connect your PC and phone to the **same home Wi-Fi**.
+2. **On Windows:** Click **Sync / Backup** → **Start Wi-Fi Sync** (a 4-digit code will appear).
+3. **On Android:** Open the **Sync** tab → tap your PC (found automatically!) → enter the 4-digit code → tap **Sync Now**.
+
+That's it! Your songs, album covers, multi-language lyrics, playlists, favourites, and custom song order copy straight to your phone. Made changes on your phone? Tap **Send Phone Playlists & Favourites to PC** anytime.
 
 ---
 

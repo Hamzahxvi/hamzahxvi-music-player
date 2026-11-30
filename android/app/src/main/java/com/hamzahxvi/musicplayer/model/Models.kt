@@ -19,6 +19,7 @@ data class Track(
     val album: String,
     val durationMs: Long,
     val dateAddedSec: Long,
+    val sizeBytes: Long = 0L,
     val format: String,
     val lyricsLoaded: Boolean = false,
     val lyricEntries: List<LyricEntry> = emptyList(),
@@ -68,6 +69,11 @@ data class PersistedLibraryState(
     val favourites: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val customTrackOrder: List<String> = emptyList(),
+    val folderOrder: List<String> = emptyList(),
+    val hiddenFolders: List<String> = emptyList(),
+    val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
+    val lastWifiIp: String = "",
+    val lastWifiPin: String = "",
 )
 
 data class SyncImportResult(
@@ -75,4 +81,79 @@ data class SyncImportResult(
     val favouritesRestored: Int,
     val tracksMatched: Int,
     val tracksUnmatched: Int,
+)
+
+data class DiscoveredPc(
+    val ip: String,
+    val port: Int,
+    val pcName: String,
+    val trackCount: Int,
+    val lastSeenMs: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class WifiTrackEntryDto(
+    val relativeKey: String,
+    val folderName: String,
+    val fileName: String,
+    val size: Long = 0L,
+    val modifiedMs: Long = 0L,
+)
+
+@Serializable
+data class WifiManifestDto(
+    val pcName: String = "Windows PC",
+    val tracks: List<WifiTrackEntryDto> = emptyList(),
+    val bundle: SyncBundleDto = SyncBundleDto(),
+)
+
+data class WifiSyncProgress(
+    val active: Boolean = false,
+    val message: String = "",
+    val completed: Int = 0,
+    val total: Int = 0,
+)
+
+data class SongSearchCandidate(
+    val id: String,
+    val title: String,
+    val channel: String,
+    val durationSecs: Long,
+    val url: String,
+    val isOfficialTopic: Boolean,
+)
+
+data class SongSearchResult(
+    val query: String,
+    val candidates: List<SongSearchCandidate>,
+    val filteredOutCount: Int,
+)
+
+enum class DownloadStatus {
+    QUEUED,
+    DOWNLOADING,
+    CONVERTING,
+    COMPLETED,
+    FAILED,
+}
+
+data class AndroidDownloadJob(
+    val id: String,
+    val queryOrUrl: String,
+    val title: String,
+    val status: DownloadStatus,
+    val progress: Float = 0f,
+    val detail: String = "",
+    val savedRelativeKey: String? = null,
+    val error: String? = null,
+)
+
+data class OnlineLyricResult(
+    val id: Long,
+    val trackName: String,
+    val artistName: String,
+    val albumName: String,
+    val durationSecs: Double,
+    val detectedLanguage: String,
+    val lyrics: String,
 )

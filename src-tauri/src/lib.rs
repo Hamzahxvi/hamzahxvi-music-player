@@ -6,6 +6,7 @@ pub mod metadata;
 pub mod models;
 pub mod scanner;
 pub mod sync;
+pub mod wifi_sync;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,6 +19,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 use crate::audio::{AudioCommand, AudioController};
 use crate::db::Database;
 use crate::downloader::DownloaderController;
+use crate::wifi_sync::{WifiSyncManager, WifiSyncStatus};
 use crate::models::{
     BatchFetchLyricsRequest, BatchFetchLyricsSummary, BatchTagUpdate, DownloadJob,
     DownloadRequest, DownloaderStatus, LibrarySnapshot, LyricEntry, OnlineLyricResult,
@@ -28,13 +30,14 @@ use crate::models::{
 const SETTING_DOWNLOAD_FOLDER: &str = "download_folder";
 const SETTING_SYNC_FOLDER: &str = "sync_folder";
 
-struct AppState {
-    db: Mutex<Database>,
-    covers_dir: PathBuf,
+pub(crate) struct AppState {
+    pub(crate) db: Mutex<Database>,
+    pub(crate) covers_dir: PathBuf,
     bin_dir: PathBuf,
     default_download_folder: PathBuf,
     audio: AudioController,
     downloader: DownloaderController,
+    wifi_sync: WifiSyncManager,
 }
 
 fn scan_and_persist_folder(state: &AppState, folder_root: &str) -> Result<(), String> {
@@ -702,6 +705,43 @@ async fn import_sync_bundle(
 }
 
 #[tauri::command]
+fn get_wifi_sync_status(state: State<'_, AppState>) -> Result<WifiSyncStatus, String> {
+    let count = state
+        .db
+        .lock()
+        .map_err(|_| "DB lock poisoned")?
+        .get_library_snapshot()?
+        .tracks
+        .len();
+    Ok(state.wifi_sync.status(count))
+}
+
+#[tauri::command]
+fn start_wifi_sync(app: AppHandle, state: State<'_, AppState>) -> Result<WifiSyncStatus, String> {
+    let count = state
+        .db
+        .lock()
+        .map_err(|_| "DB lock poisoned")?
+        .get_library_snapshot()?
+        .tracks
+        .len();
+    state.wifi_sync.start(app, count)
+}
+
+#[tauri::command]
+fn stop_wifi_sync(state: State<'_, AppState>) -> Result<WifiSyncStatus, String> {
+    state.wifi_sync.stop();
+    let count = state
+        .db
+        .lock()
+        .map_err(|_| "DB lock poisoned")?
+        .get_library_snapshot()?
+        .tracks
+        .len();
+    Ok(state.wifi_sync.status(count))
+}
+
+#[tauri::command]
 async fn delete_track_file(
     track_path: String,
     state: State<'_, AppState>,
@@ -891,6 +931,7 @@ pub fn run() {
                 default_download_folder,
                 audio,
                 downloader,
+                wifi_sync: WifiSyncManager::new(),
             });
 
             register_media_keys(app);
@@ -903,6 +944,7 @@ pub fn run() {
             ) {
                 let app = window.app_handle();
                 if let Some(state) = app.try_state::<AppState>() {
+                    state.wifi_sync.stop();
                     let _ = state.audio.send(AudioCommand::Shutdown);
                 }
                 let _ = app.global_shortcut().unregister_all();
@@ -945,6 +987,9 @@ pub fn run() {
             set_sync_folder,
             export_sync_bundle,
             import_sync_bundle,
+            get_wifi_sync_status,
+            start_wifi_sync,
+            stop_wifi_sync,
             play_track,
             toggle_play_pause,
             seek_track,
