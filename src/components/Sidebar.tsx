@@ -1,10 +1,12 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
   ChevronRight,
   Download,
+  ExternalLink,
   Folder,
+  FolderMinus,
   FolderOpen,
   FolderPlus,
   GripVertical,
@@ -20,7 +22,7 @@ import {
 } from "lucide-react";
 
 import type { FolderTreeNode, LibraryView, Playlist } from "../types/music";
-import { getCoverUrl } from "../lib/api";
+import { api, getCoverUrl } from "../lib/api";
 import { normalizePath } from "../lib/format";
 import {
   reorderByInsertion,
@@ -41,6 +43,7 @@ interface SidebarProps {
   playlists: Playlist[];
   isScanning: boolean;
   onAddMusicFolder: () => void;
+  onRemoveMusicFolder: (path: string) => Promise<void>;
   onOpenSync: () => void;
   onCreatePlaylist: (name: string) => Promise<void>;
   onReorderFolders: (orderedPaths: string[]) => void;
@@ -60,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   playlists,
   isScanning,
   onAddMusicFolder,
+  onRemoveMusicFolder,
   onOpenSync,
   onCreatePlaylist,
   onReorderFolders,
@@ -72,6 +76,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [folderMenu, setFolderMenu] = useState<{
+    x: number;
+    y: number;
+    node: FolderTreeNode;
+  } | null>(null);
+  const [confirmRemoveFolder, setConfirmRemoveFolder] = useState<FolderTreeNode | null>(null);
+  const [removingFolder, setRemovingFolder] = useState(false);
+
+  useEffect(() => {
+    if (!folderMenu) return;
+    const close = () => setFolderMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFolderMenu(null);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [folderMenu]);
 
   const toggleExpandFolder = (fullPath: string) => {
     const key = normalizePath(fullPath);
@@ -155,7 +180,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
           style={{ paddingLeft: `${8 + depth * 14}px` }}
           onClick={() => onSelectView({ type: "folder", path: node.fullPath })}
-          title={node.isRoot ? `${node.fullPath} (drag to reorder)` : node.fullPath}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setFolderMenu({ x: e.clientX, y: e.clientY, node });
+          }}
+          title={node.isRoot ? `${node.fullPath} (right-click to remove · drag to reorder)` : node.fullPath}
         >
           <button
             type="button"
@@ -186,6 +216,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
 
           <span className="truncate flex-1">{node.name}</span>
+
+          {node.isRoot && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmRemoveFolder(node);
+              }}
+              className="p-0.5 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 shrink-0 transition-opacity cursor-pointer"
+              title={`Remove "${node.name}" from sidebar`}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
 
           {node.isRoot && folderTree.length > 1 && (
             <GripVertical className="w-3 h-3 text-slate-600 opacity-0 group-hover:opacity-100 shrink-0 transition-opacity" />
@@ -723,6 +768,100 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="fixed z-50 pointer-events-none px-2.5 py-1 rounded-md bg-slate-900/95 border border-teal-500/50 text-xs font-medium text-teal-300 shadow-xl shadow-black/60 max-w-[200px] truncate"
         >
           {dragState.label}
+        </div>
+      )}
+
+      {/* Right-Click Context Menu for Folders */}
+      {folderMenu && (
+        <div
+          style={{
+            left: Math.min(folderMenu.x, window.innerWidth - 210),
+            top: Math.min(folderMenu.y, window.innerHeight - 110),
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="fixed z-50 w-48 rounded-lg bg-slate-900 border border-slate-700/90 shadow-2xl shadow-black/75 p-1 text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const targetPath = folderMenu.node.fullPath;
+              setFolderMenu(null);
+              api.openFolderInExplorer(targetPath).catch(console.error);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+            <span>Open in File Explorer</span>
+          </button>
+
+          {folderMenu.node.isRoot && (
+            <button
+              type="button"
+              onClick={() => {
+                const targetNode = folderMenu.node;
+                setFolderMenu(null);
+                setConfirmRemoveFolder(targetNode);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+            >
+              <FolderMinus className="w-3.5 h-3.5" />
+              <span>Remove Folder</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Confirm Remove Folder Modal */}
+      {confirmRemoveFolder && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !removingFolder && setConfirmRemoveFolder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/75 overflow-hidden"
+          >
+            <div className="p-5 space-y-2">
+              <div className="flex items-center gap-2 text-rose-400">
+                <FolderMinus className="w-4 h-4 shrink-0" />
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Remove Displayed Folder
+                </h3>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Remove <strong className="text-slate-200">{confirmRemoveFolder.name}</strong>{" "}
+                from the sidebar? Your music files on your computer will{" "}
+                <strong className="text-slate-200">not</strong> be deleted.
+              </p>
+            </div>
+            <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={removingFolder}
+                onClick={() => setConfirmRemoveFolder(null)}
+                className="px-3 py-1.5 rounded-md text-xs text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={removingFolder}
+                onClick={async () => {
+                  setRemovingFolder(true);
+                  try {
+                    await onRemoveMusicFolder(confirmRemoveFolder.fullPath);
+                    setConfirmRemoveFolder(null);
+                  } finally {
+                    setRemovingFolder(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium bg-rose-500 hover:bg-rose-400 text-slate-950 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                <FolderMinus className="w-3.5 h-3.5" />
+                <span>{removingFolder ? "Removing..." : "Remove Folder"}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </aside>

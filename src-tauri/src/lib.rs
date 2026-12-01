@@ -109,6 +109,38 @@ async fn add_music_folder(
 }
 
 #[tauri::command]
+async fn remove_music_folder(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<LibrarySnapshot, String> {
+    let trimmed = path.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Folder path is empty".to_string());
+    }
+
+    let remaining_folders = {
+        let mut db = state.db.lock().map_err(|_| "DB lock poisoned")?;
+        db.remove_folder(&trimmed)?;
+        db.get_folders()?
+    };
+
+    // Rescan any remaining root folder that overlaps (parent or child) with the removed folder so its songs stay intact
+    let norm_removed = normalize_path_key(&trimmed);
+    for remaining in &remaining_folders {
+        let norm_rem = normalize_path_key(remaining);
+        let overlaps = norm_removed == norm_rem
+            || norm_removed.starts_with(&format!("{norm_rem}\\"))
+            || norm_rem.starts_with(&format!("{norm_removed}\\"));
+        if overlaps && PathBuf::from(remaining).exists() {
+            scan_and_persist_folder(&state, remaining)?;
+        }
+    }
+
+    let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
+    db.get_library_snapshot()
+}
+
+#[tauri::command]
 async fn rescan_library(state: State<'_, AppState>) -> Result<LibrarySnapshot, String> {
     let folders = {
         let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
@@ -954,6 +986,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library,
             add_music_folder,
+            remove_music_folder,
             rescan_library,
             toggle_favourite,
             create_playlist,

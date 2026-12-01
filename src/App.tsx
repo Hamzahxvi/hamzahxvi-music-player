@@ -467,6 +467,25 @@ export const App: React.FC = () => {
     }
   }, [applySnapshot]);
 
+  const handleRemoveMusicFolder = useCallback(
+    async (folderPath: string) => {
+      try {
+        setErrorBanner(null);
+        const snapshot = await api.removeMusicFolder(folderPath);
+        applySnapshot(snapshot);
+        if (
+          activeView.type === "folder" &&
+          isPathInsideFolder(activeView.path, folderPath)
+        ) {
+          setActiveView({ type: "all" });
+        }
+      } catch (err) {
+        setErrorBanner(`Failed to remove folder: ${String(err)}`);
+      }
+    },
+    [applySnapshot, activeView]
+  );
+
   const handleRescan = useCallback(async () => {
     setIsScanning(true);
     setErrorBanner(null);
@@ -864,6 +883,7 @@ export const App: React.FC = () => {
           playlists={playlists}
           isScanning={isScanning}
           onAddMusicFolder={handleAddMusicFolder}
+          onRemoveMusicFolder={handleRemoveMusicFolder}
           onOpenSync={() => setSyncModalOpen(true)}
           onCreatePlaylist={handleCreatePlaylist}
           onReorderFolders={handleReorderFolders}
