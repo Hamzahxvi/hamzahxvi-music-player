@@ -119,7 +119,7 @@ async fn remove_music_folder(
     }
 
     let remaining_folders = {
-        let mut db = state.db.lock().map_err(|_| "DB lock poisoned")?;
+        let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
         db.remove_folder(&trimmed)?;
         db.get_folders()?
     };

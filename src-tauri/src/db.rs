@@ -284,16 +284,6 @@ impl Database {
         Ok(())
     }
 
-    pub fn remove_folder(&mut self, path: &str) -> Result<(), String> {
-        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM folders WHERE path = ?1", params![path])
-            .map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM tracks WHERE folder_root = ?1", params![path])
-            .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
     pub fn reorder_folders(&mut self, paths: &[String]) -> Result<(), String> {
         let tx = self.conn.transaction().map_err(|e| e.to_string())?;
         {
