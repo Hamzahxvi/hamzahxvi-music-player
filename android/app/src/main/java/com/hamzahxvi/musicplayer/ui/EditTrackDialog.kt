@@ -391,6 +391,8 @@ fun EditTrackDetailsDialog(
                 }
             },
         )
+    }
+
     confirmDeleteLang?.let { langToDelete ->
         AlertDialog(
             onDismissRequest = { confirmDeleteLang = null },
