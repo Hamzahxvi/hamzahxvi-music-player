@@ -904,8 +904,6 @@ export const App: React.FC = () => {
               tracks={tracks}
               listeningLog={listeningLog}
               currentPlayingPath={playback.currentPath}
-              themeId={themeId}
-              onSelectTheme={setThemeId}
               onPlayTrack={(track, queue) => {
                 api
                   .playTrack(

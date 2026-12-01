@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Music2, Palette, Play } from "lucide-react";
+import { Music2, Play } from "lucide-react";
 
 import type { Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
@@ -8,18 +8,12 @@ import {
   type AnalyticsPeriod,
   type ListeningLogEntry,
 } from "../lib/analytics";
-import {
-  OLD_MONEY_7_PALETTE,
-  OLD_MONEY_THEMES,
-  type OldMoneyThemeId,
-} from "../lib/theme";
+import { OLD_MONEY_7_PALETTE } from "../lib/theme";
 
 interface HomeViewProps {
   tracks: Track[];
   listeningLog: ListeningLogEntry[];
   currentPlayingPath: string | null;
-  themeId: OldMoneyThemeId;
-  onSelectTheme: (id: OldMoneyThemeId) => void;
   onPlayTrack: (track: Track, queue: Track[]) => void;
 }
 
@@ -56,12 +50,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   tracks,
   listeningLog,
   currentPlayingPath,
-  themeId,
-  onSelectTheme,
   onPlayTrack,
 }) => {
   const [period, setPeriod] = useState<AnalyticsPeriod>("week");
-  const [showThemePicker, setShowThemePicker] = useState(false);
 
   const summary = useMemo(
     () => computeListeningSummary(listeningLog, tracks, period),
@@ -107,64 +98,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 bg-slate-950">
-      {/* Editorial Header + Background Colour Picker */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-editorial text-2xl font-normal text-slate-100">
-            Home
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Your private listening journal &amp; heritage archive
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowThemePicker((v) => !v)}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs text-slate-200 transition-colors cursor-pointer"
-          title="Change Old Money background colour"
-        >
-          <Palette className="w-3.5 h-3.5 text-teal-400" />
-          <span>Atmosphere</span>
-        </button>
+      {/* Editorial Header */}
+      <div>
+        <h1 className="font-editorial text-2xl font-normal text-slate-100">
+          Home
+        </h1>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Your private listening journal &amp; heritage archive
+        </p>
       </div>
-
-      {/* Collapsible Old Money Background Colour Switcher */}
-      {showThemePicker && (
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="font-editorial text-sm text-slate-100">
-              Background Palette
-            </span>
-            <span className="text-[11px] text-slate-500">
-              7-Color Old Money Heritage Sequence
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {OLD_MONEY_THEMES.map((opt) => {
-              const active = opt.id === themeId;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onSelectTheme(opt.id)}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs border transition-all cursor-pointer ${
-                    active
-                      ? "bg-teal-500/20 border-teal-400 text-slate-100 font-semibold"
-                      : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
-                  }`}
-                >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-slate-500/60 shrink-0"
-                    style={{ backgroundColor: opt.swatch }}
-                  />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Deep Obsidian Elevated Analytics Card */}
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden shadow-2xl shadow-black/40">

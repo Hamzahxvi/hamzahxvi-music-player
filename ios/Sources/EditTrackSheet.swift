@@ -273,6 +273,7 @@ struct EditTrackSheet: View {
                 Text("Permanently delete \"\(track.title)\" from your iPhone? This removes the audio file and removes it from your playlists.")
             }
         }
+        .editorialFontEverywhere()
         .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 

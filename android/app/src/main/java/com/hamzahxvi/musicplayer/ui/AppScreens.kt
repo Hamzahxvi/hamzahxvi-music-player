@@ -291,7 +291,7 @@ fun HamzahxviApp(
                             IconButton(onClick = { showAtmosphereDialog = true }) {
                                 Icon(
                                     imageVector = Icons.Default.Palette,
-                                    contentDescription = "Atmosphere & Updates",
+                                    contentDescription = "Background Color & Updates",
                                     tint = if (ui.availableUpdate != null) AppColors.Teal400 else AppColors.Slate300,
                                 )
                             }

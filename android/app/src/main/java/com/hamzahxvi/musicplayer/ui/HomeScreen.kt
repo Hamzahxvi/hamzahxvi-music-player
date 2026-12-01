@@ -748,7 +748,7 @@ fun AtmosphereAndUpdatesDialog(
             ) {
                 Icon(Icons.Default.Palette, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
                 Text(
-                    text = "Atmosphere & Updates",
+                    text = "Background Color & Updates",
                     color = AppColors.Slate100,
                     fontSize = 17.sp,
                     fontFamily = EditorialSerif,
@@ -762,7 +762,7 @@ fun AtmosphereAndUpdatesDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "OLD MONEY BACKGROUND COLOUR",
+                    text = "BACKGROUND COLOR",
                     color = AppColors.Slate400,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,

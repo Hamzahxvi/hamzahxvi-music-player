@@ -108,7 +108,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
                 : "border-slate-800 bg-slate-900 text-slate-400 hover:text-teal-300 hover:border-slate-700"
             }`}
-            title="Change Old Money background colour"
+            title="Background Color"
           >
             <Palette className="w-3.5 h-3.5" />
           </button>
@@ -116,7 +116,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {paletteOpen && (
             <div className="absolute right-0 mt-2 w-52 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/70 p-2 z-50 space-y-1">
               <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Old Money Background
+                Background Color
               </div>
               {OLD_MONEY_THEMES.map((opt) => {
                 const active = opt.id === themeId;

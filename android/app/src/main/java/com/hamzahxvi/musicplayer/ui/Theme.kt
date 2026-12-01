@@ -1,6 +1,8 @@
 package com.hamzahxvi.musicplayer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -8,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 
 /**
@@ -256,6 +259,25 @@ object AppColors {
     val AnalyticsBorder: Color get() = activePalette.analyticsBorder
 }
 
+private val DefaultTypography = Typography()
+private val EditorialTypography = Typography(
+    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = EditorialSerif),
+    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = EditorialSerif),
+    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = EditorialSerif),
+    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = EditorialSerif),
+    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = EditorialSerif),
+    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = EditorialSerif),
+    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = EditorialSerif),
+    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = EditorialSerif),
+    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = EditorialSerif),
+    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = EditorialSerif),
+    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = EditorialSerif),
+    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = EditorialSerif),
+    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = EditorialSerif),
+    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = EditorialSerif),
+    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = EditorialSerif),
+)
+
 @Composable
 fun HamzahxviTheme(
     themeId: String = "black",
@@ -293,6 +315,10 @@ fun HamzahxviTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        content = content,
-    )
+        typography = EditorialTypography,
+    ) {
+        ProvideTextStyle(value = TextStyle(fontFamily = EditorialSerif)) {
+            content()
+        }
+    }
 }

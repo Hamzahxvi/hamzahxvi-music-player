@@ -215,6 +215,7 @@ struct NowPlayingSheet: View {
         }
         .padding(.horizontal, 20)
         .background(AppTheme.slate950.ignoresSafeArea())
+        .editorialFontEverywhere()
         .onAppear { syncLanguageDefaults() }
         .onChange(of: vm.currentLyrics) { _ in syncLanguageDefaults() }
         .onChange(of: syncScroll) { enabled in syncCoordinator.syncEnabled = enabled }
@@ -468,7 +469,7 @@ struct SyncedLyricsTextView: UIViewRepresentable {
         tv.isSelectable = true
         tv.backgroundColor = .clear
         tv.textColor = AppTheme.lyricsTextUI
-        tv.font = .systemFont(ofSize: 13.5)
+        tv.font = AppTheme.editorialUIFont(size: 13.5)
         tv.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 16, right: 8)
         tv.delegate = coordinator
         if isLeft {

@@ -122,6 +122,14 @@ enum AppTheme {
         .system(size: size, weight: weight, design: .serif)
     }
 
+    static func editorialUIFont(size: CGFloat) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size)
+        if let desc = base.fontDescriptor.withDesign(.serif) {
+            return UIFont(descriptor: desc, size: size)
+        }
+        return UIFont(name: "Georgia", size: size) ?? base
+    }
+
     private static func makePalette(for theme: OldMoneyThemeId) -> OldMoneyPalette {
         switch theme {
         case .black:
@@ -294,6 +302,17 @@ extension Color {
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
         self.init(red: r, green: g, blue: b)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func editorialFontEverywhere() -> some View {
+        if #available(iOS 16.1, *) {
+            self.fontDesign(.serif)
+        } else {
+            self.font(.system(.body, design: .serif))
+        }
     }
 }
 

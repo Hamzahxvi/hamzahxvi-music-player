@@ -1106,6 +1106,7 @@ struct PlaylistEditorSheet: View {
                 }
             }
         }
+        .editorialFontEverywhere()
         .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }
@@ -1186,6 +1187,7 @@ struct AddMusicSheet: View {
                 }
             }
         }
+        .editorialFontEverywhere()
         .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }

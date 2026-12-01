@@ -511,7 +511,7 @@ struct AtmosphereAndUpdatesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("OLD MONEY BACKGROUND COLOUR")
+                    Text("BACKGROUND COLOR")
                         .font(.system(size: 10, weight: .bold))
                         .tracking(1.1)
                         .foregroundColor(AppTheme.slate400)
@@ -583,7 +583,7 @@ struct AtmosphereAndUpdatesSheet: View {
                 .padding(16)
             }
             .background(AppTheme.slate950)
-            .navigationTitle("Atmosphere & Updates")
+            .navigationTitle("Background Color & Updates")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -592,6 +592,7 @@ struct AtmosphereAndUpdatesSheet: View {
                 }
             }
         }
+        .editorialFontEverywhere()
         .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }

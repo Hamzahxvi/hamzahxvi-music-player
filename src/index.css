@@ -236,10 +236,18 @@
   }
 
   body {
-    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: Georgia, "Times New Roman", "Palatino Linotype", Cambria, serif;
+    letter-spacing: -0.005em;
     background-color: var(--app-bg);
     color: var(--color-slate-100);
     user-select: none;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
   }
 
   input,
