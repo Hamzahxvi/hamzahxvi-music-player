@@ -2,6 +2,8 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +14,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.hamzahxvi.musicplayer.HamzahxviApplication
+import com.hamzahxvi.musicplayer.data.AppUpdateChecker
+import com.hamzahxvi.musicplayer.data.DeleteTrackResult
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.data.LibraryStore
 import com.hamzahxvi.musicplayer.data.MediaScanner
@@ -19,8 +23,10 @@ import com.hamzahxvi.musicplayer.data.Mp3Downloader
 import com.hamzahxvi.musicplayer.data.OnlineLyricsClient
 import com.hamzahxvi.musicplayer.data.WifiSyncClient
 import com.hamzahxvi.musicplayer.model.AndroidDownloadJob
+import com.hamzahxvi.musicplayer.model.AppUpdateInfo
 import com.hamzahxvi.musicplayer.model.DiscoveredPc
 import com.hamzahxvi.musicplayer.model.DownloadStatus
+import com.hamzahxvi.musicplayer.model.ListeningEntry
 import com.hamzahxvi.musicplayer.model.LyricEntry
 import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.PersistedLibraryState
@@ -44,6 +50,10 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 data class PlayerUiState(
@@ -56,6 +66,17 @@ data class PlayerUiState(
     val hiddenFolders: Set<String> = emptySet(),
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
+    val themeId: String = "black",
+    val listeningLog: List<ListeningEntry> = emptyList(),
+    // In-app update notification
+    val availableUpdate: AppUpdateInfo? = null,
+    val checkingUpdate: Boolean = false,
+    val updateStatusMessage: String? = null,
+    val updateDownloadProgress: Float? = null,
+    // Delete music confirmation / feedback
+    val pendingDeleteIntentSender: IntentSender? = null,
+    val pendingDeleteTrackKey: String? = null,
+    val deleteFeedback: String? = null,
     val isScanning: Boolean = false,
     val searchQuery: String = "",
     val sortMode: SortMode = SortMode.CUSTOM,
@@ -116,6 +137,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         applyPersistedState(persisted)
         connectController()
         startProgressTicker()
+        checkForUpdates(manual = false)
     }
 
     private fun applyPersistedState(state: PersistedLibraryState) {
@@ -130,6 +152,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 hiddenFolders = state.hiddenFolders.toSet(),
                 localLyrics = state.localLyrics,
                 trackOverrides = state.trackOverrides,
+                themeId = state.themeId,
+                listeningLog = state.listeningLog,
                 lastWifiIp = state.lastWifiIp,
                 lastWifiPin = state.lastWifiPin,
             )
@@ -146,6 +170,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             hiddenFolders = cur.hiddenFolders.toList(),
             localLyrics = cur.localLyrics,
             trackOverrides = cur.trackOverrides,
+            themeId = cur.themeId,
+            listeningLog = cur.listeningLog,
             lastWifiIp = cur.lastWifiIp,
             lastWifiPin = cur.lastWifiPin,
         )
@@ -239,8 +265,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var lastLoggedTrackKey: String? = null
+
     private fun startProgressTicker() {
         viewModelScope.launch {
+            var accumulatedMs = 0L
+            var persistsCounter = 0
             while (true) {
                 val ctrl = controller
                 if (ctrl != null && ctrl.isPlaying) {
@@ -250,8 +280,184 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             durationMs = ctrl.duration.coerceAtLeast(0L),
                         )
                     }
+                    accumulatedMs += 250L
+                    if (accumulatedMs >= 5_000L) {
+                        accumulatedMs = 0L
+                        val activeKey = _ui.value.currentTrackKey
+                        if (!activeKey.isNullOrBlank()) {
+                            val isNewPlay = lastLoggedTrackKey != activeKey
+                            lastLoggedTrackKey = activeKey
+                            recordListeningSeconds(activeKey, 5L, isNewPlay)
+                            persistsCounter++
+                            if (isNewPlay || persistsCounter >= 3) {
+                                persistsCounter = 0
+                                persistCurrentState()
+                            }
+                        }
+                    }
                 }
                 delay(250L)
+            }
+        }
+    }
+
+    private fun recordListeningSeconds(trackKey: String, addedSeconds: Long, incrementPlay: Boolean) {
+        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val today = dayFmt.format(Date())
+        val cutoffCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -90) }
+        val cutoffKey = dayFmt.format(cutoffCal.time)
+
+        _ui.update { state ->
+            val list = state.listeningLog.filter { it.dayKey >= cutoffKey }.toMutableList()
+            val idx = list.indexOfFirst { it.dayKey == today && it.trackKey == trackKey }
+            if (idx >= 0) {
+                val cur = list[idx]
+                list[idx] = cur.copy(
+                    seconds = cur.seconds + addedSeconds,
+                    plays = cur.plays + if (incrementPlay) 1 else 0,
+                )
+            } else {
+                list.add(
+                    ListeningEntry(
+                        dayKey = today,
+                        trackKey = trackKey,
+                        seconds = addedSeconds,
+                        plays = if (incrementPlay) 1 else 0,
+                    )
+                )
+            }
+            state.copy(listeningLog = list)
+        }
+    }
+
+    fun setThemeId(themeId: String) {
+        _ui.update { it.copy(themeId = themeId) }
+        persistCurrentState()
+    }
+
+    // --- Delete Music Function ---
+
+    fun deleteTrack(track: Track) {
+        viewModelScope.launch {
+            if (_ui.value.currentTrackKey == track.relativeKey) {
+                controller?.stop()
+                controller?.clearMediaItems()
+            }
+            when (val res = withContext(Dispatchers.IO) { MediaScanner.deleteTrackFromDevice(getApplication(), track) }) {
+                is DeleteTrackResult.Deleted -> {
+                    finalizeTrackDeletion(track.relativeKey)
+                }
+                is DeleteTrackResult.NeedsConfirmation -> {
+                    _ui.update {
+                        it.copy(
+                            pendingDeleteIntentSender = res.intentSender,
+                            pendingDeleteTrackKey = track.relativeKey,
+                        )
+                    }
+                }
+                is DeleteTrackResult.Failed -> {
+                    _ui.update { it.copy(deleteFeedback = res.reason) }
+                }
+            }
+        }
+    }
+
+    fun onSystemDeleteResult(granted: Boolean) {
+        val key = _ui.value.pendingDeleteTrackKey
+        _ui.update { it.copy(pendingDeleteIntentSender = null, pendingDeleteTrackKey = null) }
+        if (granted && key != null) {
+            finalizeTrackDeletion(key)
+        }
+    }
+
+    private fun finalizeTrackDeletion(relativeKey: String) {
+        _ui.update { state ->
+            val nextTracks = state.allTracks.filterNot { it.relativeKey == relativeKey }
+            val nextFavs = state.favourites - relativeKey
+            val nextPlaylists = state.playlists.map { pl ->
+                pl.copy(trackKeys = pl.trackKeys.filterNot { it == relativeKey })
+            }
+            val nextOrder = state.customTrackOrder.filterNot { it == relativeKey }
+            val nextOrderMap = nextOrder.withIndex().associate { (i, k) -> k to i }
+            val wasCurrent = state.currentTrackKey == relativeKey
+            state.copy(
+                allTracks = nextTracks,
+                favourites = nextFavs,
+                playlists = nextPlaylists,
+                customTrackOrder = nextOrder,
+                customOrderIndex = nextOrderMap,
+                localLyrics = state.localLyrics - relativeKey,
+                trackOverrides = state.trackOverrides - relativeKey,
+                currentTrackKey = if (wasCurrent) null else state.currentTrackKey,
+                isPlaying = if (wasCurrent) false else state.isPlaying,
+                currentLyrics = if (wasCurrent) emptyList() else state.currentLyrics,
+                deleteFeedback = "Song deleted from device.",
+            )
+        }
+        persistCurrentState()
+        scanLibrary(triggerSystemScan = false)
+    }
+
+    fun clearDeleteFeedback() {
+        _ui.update { it.copy(deleteFeedback = null) }
+    }
+
+    // --- In-App Update Notification & 1-Tap APK Installer ---
+
+    fun checkForUpdates(manual: Boolean = false) {
+        viewModelScope.launch {
+            if (manual) {
+                _ui.update { it.copy(checkingUpdate = true, updateStatusMessage = null) }
+            }
+            val info = AppUpdateChecker.checkForUpdate()
+            _ui.update {
+                it.copy(
+                    availableUpdate = info,
+                    checkingUpdate = false,
+                    updateStatusMessage = when {
+                        info != null -> "New version v${info.versionName} is ready!"
+                        manual -> "You're already on the latest version."
+                        else -> it.updateStatusMessage
+                    },
+                )
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _ui.update { it.copy(availableUpdate = null, updateDownloadProgress = null) }
+    }
+
+    fun downloadAndInstallUpdate(onInstallIntentReady: (Intent) -> Unit) {
+        val info = _ui.value.availableUpdate ?: return
+        if (_ui.value.updateDownloadProgress != null) return
+        viewModelScope.launch {
+            _ui.update {
+                it.copy(
+                    updateDownloadProgress = 0.02f,
+                    updateStatusMessage = "Downloading v${info.versionName}...",
+                )
+            }
+            try {
+                val ctx = getApplication<Application>()
+                val apkFile = AppUpdateChecker.downloadUpdateApk(ctx, info.downloadUrl) { progress ->
+                    _ui.update { it.copy(updateDownloadProgress = progress) }
+                }
+                val installIntent = AppUpdateChecker.buildInstallIntent(ctx, apkFile)
+                _ui.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusMessage = "Update downloaded — tap Install to upgrade.",
+                    )
+                }
+                onInstallIntentReady(installIntent)
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        updateDownloadProgress = null,
+                        updateStatusMessage = "Update download failed: ${e.message ?: "Check connection"}",
+                    )
+                }
             }
         }
     }

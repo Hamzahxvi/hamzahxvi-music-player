@@ -49,7 +49,7 @@ export const TitleBar: React.FC = () => {
   };
 
   return (
-    <div className="h-8 w-full bg-[#0b111a] border-b border-slate-800/80 flex items-center justify-between select-none shrink-0 z-50">
+    <div className="h-8 w-full bg-[var(--app-titlebar)] border-b border-slate-800/80 flex items-center justify-between select-none shrink-0 z-50">
       {/* Left: App Icon + Title (draggable) */}
       <div
         data-tauri-drag-region

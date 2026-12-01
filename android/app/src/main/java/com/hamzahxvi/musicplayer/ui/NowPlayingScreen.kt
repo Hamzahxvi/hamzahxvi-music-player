@@ -269,8 +269,9 @@ fun NowPlayingScreen(
                         Text(
                             text = track.title,
                             color = AppColors.Slate100,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

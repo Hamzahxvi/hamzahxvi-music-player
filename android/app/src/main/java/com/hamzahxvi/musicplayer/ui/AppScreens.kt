@@ -1,8 +1,11 @@
 package com.hamzahxvi.musicplayer.ui
 
+import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,8 +45,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -79,6 +83,7 @@ import com.hamzahxvi.musicplayer.model.LyricEntry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,11 +93,17 @@ import com.hamzahxvi.musicplayer.model.SortMode
 import com.hamzahxvi.musicplayer.model.Track
 
 private enum class BottomTab(val label: String) {
-    SONGS("Songs"),
-    FOLDERS("Folders"),
-    PLAYLISTS("Playlists"),
+    HOME("Home"),
+    PLAYLIST("Playlist"),
+    FOLDER("Folder"),
     DOWNLOAD("Download"),
     SYNC("Sync"),
+}
+
+private enum class HomeSubTab(val label: String) {
+    OVERVIEW("Overview"),
+    ALL_SONGS("All Songs"),
+    FAVOURITES("Favourites"),
 }
 
 @Composable
@@ -101,9 +112,11 @@ fun HamzahxviApp(
     hasAudioPermission: Boolean,
     onRequestPermission: () -> Unit,
 ) {
+    val context = LocalContext.current
     val ui by viewModel.ui.collectAsState()
-    var activeTab by remember { mutableStateOf(BottomTab.SONGS) }
-    var favouritesOnly by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(BottomTab.HOME) }
+    var homeSubTab by remember { mutableStateOf(HomeSubTab.OVERVIEW) }
+    var showAtmosphereDialog by remember { mutableStateOf(false) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -112,6 +125,23 @@ fun HamzahxviApp(
     var reorderSongsMode by remember { mutableStateOf(false) }
     var reorderFoldersMode by remember { mutableStateOf(false) }
     var reorderPlaylistsMode by remember { mutableStateOf(false) }
+
+    val deleteSenderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onSystemDeleteResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(ui.pendingDeleteIntentSender) {
+        val sender = ui.pendingDeleteIntentSender ?: return@LaunchedEffect
+        deleteSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
+    }
+
+    LaunchedEffect(ui.deleteFeedback) {
+        val msg = ui.deleteFeedback ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.clearDeleteFeedback()
+    }
 
     LaunchedEffect(editingTrack?.relativeKey) {
         val t = editingTrack
@@ -127,7 +157,8 @@ fun HamzahxviApp(
     }
 
     // Proper Android Back button navigation across the entire app (never unexpectedly exits to launcher!)
-    val canNavigateBack = editingTrack != null ||
+    val canNavigateBack = showAtmosphereDialog ||
+        editingTrack != null ||
         showNowPlaying ||
         selectedFolder != null ||
         selectedPlaylistId != null ||
@@ -135,11 +166,12 @@ fun HamzahxviApp(
         reorderFoldersMode ||
         reorderPlaylistsMode ||
         ui.searchQuery.isNotEmpty() ||
-        favouritesOnly ||
-        activeTab != BottomTab.SONGS
+        (activeTab == BottomTab.HOME && homeSubTab != HomeSubTab.OVERVIEW) ||
+        activeTab != BottomTab.HOME
 
     BackHandler(enabled = canNavigateBack) {
         when {
+            showAtmosphereDialog -> showAtmosphereDialog = false
             editingTrack != null -> editingTrack = null
             showNowPlaying -> showNowPlaying = false
             reorderSongsMode -> reorderSongsMode = false
@@ -148,8 +180,8 @@ fun HamzahxviApp(
             selectedFolder != null -> selectedFolder = null
             selectedPlaylistId != null -> selectedPlaylistId = null
             ui.searchQuery.isNotEmpty() -> viewModel.setSearchQuery("")
-            favouritesOnly -> favouritesOnly = false
-            activeTab != BottomTab.SONGS -> activeTab = BottomTab.SONGS
+            activeTab == BottomTab.HOME && homeSubTab != HomeSubTab.OVERVIEW -> homeSubTab = HomeSubTab.OVERVIEW
+            activeTab != BottomTab.HOME -> activeTab = BottomTab.HOME
         }
     }
 
@@ -185,6 +217,13 @@ fun HamzahxviApp(
                 track = editT,
                 initialLyrics = editingTrackLyrics,
                 onDismiss = { editingTrack = null },
+                onDeleteTrack = {
+                    viewModel.deleteTrack(editT)
+                    editingTrack = null
+                    if (editT.relativeKey == currentTrack.relativeKey) {
+                        showNowPlaying = false
+                    }
+                },
                 onSave = { title, artist, album, coverUri, removeCover, lyrics ->
                     viewModel.saveTrackDetails(
                         relativeKey = editT.relativeKey,
@@ -232,13 +271,14 @@ fun HamzahxviApp(
                         )
                         Column {
                             Text(
-                                text = "hamzahxvi",
+                                text = if (activeTab == BottomTab.HOME) "Home" else "hamzahxvi",
                                 color = AppColors.Slate100,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = if (activeTab == BottomTab.HOME) 22.sp else 19.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Normal,
                             )
                             Text(
-                                text = "MUSIC PLAYER · ${ui.tracks.size} tracks",
+                                text = "HAMZAHXVI · ${ui.tracks.size} tracks",
                                 color = AppColors.Teal400,
                                 fontSize = 10.sp,
                                 letterSpacing = 1.2.sp,
@@ -246,36 +286,86 @@ fun HamzahxviApp(
                             )
                         }
                     }
-                    IconButton(onClick = { viewModel.scanLibrary(triggerSystemScan = true) }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Rescan library",
-                            tint = AppColors.Slate300,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            IconButton(onClick = { showAtmosphereDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Palette,
+                                    contentDescription = "Atmosphere & Updates",
+                                    tint = if (ui.availableUpdate != null) AppColors.Teal400 else AppColors.Slate300,
+                                )
+                            }
+                            if (ui.availableUpdate != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(8.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(AppColors.Rose400),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { viewModel.scanLibrary(triggerSystemScan = true) }) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Rescan library",
+                                tint = AppColors.Slate300,
+                            )
+                        }
                     }
                 }
 
-                if (activeTab == BottomTab.SONGS) {
+                if (activeTab == BottomTab.HOME) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    SearchAndSortBar(
-                        query = ui.searchQuery,
-                        onQueryChange = viewModel::setSearchQuery,
-                        sortMode = ui.sortMode,
-                        onSelectSort = { mode ->
-                            viewModel.setSortMode(mode)
-                            if (mode != SortMode.CUSTOM) reorderSongsMode = false
-                        },
-                        favouritesOnly = favouritesOnly,
-                        favouritesCount = ui.tracks.count { it.relativeKey in ui.favourites },
-                        onToggleFavouritesOnly = { favouritesOnly = it },
-                        reorderMode = reorderSongsMode,
-                        onToggleReorderMode = {
-                            reorderSongsMode = !reorderSongsMode
-                            if (reorderSongsMode) {
-                                viewModel.setSortMode(SortMode.CUSTOM)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (sub in HomeSubTab.entries) {
+                            val favCount = ui.tracks.count { it.relativeKey in ui.favourites }
+                            val label = when (sub) {
+                                HomeSubTab.OVERVIEW -> "Overview"
+                                HomeSubTab.ALL_SONGS -> "All Songs (${ui.tracks.size})"
+                                HomeSubTab.FAVOURITES -> "♥ Favourites ($favCount)"
                             }
-                        },
-                    )
+                            ChipPill(
+                                label = label,
+                                selected = homeSubTab == sub,
+                                onClick = {
+                                    homeSubTab = sub
+                                    reorderSongsMode = false
+                                },
+                            )
+                        }
+                    }
+
+                    if (homeSubTab != HomeSubTab.OVERVIEW) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SearchAndSortBar(
+                            query = ui.searchQuery,
+                            onQueryChange = viewModel::setSearchQuery,
+                            sortMode = ui.sortMode,
+                            onSelectSort = { mode ->
+                                viewModel.setSortMode(mode)
+                                if (mode != SortMode.CUSTOM) reorderSongsMode = false
+                            },
+                            favouritesOnly = homeSubTab == HomeSubTab.FAVOURITES,
+                            favouritesCount = ui.tracks.count { it.relativeKey in ui.favourites },
+                            onToggleFavouritesOnly = { fav ->
+                                homeSubTab = if (fav) HomeSubTab.FAVOURITES else HomeSubTab.ALL_SONGS
+                            },
+                            reorderMode = reorderSongsMode,
+                            onToggleReorderMode = {
+                                reorderSongsMode = !reorderSongsMode
+                                if (reorderSongsMode) {
+                                    viewModel.setSortMode(SortMode.CUSTOM)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -298,9 +388,9 @@ fun HamzahxviApp(
                     tonalElevation = 0.dp,
                 ) {
                     val items = listOf(
-                        BottomTab.SONGS to Icons.Default.LibraryMusic,
-                        BottomTab.FOLDERS to Icons.Default.Folder,
-                        BottomTab.PLAYLISTS to Icons.AutoMirrored.Filled.QueueMusic,
+                        BottomTab.HOME to Icons.Default.Home,
+                        BottomTab.PLAYLIST to Icons.AutoMirrored.Filled.QueueMusic,
+                        BottomTab.FOLDER to Icons.Default.Folder,
                         BottomTab.DOWNLOAD to Icons.Default.Download,
                         BottomTab.SYNC to Icons.Default.Sync,
                     )
@@ -339,36 +429,76 @@ fun HamzahxviApp(
                 PermissionPrompt(onRequestPermission = onRequestPermission)
             } else {
                 when (activeTab) {
-                    BottomTab.SONGS -> {
-                        val baseTracks = remember(ui.tracks, favouritesOnly, ui.favourites) {
-                            if (favouritesOnly) {
-                                ui.tracks.filter { it.relativeKey in ui.favourites }
-                            } else {
-                                ui.tracks
+                    BottomTab.HOME -> {
+                        if (homeSubTab == HomeSubTab.OVERVIEW) {
+                            HomeOverviewPane(
+                                tracks = ui.tracks,
+                                listeningLog = ui.listeningLog,
+                                currentTrackKey = ui.currentTrackKey,
+                                availableUpdate = ui.availableUpdate,
+                                updateDownloadProgress = ui.updateDownloadProgress,
+                                onInstallUpdate = {
+                                    viewModel.downloadAndInstallUpdate { installIntent ->
+                                        try {
+                                            context.startActivity(installIntent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(
+                                                context,
+                                                "Allow installing unknown apps for hamzahxvi in Settings to finish updating.",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onDismissUpdate = viewModel::dismissUpdateBanner,
+                                onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
+                            )
+                        } else {
+                            val favOnly = homeSubTab == HomeSubTab.FAVOURITES
+                            val baseTracks = remember(ui.tracks, favOnly, ui.favourites) {
+                                if (favOnly) {
+                                    ui.tracks.filter { it.relativeKey in ui.favourites }
+                                } else {
+                                    ui.tracks
+                                }
                             }
+                            val tracks = remember(baseTracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex) {
+                                viewModel.sortedTracks(baseTracks)
+                            }
+                            TrackListPane(
+                                tracks = tracks,
+                                currentTrackKey = ui.currentTrackKey,
+                                favourites = ui.favourites,
+                                reorderMode = reorderSongsMode && ui.searchQuery.isBlank(),
+                                emptyMessage = when {
+                                    ui.isScanning -> "Scanning music files..."
+                                    favOnly -> "No favourite songs yet.\nTap the heart icon on any song."
+                                    else -> "No music files found.\nUse the Download tab or Sync with your Windows PC!"
+                                },
+                                onPlay = { t -> viewModel.playTrack(t, tracks) },
+                                onToggleFavourite = viewModel::toggleFavourite,
+                                onEditTrack = { t -> editingTrack = t },
+                                onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
+                                onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
+                            )
                         }
-                        val tracks = remember(baseTracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex) {
-                            viewModel.sortedTracks(baseTracks)
-                        }
-                        TrackListPane(
-                            tracks = tracks,
-                            currentTrackKey = ui.currentTrackKey,
-                            favourites = ui.favourites,
-                            reorderMode = reorderSongsMode && ui.searchQuery.isBlank(),
-                            emptyMessage = when {
-                                ui.isScanning -> "Scanning music files..."
-                                favouritesOnly -> "No favourite songs yet.\nTap the heart icon on any song."
-                                else -> "No music files found.\nUse the Download tab or Sync with your Windows PC!"
-                            },
-                            onPlay = { t -> viewModel.playTrack(t, tracks) },
-                            onToggleFavourite = viewModel::toggleFavourite,
+                    }
+
+                    BottomTab.PLAYLIST -> {
+                        PlaylistsScreen(
+                            viewModel = viewModel,
+                            ui = ui,
+                            selectedPlaylistId = selectedPlaylistId,
+                            onSelectPlaylist = { selectedPlaylistId = it },
+                            reorderPlaylistsMode = reorderPlaylistsMode,
+                            onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
+                            reorderSongsMode = reorderSongsMode,
+                            onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
                             onEditTrack = { t -> editingTrack = t },
-                            onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
-                            onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
                         )
                     }
 
-                    BottomTab.FOLDERS -> {
+                    BottomTab.FOLDER -> {
                         FoldersScreen(
                             viewModel = viewModel,
                             ui = ui,
@@ -381,20 +511,6 @@ fun HamzahxviApp(
                                 reorderSongsMode = !reorderSongsMode
                                 if (reorderSongsMode) viewModel.setSortMode(SortMode.CUSTOM)
                             },
-                            onEditTrack = { t -> editingTrack = t },
-                        )
-                    }
-
-                    BottomTab.PLAYLISTS -> {
-                        PlaylistsScreen(
-                            viewModel = viewModel,
-                            ui = ui,
-                            selectedPlaylistId = selectedPlaylistId,
-                            onSelectPlaylist = { selectedPlaylistId = it },
-                            reorderPlaylistsMode = reorderPlaylistsMode,
-                            onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
-                            reorderSongsMode = reorderSongsMode,
-                            onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
                             onEditTrack = { t -> editingTrack = t },
                         )
                     }
@@ -414,11 +530,25 @@ fun HamzahxviApp(
             }
         }
     }
+    if (showAtmosphereDialog) {
+        AtmosphereAndUpdatesDialog(
+            currentThemeId = ui.themeId,
+            checkingUpdate = ui.checkingUpdate,
+            updateStatusMessage = ui.updateStatusMessage,
+            onSelectTheme = viewModel::setThemeId,
+            onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+            onDismiss = { showAtmosphereDialog = false },
+        )
+    }
     editingTrack?.let { editT ->
         EditTrackDetailsDialog(
             track = editT,
             initialLyrics = editingTrackLyrics,
             onDismiss = { editingTrack = null },
+            onDeleteTrack = {
+                viewModel.deleteTrack(editT)
+                editingTrack = null
+            },
             onSave = { title, artist, album, coverUri, removeCover, lyrics ->
                 viewModel.saveTrackDetails(
                     relativeKey = editT.relativeKey,
@@ -833,6 +963,7 @@ private fun PlaylistsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var showAddSongsDialog by remember { mutableStateOf(false) }
+    var confirmDeletePlaylist by remember { mutableStateOf<Playlist?>(null) }
 
     val activePlaylist = ui.playlists.find { it.id == selectedPlaylistId }
     if (activePlaylist != null) {
@@ -944,10 +1075,7 @@ private fun PlaylistsScreen(
                     }
 
                     IconButton(
-                        onClick = {
-                            viewModel.deletePlaylist(activePlaylist.id)
-                            onSelectPlaylist(null)
-                        },
+                        onClick = { confirmDeletePlaylist = activePlaylist },
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete playlist", tint = AppColors.Rose400)
                     }
@@ -991,6 +1119,49 @@ private fun PlaylistsScreen(
                 onSave = { name, desc, coverUri, removeCover ->
                     viewModel.updatePlaylistDetails(pl.id, name, desc, coverUri, removeCover)
                     editingPlaylist = null
+                },
+            )
+        }
+
+        confirmDeletePlaylist?.let { plToDelete ->
+            AlertDialog(
+                onDismissRequest = { confirmDeletePlaylist = null },
+                containerColor = AppColors.Slate900,
+                title = {
+                    Text(
+                        text = "Delete Playlist?",
+                        color = AppColors.Slate100,
+                        fontSize = 16.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Are you sure you want to delete \"${plToDelete.name}\"? Your audio files on your phone will not be deleted.",
+                        color = AppColors.Slate300,
+                        fontSize = 13.sp,
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.deletePlaylist(plToDelete.id)
+                            confirmDeletePlaylist = null
+                            onSelectPlaylist(null)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.Rose400,
+                            contentColor = AppColors.Slate950,
+                        ),
+                    ) {
+                        Text("Delete", fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeletePlaylist = null }) {
+                        Text("Cancel", color = AppColors.Slate400)
+                    }
                 },
             )
         }
@@ -1169,6 +1340,7 @@ private fun PlaylistEditorDialog(
                 ) {
                     PlaylistCoverBox(
                         coverFile = if (removeCover) null else initialCoverFile,
+                        previewUri = if (removeCover) null else pickedCoverUri,
                         size = 56.dp,
                         cornerRadius = 10.dp,
                     )

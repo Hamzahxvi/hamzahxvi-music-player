@@ -18,8 +18,30 @@ struct Track: Identifiable, Hashable {
     let dateAddedSec: Double
     let sizeBytes: Int64
     let format: String
+    var customCoverURL: URL? = nil
     var lyricsLoaded: Bool = false
     var lyricEntries: [LyricEntry] = []
+}
+
+struct TrackDetailsOverride: Codable, Equatable {
+    var title: String?
+    var artist: String?
+    var album: String?
+    var coverFileName: String?
+}
+
+struct ListeningEntry: Codable, Equatable {
+    var dayKey: String // YYYY-MM-DD
+    var trackKey: String
+    var seconds: Double
+    var plays: Int
+}
+
+struct AppUpdateInfo: Equatable {
+    let buildNumber: Int
+    let versionName: String
+    let downloadURL: URL
+    let releaseNotes: String
 }
 
 struct Playlist: Codable, Identifiable, Equatable, Hashable {
@@ -113,8 +135,52 @@ struct PersistedLibraryState: Codable {
     var folderOrder: [String] = []
     var hiddenFolders: [String] = []
     var localLyrics: [String: [LyricEntry]] = [:]
+    var trackOverrides: [String: TrackDetailsOverride] = [:]
+    var themeId: String = "black"
+    var listeningLog: [ListeningEntry] = []
     var lastWifiIp: String = ""
     var lastWifiPin: String = ""
+
+    init(
+        favourites: [String] = [],
+        playlists: [Playlist] = [],
+        customTrackOrder: [String] = [],
+        folderOrder: [String] = [],
+        hiddenFolders: [String] = [],
+        localLyrics: [String: [LyricEntry]] = [:],
+        trackOverrides: [String: TrackDetailsOverride] = [:],
+        themeId: String = "black",
+        listeningLog: [ListeningEntry] = [],
+        lastWifiIp: String = "",
+        lastWifiPin: String = ""
+    ) {
+        self.favourites = favourites
+        self.playlists = playlists
+        self.customTrackOrder = customTrackOrder
+        self.folderOrder = folderOrder
+        self.hiddenFolders = hiddenFolders
+        self.localLyrics = localLyrics
+        self.trackOverrides = trackOverrides
+        self.themeId = themeId
+        self.listeningLog = listeningLog
+        self.lastWifiIp = lastWifiIp
+        self.lastWifiPin = lastWifiPin
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        favourites = try c.decodeIfPresent([String].self, forKey: .favourites) ?? []
+        playlists = try c.decodeIfPresent([Playlist].self, forKey: .playlists) ?? []
+        customTrackOrder = try c.decodeIfPresent([String].self, forKey: .customTrackOrder) ?? []
+        folderOrder = try c.decodeIfPresent([String].self, forKey: .folderOrder) ?? []
+        hiddenFolders = try c.decodeIfPresent([String].self, forKey: .hiddenFolders) ?? []
+        localLyrics = try c.decodeIfPresent([String: [LyricEntry]].self, forKey: .localLyrics) ?? [:]
+        trackOverrides = try c.decodeIfPresent([String: TrackDetailsOverride].self, forKey: .trackOverrides) ?? [:]
+        themeId = try c.decodeIfPresent(String.self, forKey: .themeId) ?? "black"
+        listeningLog = try c.decodeIfPresent([ListeningEntry].self, forKey: .listeningLog) ?? []
+        lastWifiIp = try c.decodeIfPresent(String.self, forKey: .lastWifiIp) ?? ""
+        lastWifiPin = try c.decodeIfPresent(String.self, forKey: .lastWifiPin) ?? ""
+    }
 }
 
 struct SyncImportResult {

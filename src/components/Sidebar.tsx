@@ -9,11 +9,13 @@ import {
   FolderPlus,
   GripVertical,
   Heart,
+  Home,
   Library,
   ListMusic,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RefreshCw,
   X,
 } from "lucide-react";
 
@@ -39,6 +41,7 @@ interface SidebarProps {
   playlists: Playlist[];
   isScanning: boolean;
   onAddMusicFolder: () => void;
+  onOpenSync: () => void;
   onCreatePlaylist: (name: string) => Promise<void>;
   onReorderFolders: (orderedPaths: string[]) => void;
   onReorderPlaylists: (orderedIds: number[]) => void;
@@ -57,6 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   playlists,
   isScanning,
   onAddMusicFolder,
+  onOpenSync,
   onCreatePlaylist,
   onReorderFolders,
   onReorderPlaylists,
@@ -223,6 +227,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex-1 w-full overflow-y-auto py-3 flex flex-col items-center gap-1.5 px-1.5">
           <button
             type="button"
+            onClick={() => onSelectView({ type: "home" })}
+            className={`w-10 h-10 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+              activeView.type === "home"
+                ? "bg-teal-500/15 text-teal-300"
+                : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-100"
+            }`}
+            title="Home"
+          >
+            <Home className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => onSelectView({ type: "all" })}
             className={`w-10 h-10 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
               activeView.type === "all"
@@ -314,7 +331,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* Bottom Actions: MP3 Downloader + Add Folder */}
+        {/* Bottom Actions: MP3 Downloader + Sync + Add Folder */}
         <div className="w-full p-2 border-t border-slate-800/80 flex flex-col items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -330,6 +347,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {activeDownloadsCount > 0 && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-400 animate-pulse" />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSync}
+            className="w-10 h-10 rounded-md flex items-center justify-center text-slate-400 hover:bg-slate-800/70 hover:text-slate-100 transition-colors cursor-pointer"
+            title="Sync with another device"
+          >
+            <RefreshCw className="w-4 h-4" />
           </button>
 
           <button
@@ -359,7 +385,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="w-8 h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
           />
           <div className="leading-tight min-w-0">
-            <h1 className="text-sm font-semibold tracking-tight text-slate-100 truncate">
+            <h1 className="font-editorial text-[15px] font-semibold tracking-tight text-slate-100 truncate">
               hamzahxvi
             </h1>
             <p className="text-[10px] uppercase tracking-widest text-slate-500 font-medium">
@@ -386,6 +412,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             Library
           </div>
           <nav className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => onSelectView({ type: "home" })}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer ${
+                activeView.type === "home"
+                  ? "bg-teal-500/15 text-teal-300 font-medium"
+                  : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+              }`}
+            >
+              <Home
+                className={`w-4 h-4 shrink-0 ${
+                  activeView.type === "home" ? "text-teal-400" : "text-slate-400"
+                }`}
+              />
+              <span className="flex-1 text-left truncate">Home</span>
+            </button>
+
             <button
               type="button"
               onClick={() => onSelectView({ type: "all" })}
@@ -624,8 +667,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </section>
       </div>
 
-      {/* Bottom Footer Actions: MP3 Downloader + Add Music Folder */}
-      <div className="p-2.5 border-t border-slate-800/80 space-y-2 shrink-0">
+      {/* Bottom Footer Actions: MP3 Downloader + Sync with another device + Add Music Folder */}
+      <div className="p-2.5 border-t border-slate-800/80 space-y-1.5 shrink-0">
         <button
           type="button"
           onClick={() => onSelectView({ type: "downloads" })}
@@ -650,6 +693,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {downloadedCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSync}
+          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] text-slate-300 hover:bg-slate-800/70 hover:text-slate-100 border border-transparent transition-colors cursor-pointer"
+          title="Sync songs, playlists, favourites & lyrics with Android / iOS"
+        >
+          <RefreshCw className="w-4 h-4 shrink-0 text-slate-400" />
+          <span className="flex-1 text-left truncate">Sync with another device</span>
         </button>
 
         <button

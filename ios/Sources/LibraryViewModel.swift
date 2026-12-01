@@ -11,6 +11,14 @@ final class LibraryViewModel: ObservableObject {
     @Published var folderOrder: [String] = []
     @Published var hiddenFolders: Set<String> = []
     @Published var localLyrics: [String: [LyricEntry]] = [:]
+    @Published var trackOverrides: [String: TrackDetailsOverride] = [:]
+    @Published var themeId: String = "black"
+    @Published var listeningLog: [ListeningEntry] = []
+
+    // In-App Update Notification
+    @Published var availableUpdate: AppUpdateInfo? = nil
+    @Published var checkingUpdate: Bool = false
+    @Published var updateStatusMessage: String? = nil
 
     @Published var isScanning: Bool = false
     @Published var searchQuery: String = ""
@@ -34,6 +42,8 @@ final class LibraryViewModel: ObservableObject {
     private let store = LibraryStore()
     private let discovery = WifiDiscoveryListener()
     private var cancellables = Set<AnyCancellable>()
+    private var lastLoggedTrackKey: String? = nil
+    private var listeningTickCount = 0
 
     var visibleTracks: [Track] {
         if hiddenFolders.isEmpty { return allTracks }
@@ -56,7 +66,14 @@ final class LibraryViewModel: ObservableObject {
         player.onTrackChanged = { [weak self] track in
             self?.loadLyrics(for: track.relativeKey)
         }
+        Timer.publish(every: 5.0, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                self?.recordListeningTick()
+            }
+            .store(in: &cancellables)
         Task { await scanLibrary() }
+        Task { await checkForUpdates(manual: false) }
     }
 
     private func applyPersistedState(_ state: PersistedLibraryState) {
@@ -66,6 +83,10 @@ final class LibraryViewModel: ObservableObject {
         folderOrder = state.folderOrder
         hiddenFolders = Set(state.hiddenFolders)
         localLyrics = state.localLyrics
+        trackOverrides = state.trackOverrides
+        themeId = state.themeId
+        AppTheme.apply(themeId: state.themeId)
+        listeningLog = state.listeningLog
         lastWifiIp = state.lastWifiIp
         lastWifiPin = state.lastWifiPin
     }
@@ -78,9 +99,71 @@ final class LibraryViewModel: ObservableObject {
             folderOrder: folderOrder,
             hiddenFolders: Array(hiddenFolders),
             localLyrics: localLyrics,
+            trackOverrides: trackOverrides,
+            themeId: themeId,
+            listeningLog: listeningLog,
             lastWifiIp: lastWifiIp,
             lastWifiPin: lastWifiPin
         )
+    }
+
+    private func applyOverrides(to raw: [Track]) -> [Track] {
+        guard !trackOverrides.isEmpty else { return raw }
+        return raw.map { t in
+            guard let ov = trackOverrides[t.relativeKey] else { return t }
+            let coverURL = ov.coverFileName.flatMap { store.coverURL(for: $0) }
+            let newTitle = (ov.title?.isEmpty == false) ? ov.title! : t.title
+            let newArtist = (ov.artist?.isEmpty == false) ? ov.artist! : t.artist
+            let newAlbum = (ov.album?.isEmpty == false) ? ov.album! : t.album
+            return Track(
+                fileURL: t.fileURL,
+                relativeKey: t.relativeKey,
+                folderName: t.folderName,
+                title: newTitle,
+                artist: newArtist,
+                album: newAlbum,
+                durationSec: t.durationSec,
+                dateAddedSec: t.dateAddedSec,
+                sizeBytes: t.sizeBytes,
+                format: t.format,
+                customCoverURL: coverURL,
+                lyricsLoaded: t.lyricsLoaded,
+                lyricEntries: t.lyricEntries
+            )
+        }
+    }
+
+    func setThemeId(_ id: String) {
+        AppTheme.apply(themeId: id)
+        themeId = id
+        persistState()
+    }
+
+    private func recordListeningTick() {
+        guard player.isPlaying, let key = player.currentTrack?.relativeKey else { return }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd"
+        let today = df.string(from: Date())
+        let cutoffDate = Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? Date()
+        let cutoffKey = df.string(from: cutoffDate)
+
+        let isNewPlay = lastLoggedTrackKey != key
+        lastLoggedTrackKey = key
+
+        var list = listeningLog.filter { $0.dayKey >= cutoffKey }
+        if let idx = list.firstIndex(where: { $0.dayKey == today && $0.trackKey == key }) {
+            list[idx].seconds += 5.0
+            if isNewPlay { list[idx].plays += 1 }
+        } else {
+            list.append(ListeningEntry(dayKey: today, trackKey: key, seconds: 5.0, plays: isNewPlay ? 1 : 0))
+        }
+        listeningLog = list
+        listeningTickCount += 1
+        if isNewPlay || listeningTickCount >= 3 {
+            listeningTickCount = 0
+            persistState()
+        }
     }
 
     private func persistState() {
@@ -97,7 +180,8 @@ final class LibraryViewModel: ObservableObject {
 
     func scanLibrary() async {
         isScanning = true
-        let scanned = await LocalLibraryScanner.scanOfflineMusic()
+        let scannedRaw = await LocalLibraryScanner.scanOfflineMusic()
+        let scanned = applyOverrides(to: scannedRaw)
         let scannedKeys = Set(scanned.map { $0.relativeKey })
 
         if let cur = player.currentTrack, !scannedKeys.contains(cur.relativeKey) {
@@ -402,6 +486,184 @@ final class LibraryViewModel: ObservableObject {
             currentLyrics = mergeLyrics(embedded: embedded, local: list)
         }
         persistState()
+    }
+
+    // --- Edit Song Details & Delete Song (Full Android Parity) ---
+
+    func loadMergedLyricsForEditor(track: Track) async -> [LyricEntry] {
+        let local = localLyrics[track.relativeKey] ?? []
+        let embedded: [LyricEntry]
+        if track.lyricsLoaded {
+            embedded = track.lyricEntries
+        } else {
+            let url = track.fileURL
+            let format = track.format
+            embedded = await Task.detached(priority: .userInitiated) {
+                EmbeddedTagReader.shared.readLyrics(from: url, format: format)
+            }.value
+        }
+        return mergeLyrics(embedded: embedded, local: local)
+    }
+
+    func saveTrackDetails(
+        relativeKey: String,
+        title: String,
+        artist: String,
+        album: String,
+        newCoverData: Data?,
+        removeCover: Bool,
+        lyrics: [LyricEntry]
+    ) {
+        let existing = trackOverrides[relativeKey]
+        let savedCoverName: String?
+        if removeCover {
+            savedCoverName = nil
+        } else if let data = newCoverData {
+            savedCoverName = store.saveCoverData(data, mime: "image/jpeg")
+        } else {
+            savedCoverName = existing?.coverFileName
+        }
+
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        trackOverrides[relativeKey] = TrackDetailsOverride(
+            title: cleanTitle,
+            artist: cleanArtist,
+            album: cleanAlbum,
+            coverFileName: savedCoverName
+        )
+
+        let cleanedLyrics = lyrics.filter { !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if cleanedLyrics.isEmpty {
+            localLyrics.removeValue(forKey: relativeKey)
+        } else {
+            localLyrics[relativeKey] = cleanedLyrics
+        }
+
+        let coverURL = savedCoverName.flatMap { store.coverURL(for: $0) }
+        allTracks = allTracks.map { t in
+            guard t.relativeKey == relativeKey else { return t }
+            return Track(
+                fileURL: t.fileURL,
+                relativeKey: t.relativeKey,
+                folderName: t.folderName,
+                title: cleanTitle.isEmpty ? t.title : cleanTitle,
+                artist: cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist,
+                album: cleanAlbum.isEmpty ? "Unknown Album" : cleanAlbum,
+                durationSec: t.durationSec,
+                dateAddedSec: t.dateAddedSec,
+                sizeBytes: t.sizeBytes,
+                format: t.format,
+                customCoverURL: coverURL,
+                lyricsLoaded: true,
+                lyricEntries: cleanedLyrics
+            )
+        }
+
+        if player.currentTrack?.relativeKey == relativeKey {
+            currentLyrics = cleanedLyrics
+        }
+        persistState()
+    }
+
+    func deleteTrack(_ track: Track) {
+        if player.currentTrack?.relativeKey == track.relativeKey {
+            player.stop()
+            currentLyrics = []
+        }
+        try? FileManager.default.removeItem(at: track.fileURL)
+        allTracks.removeAll { $0.relativeKey == track.relativeKey }
+        favourites.remove(track.relativeKey)
+        playlists = playlists.map { pl in
+            var copy = pl
+            copy.trackKeys.removeAll { $0 == track.relativeKey }
+            return copy
+        }
+        customTrackOrder.removeAll { $0 == track.relativeKey }
+        localLyrics.removeValue(forKey: track.relativeKey)
+        trackOverrides.removeValue(forKey: track.relativeKey)
+        persistState()
+    }
+
+    // --- In-App Update Notification ---
+
+    func checkForUpdates(manual: Bool = false) async {
+        if manual {
+            checkingUpdate = true
+            updateStatusMessage = nil
+        }
+        defer { checkingUpdate = false }
+
+        guard let apiURL = URL(string: "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/latest") else {
+            return
+        }
+        var req = URLRequest(url: apiURL)
+        req.timeoutInterval = 8
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("hamzahxvi-music-player-ios", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                if manual { updateStatusMessage = "Could not reach GitHub Releases." }
+                return
+            }
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            let body = obj["body"] as? String ?? ""
+            let localBuild = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1") ?? 1
+
+            let remoteBuild = Self.extractInt(pattern: #"ios_build_number:\s*(\d+)"#, in: body)
+            guard let remoteBuild, remoteBuild > localBuild else {
+                availableUpdate = nil
+                if manual { updateStatusMessage = "You're already on the latest version." }
+                return
+            }
+
+            let remoteVersion = Self.extractString(pattern: #"ios_version_name:\s*([^\s\r\n]+)"#, in: body) ?? "build \(remoteBuild)"
+            var dlURL = URL(string: "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-ios.ipa")!
+            if let assets = obj["assets"] as? [[String: Any]] {
+                for a in assets {
+                    if let name = a["name"] as? String, name.lowercased().hasSuffix(".ipa"),
+                       let raw = a["browser_download_url"] as? String, let parsed = URL(string: raw) {
+                        dlURL = parsed
+                        break
+                    }
+                }
+            }
+
+            availableUpdate = AppUpdateInfo(
+                buildNumber: remoteBuild,
+                versionName: remoteVersion,
+                downloadURL: dlURL,
+                releaseNotes: body
+            )
+            updateStatusMessage = "New version v\(remoteVersion) is available!"
+        } catch {
+            if manual {
+                updateStatusMessage = "Update check failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func dismissUpdateBanner() {
+        availableUpdate = nil
+    }
+
+    private static func extractInt(pattern: String, in text: String) -> Int? {
+        guard let str = extractString(pattern: pattern, in: text) else { return nil }
+        return Int(str)
+    }
+
+    private static func extractString(pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: text) else {
+            return nil
+        }
+        return String(text[range])
     }
 
     // --- 1-Tap Wi-Fi Sync with Windows PC ---

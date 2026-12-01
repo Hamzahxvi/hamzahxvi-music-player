@@ -201,6 +201,7 @@ export interface WifiSyncStatus {
 }
 
 export type LibraryView =
+  | { type: "home" }
   | { type: "all" }
   | { type: "favourites" }
   | { type: "downloads" }

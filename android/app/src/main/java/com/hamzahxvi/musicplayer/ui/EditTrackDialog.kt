@@ -58,6 +58,7 @@ fun EditTrackDetailsDialog(
     track: Track,
     initialLyrics: List<LyricEntry>,
     onDismiss: () -> Unit,
+    onDeleteTrack: (() -> Unit)? = null,
     onSave: (
         title: String,
         artist: String,
@@ -81,6 +82,8 @@ fun EditTrackDetailsDialog(
     }
     var showAddLangPrompt by remember { mutableStateOf(false) }
     var customLangInput by remember { mutableStateOf("") }
+    var confirmDeleteLang by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteSong by remember { mutableStateOf(false) }
 
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -121,7 +124,8 @@ fun EditTrackDetailsDialog(
                 Text(
                     text = "Edit Music Details",
                     color = AppColors.Slate100,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
+                    fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
@@ -145,6 +149,7 @@ fun EditTrackDetailsDialog(
                     AlbumArtBox(
                         contentUri = if (removeCover) null else track.contentUri,
                         customCoverPath = if (removeCover) null else track.customCoverPath,
+                        previewUri = if (removeCover) null else pickedCoverUri,
                         size = 64.dp,
                         cornerRadius = 10.dp,
                         maxDecodePx = 256,
@@ -244,11 +249,7 @@ fun EditTrackDetailsDialog(
                                 modifier = Modifier
                                     .size(13.dp)
                                     .clickable {
-                                        val next = entries.filterNot { it.language == e.language }
-                                        entries = next
-                                        if (activeLang == e.language) {
-                                            activeLang = next.firstOrNull()?.language ?: ""
-                                        }
+                                        confirmDeleteLang = e.language
                                     },
                             )
                         }
@@ -300,6 +301,29 @@ fun EditTrackDetailsDialog(
                         color = AppColors.Slate500,
                         fontSize = 12.sp,
                     )
+                }
+
+                if (onDeleteTrack != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { confirmDeleteSong = true },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = AppColors.Rose400,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Delete Song from Device",
+                            color = AppColors.Rose400,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         },
@@ -363,6 +387,88 @@ fun EditTrackDetailsDialog(
             },
             dismissButton = {
                 TextButton(onClick = { showAddLangPrompt = false }) {
+                    Text("Cancel", color = AppColors.Slate400)
+                }
+            },
+        )
+    confirmDeleteLang?.let { langToDelete ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteLang = null },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Delete Lyrics?",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete the \"$langToDelete\" lyrics for \"${track.title}\"?",
+                    color = AppColors.Slate300,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val next = entries.filterNot { it.language == langToDelete }
+                        entries = next
+                        if (activeLang == langToDelete) {
+                            activeLang = next.firstOrNull()?.language ?: ""
+                        }
+                        confirmDeleteLang = null
+                    },
+                ) {
+                    Text("Delete", color = AppColors.Rose400, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteLang = null }) {
+                    Text("Cancel", color = AppColors.Slate400)
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteSong && onDeleteTrack != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSong = false },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Delete Song?",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Permanently delete \"${track.title}\" from your phone? This removes the audio file and removes it from your playlists.",
+                    color = AppColors.Slate300,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteSong = false
+                        onDeleteTrack()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Rose400,
+                        contentColor = AppColors.Slate950,
+                    ),
+                ) {
+                    Text("Delete Permanently", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSong = false }) {
                     Text("Cancel", color = AppColors.Slate400)
                 }
             },

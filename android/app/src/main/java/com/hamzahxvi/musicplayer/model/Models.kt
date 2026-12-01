@@ -74,6 +74,14 @@ data class SyncBundleDto(
 )
 
 @Serializable
+data class ListeningEntry(
+    val dayKey: String, // YYYY-MM-DD
+    val trackKey: String,
+    val seconds: Long = 0L,
+    val plays: Int = 0,
+)
+
+@Serializable
 data class PersistedLibraryState(
     val favourites: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -82,8 +90,17 @@ data class PersistedLibraryState(
     val hiddenFolders: List<String> = emptyList(),
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
+    val themeId: String = "black",
+    val listeningLog: List<ListeningEntry> = emptyList(),
     val lastWifiIp: String = "",
     val lastWifiPin: String = "",
+)
+
+data class AppUpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val downloadUrl: String,
+    val releaseNotes: String,
 )
 
 data class SyncImportResult(

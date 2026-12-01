@@ -3,22 +3,33 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum AppTab: Int {
-    case songs
-    case folders
-    case playlists
+    case home
+    case playlist
+    case folder
+    case download
     case sync
+}
+
+enum HomeSubTab: String, CaseIterable, Identifiable {
+    case overview = "Overview"
+    case allSongs = "All Songs"
+    case favourites = "Favourites"
+
+    var id: String { rawValue }
 }
 
 struct ContentView: View {
     @ObservedObject var vm: LibraryViewModel
 
-    @State private var activeTab: AppTab = .songs
-    @State private var favouritesOnly = false
+    @State private var activeTab: AppTab = .home
+    @State private var homeSubTab: HomeSubTab = .overview
     @State private var reorderSongs = false
     @State private var reorderFolders = false
     @State private var reorderPlaylists = false
     @State private var showNowPlaying = false
     @State private var showAudioImporter = false
+    @State private var showAtmosphereSheet = false
+    @State private var editingTrack: Track? = nil
 
     @State private var showCreatePlaylist = false
     @State private var editingPlaylist: Playlist? = nil
@@ -26,7 +37,7 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top Brand Header
+            // Top Editorial Heritage Header
             HStack(spacing: 10) {
                 Image("LogoMark")
                     .resizable()
@@ -39,10 +50,10 @@ struct ContentView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("hamzahxvi")
-                        .font(.system(size: 18, weight: .bold))
+                    Text(activeTab == .home ? "Home" : "hamzahxvi")
+                        .font(AppTheme.editorialFont(size: activeTab == .home ? 22 : 19))
                         .foregroundColor(AppTheme.slate100)
-                    Text("MUSIC PLAYER · \(vm.visibleTracks.count) TRACKS")
+                    Text("HAMZAHXVI · \(vm.visibleTracks.count) TRACKS")
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(1.1)
                         .foregroundColor(AppTheme.teal400)
@@ -51,13 +62,22 @@ struct ContentView: View {
                 Spacer()
 
                 Button {
-                    showAudioImporter = true
+                    showAtmosphereSheet = true
                 } label: {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 18))
-                        .foregroundColor(AppTheme.slate300)
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "paintpalette")
+                            .font(.system(size: 17))
+                            .foregroundColor(vm.availableUpdate != nil ? AppTheme.teal400 : AppTheme.slate300)
+                            .frame(width: 30, height: 30)
+                        if vm.availableUpdate != nil {
+                            Circle()
+                                .fill(AppTheme.rose400)
+                                .frame(width: 8, height: 8)
+                                .offset(x: -1, y: 2)
+                        }
+                    }
                 }
-                .padding(.trailing, 4)
+                .padding(.trailing, 2)
 
                 Button {
                     Task { await vm.scanLibrary() }
@@ -65,6 +85,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 17))
                         .foregroundColor(AppTheme.slate300)
+                        .frame(width: 30, height: 30)
                 }
             }
             .padding(.horizontal, 16)
@@ -74,12 +95,14 @@ struct ContentView: View {
             // Active Tab Content
             Group {
                 switch activeTab {
-                case .songs:
-                    songsTabView
-                case .folders:
-                    foldersTabView
-                case .playlists:
+                case .home:
+                    homeTabView
+                case .playlist:
                     playlistsTabView
+                case .folder:
+                    foldersTabView
+                case .download:
+                    downloadTabView
                 case .sync:
                     SyncView(vm: vm)
                 }
@@ -88,17 +111,19 @@ struct ContentView: View {
 
             // Floating Mini Player Bar
             if let current = vm.player.currentTrack {
-                MiniPlayerView(vm: vm, track: current) {
+                let latest = vm.allTracks.first(where: { $0.relativeKey == current.relativeKey }) ?? current
+                MiniPlayerView(vm: vm, track: latest) {
                     showNowPlaying = true
                 }
             }
 
-            // Bottom Navigation Bar
+            // Bottom Navigation Bar: Home, Playlist, Folder, Download, Sync
             Divider().background(AppTheme.slate800)
             HStack(spacing: 0) {
-                tabButton(.songs, title: "Songs", icon: "music.note.house.fill")
-                tabButton(.folders, title: "Folders", icon: "folder.fill")
-                tabButton(.playlists, title: "Playlists", icon: "music.note.list")
+                tabButton(.home, title: "Home", icon: "house.fill")
+                tabButton(.playlist, title: "Playlist", icon: "music.note.list")
+                tabButton(.folder, title: "Folder", icon: "folder.fill")
+                tabButton(.download, title: "Download", icon: "arrow.down.circle.fill")
                 tabButton(.sync, title: "Sync", icon: "arrow.triangle.2.circlepath")
             }
             .padding(.top, 8)
@@ -108,8 +133,15 @@ struct ContentView: View {
         .background(AppTheme.slate950.ignoresSafeArea())
         .sheet(isPresented: $showNowPlaying) {
             if let current = vm.player.currentTrack {
-                NowPlayingSheet(vm: vm, track: current)
+                let latest = vm.allTracks.first(where: { $0.relativeKey == current.relativeKey }) ?? current
+                NowPlayingSheet(vm: vm, track: latest)
             }
+        }
+        .sheet(isPresented: $showAtmosphereSheet) {
+            AtmosphereAndUpdatesSheet(vm: vm)
+        }
+        .sheet(item: $editingTrack) { track in
+            EditTrackSheet(vm: vm, track: track)
         }
         .sheet(isPresented: $showCreatePlaylist) {
             PlaylistEditorSheet(
@@ -169,20 +201,49 @@ struct ContentView: View {
                     .font(.system(size: 17))
                 Text(title)
                     .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
             }
             .foregroundColor(selected ? AppTheme.teal400 : AppTheme.slate500)
             .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: - Songs Tab
+    // MARK: - Home Tab (Overview Analytics + All Songs + Favourites)
 
-    private var songsTabView: some View {
+    private var homeTabView: some View {
+        let favCount = vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }.count
+        return VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    chipButton("Overview", selected: homeSubTab == .overview) {
+                        homeSubTab = .overview
+                        reorderSongs = false
+                    }
+                    chipButton("All Songs (\(vm.visibleTracks.count))", selected: homeSubTab == .allSongs) {
+                        homeSubTab = .allSongs
+                        reorderSongs = false
+                    }
+                    chipButton("♥ Favourites (\(favCount))", selected: homeSubTab == .favourites) {
+                        homeSubTab = .favourites
+                        reorderSongs = false
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+
+            if homeSubTab == .overview {
+                HomeOverviewView(vm: vm)
+            } else {
+                songsListView(favouritesOnly: homeSubTab == .favourites)
+            }
+        }
+    }
+
+    private func songsListView(favouritesOnly: Bool) -> some View {
         let source = favouritesOnly
             ? vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }
             : vm.visibleTracks
         let tracks = vm.sortedTracks(source)
-        let favCount = vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }.count
 
         return VStack(spacing: 8) {
             // Search box
@@ -209,12 +270,9 @@ struct ContentView: View {
             .cornerRadius(10)
             .padding(.horizontal, 16)
 
-            // Filter + Sort + Reorder pills
+            // Sort + Reorder pills
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    chipButton("♥ Favs (\(favCount))", selected: favouritesOnly) {
-                        favouritesOnly.toggle()
-                    }
                     ForEach(SortMode.allCases) { mode in
                         chipButton(mode.rawValue, selected: vm.sortMode == mode && !reorderSongs) {
                             vm.sortMode = mode
@@ -231,7 +289,7 @@ struct ContentView: View {
                             Text(reorderSongs ? "Done" : "Reorder")
                                 .font(.system(size: 11, weight: .semibold))
                         }
-                        .foregroundColor(reorderSongs ? AppTheme.slate950 : AppTheme.teal300)
+                        .foregroundColor(reorderSongs ? AppTheme.accentForeground : AppTheme.teal300)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(reorderSongs ? AppTheme.teal500 : AppTheme.slate900)
@@ -245,7 +303,6 @@ struct ContentView: View {
                 .padding(.horizontal, 16)
             }
 
-            // Track List
             if tracks.isEmpty {
                 VStack(spacing: 8) {
                     Text(
@@ -253,7 +310,7 @@ struct ContentView: View {
                             ? "Scanning music files..."
                             : (favouritesOnly
                                 ? "No favourite songs yet.\nTap the heart icon on any song."
-                                : "No songs on iPhone yet.\nOpen the Sync tab to copy songs from Windows, or tap + to import from Files.")
+                                : "No songs on iPhone yet.\nOpen Download to import from Files, or Sync with Windows.")
                     )
                     .font(.system(size: 13))
                     .foregroundColor(AppTheme.slate400)
@@ -274,6 +331,7 @@ struct ContentView: View {
                                 canMoveDown: idx < tracks.count - 1,
                                 onPlay: { vm.player.playTrack(track, in: tracks) },
                                 onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                                onEditTrack: { editingTrack = track },
                                 onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
                                 onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
                             )
@@ -282,6 +340,105 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Download / Import Tab
+
+    private var downloadTabView: some View {
+        let recentTracks = vm.allTracks.sorted { $0.dateAddedSec > $1.dateAddedSec }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Offline Audio Import")
+                        .font(AppTheme.editorialFont(size: 18))
+                        .foregroundColor(AppTheme.slate100)
+                    Text("Import MP3, FLAC, M4A, or WAV files directly from Files or iCloud Drive, or pull your Windows MP3 downloads over Wi-Fi.")
+                        .font(.system(size: 12))
+                        .foregroundColor(AppTheme.slate400)
+                        .lineSpacing(3)
+
+                    Button {
+                        showAudioImporter = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus.circle.fill")
+                            Text("Import Audio Files from iPhone / iCloud")
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(AppTheme.accentForeground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(AppTheme.teal500)
+                        .cornerRadius(10)
+                    }
+
+                    Button {
+                        activeTab = .sync
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "wifi")
+                            Text("Pull MP3 Downloads from Windows PC")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(AppTheme.teal300)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.slate950)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(AppTheme.slate700, lineWidth: 1)
+                        )
+                        .cornerRadius(10)
+                    }
+                }
+                .padding(16)
+                .background(AppTheme.analyticsSurface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(AppTheme.analyticsBorder, lineWidth: 1)
+                )
+                .cornerRadius(16)
+
+                Text("RECENTLY ADDED (\(recentTracks.count))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(1.0)
+                    .foregroundColor(AppTheme.slate400)
+
+                if recentTracks.isEmpty {
+                    Text("Imported and synced songs will appear here automatically.")
+                        .font(.system(size: 12))
+                        .foregroundColor(AppTheme.slate400)
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                        .background(AppTheme.analyticsSurface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(AppTheme.analyticsBorder, lineWidth: 1)
+                        )
+                        .cornerRadius(14)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(recentTracks) { track in
+                            TrackRowView(
+                                track: track,
+                                isCurrent: vm.player.currentTrack?.relativeKey == track.relativeKey,
+                                isFavourite: vm.favourites.contains(track.relativeKey),
+                                onPlay: { vm.player.playTrack(track, in: recentTracks) },
+                                onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                                onEditTrack: { editingTrack = track }
+                            )
+                            Divider().background(AppTheme.slate800.opacity(0.6))
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(AppTheme.analyticsBorder, lineWidth: 1)
+                    )
+                }
+            }
+            .padding(16)
         }
     }
 
@@ -336,7 +493,11 @@ struct ContentView: View {
                                         .disabled(idx == folders.count - 1)
                                     } else {
                                         NavigationLink {
-                                            FolderDetailView(vm: vm, folderName: item.name)
+                                            FolderDetailView(
+                                                vm: vm,
+                                                folderName: item.name,
+                                                onEditTrack: { editingTrack = $0 }
+                                            )
                                         } label: {
                                             folderRowLabel(name: item.name, count: item.count, hidden: hidden)
                                         }
@@ -379,7 +540,7 @@ struct ContentView: View {
                 Text(name)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(hidden ? AppTheme.slate500 : AppTheme.slate100)
-                Text(hidden ? "\(count) songs · Hidden from Songs tab" : "\(count) songs")
+                Text(hidden ? "\(count) songs · Hidden from Home" : "\(count) songs")
                     .font(.system(size: 12))
                     .foregroundColor(AppTheme.slate400)
             }
@@ -455,7 +616,8 @@ struct ContentView: View {
                                                 vm: vm,
                                                 playlistId: pl.id,
                                                 onEdit: { editingPlaylist = $0 },
-                                                onAddSongs: { addingSongsToPlaylist = $0 }
+                                                onAddSongs: { addingSongsToPlaylist = $0 },
+                                                onEditTrack: { editingTrack = $0 }
                                             )
                                         } label: {
                                             playlistRowLabel(pl)
@@ -520,13 +682,20 @@ struct TrackRowView: View {
     var canMoveDown: Bool = false
     let onPlay: () -> Void
     let onToggleFavourite: () -> Void
+    var onEditTrack: (() -> Void)? = nil
     var onMoveUp: (() -> Void)? = nil
     var onMoveDown: (() -> Void)? = nil
     var onRemoveFromPlaylist: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
-            AlbumArtView(url: track.fileURL, size: 46, cornerRadius: 8, maxDecodePx: 160)
+            AlbumArtView(
+                url: track.fileURL,
+                customCoverURL: track.customCoverURL,
+                size: 46,
+                cornerRadius: 8,
+                maxDecodePx: 160
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
@@ -555,6 +724,14 @@ struct TrackRowView: View {
                 }
                 .disabled(!canMoveDown)
             } else {
+                if let onEditTrack {
+                    Button(action: onEditTrack) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 14))
+                            .foregroundColor(AppTheme.slate500)
+                            .frame(width: 30, height: 34)
+                    }
+                }
                 Button(action: onToggleFavourite) {
                     Image(systemName: isFavourite ? "heart.fill" : "heart")
                         .font(.system(size: 16))
@@ -602,7 +779,13 @@ struct MiniPlayerView: View {
             .frame(height: 2)
 
             HStack(spacing: 10) {
-                AlbumArtView(url: track.fileURL, size: 40, cornerRadius: 6, maxDecodePx: 128)
+                AlbumArtView(
+                    url: track.fileURL,
+                    customCoverURL: track.customCoverURL,
+                    size: 40,
+                    cornerRadius: 6,
+                    maxDecodePx: 128
+                )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
                         .font(.system(size: 13, weight: .semibold))
@@ -639,6 +822,7 @@ struct MiniPlayerView: View {
 struct FolderDetailView: View {
     @ObservedObject var vm: LibraryViewModel
     let folderName: String
+    let onEditTrack: (Track) -> Void
     @State private var reorderMode = false
 
     var body: some View {
@@ -656,6 +840,7 @@ struct FolderDetailView: View {
                             canMoveDown: idx < tracks.count - 1,
                             onPlay: { vm.player.playTrack(track, in: tracks) },
                             onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                            onEditTrack: { onEditTrack(track) },
                             onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
                             onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
                         )
@@ -684,9 +869,11 @@ struct PlaylistDetailView: View {
     let playlistId: String
     let onEdit: (Playlist) -> Void
     let onAddSongs: (Playlist) -> Void
+    let onEditTrack: (Track) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var reorderMode = false
+    @State private var showDeletePlaylistConfirm = false
 
     var body: some View {
         if let pl = vm.playlists.first(where: { $0.id == playlistId }) {
@@ -699,7 +886,7 @@ struct PlaylistDetailView: View {
                         PlaylistCoverView(url: vm.coverURL(for: pl.coverFileName), size: 60, cornerRadius: 10)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(pl.name)
-                                .font(.system(size: 17, weight: .bold))
+                                .font(AppTheme.editorialFont(size: 18, weight: .semibold))
                                 .foregroundColor(AppTheme.slate100)
                             if !pl.description.isEmpty {
                                 Text(pl.description)
@@ -725,7 +912,7 @@ struct PlaylistDetailView: View {
                                         Text("Play")
                                     }
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(AppTheme.slate950)
+                                    .foregroundColor(AppTheme.accentForeground)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
                                     .background(AppTheme.teal500)
@@ -772,8 +959,7 @@ struct PlaylistDetailView: View {
                             }
 
                             Button {
-                                vm.deletePlaylist(id: pl.id)
-                                dismiss()
+                                showDeletePlaylistConfirm = true
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 13))
@@ -807,6 +993,7 @@ struct PlaylistDetailView: View {
                                     canMoveDown: idx < tracks.count - 1,
                                     onPlay: { vm.player.playTrack(track, in: tracks) },
                                     onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
+                                    onEditTrack: { onEditTrack(track) },
                                     onMoveUp: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: -1) },
                                     onMoveDown: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: +1) },
                                     onRemoveFromPlaylist: { vm.removeTrackFromPlaylist(id: pl.id, key: track.relativeKey) }
@@ -820,6 +1007,15 @@ struct PlaylistDetailView: View {
             .background(AppTheme.slate950)
             .navigationTitle(pl.name)
             .navigationBarTitleDisplayMode(.inline)
+            .alert("Delete Playlist?", isPresented: $showDeletePlaylistConfirm) {
+                Button("Delete", role: .destructive) {
+                    vm.deletePlaylist(id: pl.id)
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Are you sure you want to delete \"\(pl.name)\"? Your audio files on your iPhone will not be deleted.")
+            }
         }
     }
 }
@@ -910,7 +1106,7 @@ struct PlaylistEditorSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }
 
@@ -990,6 +1186,6 @@ struct AddMusicSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }

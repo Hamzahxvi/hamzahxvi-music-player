@@ -13,6 +13,7 @@ struct NowPlayingSheet: View {
     @State private var leftLang = ""
     @State private var rightLang = ""
     @State private var showOnlineLyricsSheet = false
+    @State private var showEditTrackSheet = false
     @State private var isDraggingSeek = false
     @State private var dragSeekSec: Double = 0
 
@@ -60,24 +61,35 @@ struct NowPlayingSheet: View {
 
                 Spacer()
 
-                Button {
-                    showLyricsView.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "text.quote")
-                            .font(.system(size: 12))
-                        Text("Lyrics")
-                            .font(.system(size: 12, weight: .medium))
+                HStack(spacing: 6) {
+                    Button {
+                        showEditTrackSheet = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(AppTheme.slate300)
+                            .frame(width: 32, height: 32)
                     }
-                    .foregroundColor(showLyricsView ? AppTheme.teal300 : AppTheme.slate300)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(showLyricsView ? AppTheme.teal500.opacity(0.2) : AppTheme.slate900)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(showLyricsView ? AppTheme.teal500.opacity(0.5) : AppTheme.slate800, lineWidth: 1)
-                    )
-                    .cornerRadius(8)
+
+                    Button {
+                        showLyricsView.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "text.quote")
+                                .font(.system(size: 12))
+                            Text("Lyrics")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(showLyricsView ? AppTheme.teal300 : AppTheme.slate300)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(showLyricsView ? AppTheme.teal500.opacity(0.2) : AppTheme.slate900)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(showLyricsView ? AppTheme.teal500.opacity(0.5) : AppTheme.slate800, lineWidth: 1)
+                        )
+                        .cornerRadius(8)
+                    }
                 }
             }
             .padding(.top, 8)
@@ -89,7 +101,13 @@ struct NowPlayingSheet: View {
             } else {
                 Spacer(minLength: 8)
                 VStack(spacing: 8) {
-                    AlbumArtView(url: track.fileURL, size: 280, cornerRadius: 16, maxDecodePx: 640)
+                    AlbumArtView(
+                        url: track.fileURL,
+                        customCoverURL: track.customCoverURL,
+                        size: 280,
+                        cornerRadius: 16,
+                        maxDecodePx: 640
+                    )
                     Text("Tap cover for lyrics")
                         .font(.system(size: 11))
                         .foregroundColor(AppTheme.slate500)
@@ -103,7 +121,7 @@ struct NowPlayingSheet: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(track.title)
-                            .font(.system(size: 20, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 22))
                             .foregroundColor(AppTheme.slate100)
                             .lineLimit(2)
                         Text("\(track.artist) · \(track.album)")
@@ -175,7 +193,7 @@ struct NowPlayingSheet: View {
                             .frame(width: 64, height: 64)
                         Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 26))
-                            .foregroundColor(AppTheme.slate950)
+                            .foregroundColor(AppTheme.accentForeground)
                             .offset(x: vm.player.isPlaying ? 0 : 2)
                     }
                 }
@@ -202,6 +220,12 @@ struct NowPlayingSheet: View {
         .onChange(of: syncScroll) { enabled in syncCoordinator.syncEnabled = enabled }
         .sheet(isPresented: $showOnlineLyricsSheet) {
             onlineLyricsSheet
+        }
+        .sheet(isPresented: $showEditTrackSheet) {
+            let latestTrack = vm.allTracks.first(where: { $0.relativeKey == track.relativeKey }) ?? track
+            EditTrackSheet(vm: vm, track: latestTrack) {
+                dismiss()
+            }
         }
     }
 
@@ -407,7 +431,7 @@ struct NowPlayingSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(AppTheme.isLight ? .light : .dark)
     }
 }
 
@@ -443,7 +467,7 @@ struct SyncedLyricsTextView: UIViewRepresentable {
         tv.isEditable = false
         tv.isSelectable = true
         tv.backgroundColor = .clear
-        tv.textColor = UIColor(red: 226/255, green: 232/255, blue: 240/255, alpha: 1)
+        tv.textColor = AppTheme.lyricsTextUI
         tv.font = .systemFont(ofSize: 13.5)
         tv.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 16, right: 8)
         tv.delegate = coordinator
@@ -459,6 +483,7 @@ struct SyncedLyricsTextView: UIViewRepresentable {
         if uiView.text != text {
             uiView.text = text
         }
+        uiView.textColor = AppTheme.lyricsTextUI
         if isLeft {
             coordinator.leftTextView = uiView
         } else {

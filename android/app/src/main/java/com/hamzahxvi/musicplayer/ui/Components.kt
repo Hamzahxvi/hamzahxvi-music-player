@@ -2,6 +2,7 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,13 +83,18 @@ fun AlbumArtBox(
     cornerRadius: Dp = 8.dp,
     maxDecodePx: Int = 256,
     customCoverPath: String? = null,
+    previewUri: Uri? = null,
 ) {
     val context = LocalContext.current
-    val artKey = customCoverPath ?: contentUri
+    val artKey = previewUri?.toString() ?: customCoverPath ?: contentUri
     var bitmap by remember(artKey) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(artKey) {
-        if (!customCoverPath.isNullOrBlank()) {
+        if (previewUri != null) {
+            bitmap = withContext(Dispatchers.IO) {
+                decodeBitmapFromUri(context, previewUri, maxDecodePx)
+            }
+        } else if (!customCoverPath.isNullOrBlank()) {
             val cached = playlistCoverCache.get(customCoverPath)
             if (cached != null) {
                 bitmap = cached
@@ -153,17 +159,51 @@ fun AlbumArtBox(
     }
 }
 
+private fun decodeBitmapFromUri(
+    context: android.content.Context,
+    uri: Uri,
+    maxDecodePx: Int,
+): Bitmap? {
+    return try {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { inp ->
+            BitmapFactory.decodeStream(inp, null, opts)
+        }
+        var sample = 1
+        while (opts.outWidth / sample > maxDecodePx * 2 || opts.outHeight / sample > maxDecodePx * 2) {
+            sample *= 2
+        }
+        context.contentResolver.openInputStream(uri)?.use { inp ->
+            BitmapFactory.decodeStream(
+                inp,
+                null,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 fun PlaylistCoverBox(
     coverFile: File?,
     size: Dp,
     cornerRadius: Dp = 10.dp,
+    previewUri: Uri? = null,
 ) {
-    val path = coverFile?.absolutePath
-    var bitmap by remember(path) { mutableStateOf<Bitmap?>(path?.let { playlistCoverCache.get(it) }) }
+    val context = LocalContext.current
+    val path = previewUri?.toString() ?: coverFile?.absolutePath
+    var bitmap by remember(path) {
+        mutableStateOf<Bitmap?>(if (previewUri == null) coverFile?.absolutePath?.let { playlistCoverCache.get(it) } else null)
+    }
 
     LaunchedEffect(path) {
-        if (coverFile == null || path == null || !coverFile.isFile) {
+        if (previewUri != null) {
+            bitmap = withContext(Dispatchers.IO) {
+                decodeBitmapFromUri(context, previewUri, 320)
+            }
+        } else if (coverFile == null || path == null || !coverFile.isFile) {
             bitmap = null
         } else {
             playlistCoverCache.get(path)?.let {

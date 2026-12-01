@@ -8,7 +8,7 @@ struct HamzahxviMusicPlayerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(vm: vm)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(OldMoneyThemeId.from(id: vm.themeId).isLight ? .light : .dark)
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         Task { await vm.scanLibrary() }

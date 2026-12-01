@@ -36,6 +36,13 @@ import { TrackEditorModal } from "./components/TrackEditorModal";
 import { LyricsSidebar } from "./components/LyricsSidebar";
 import { TitleBar } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
+import { HomeView } from "./components/HomeView";
+import {
+  loadListeningLog,
+  recordListeningProgress,
+  type ListeningLogEntry,
+} from "./lib/analytics";
+import { applyTheme, loadSavedTheme, type OldMoneyThemeId } from "./lib/theme";
 
 const INITIAL_PLAYBACK: PlaybackState = {
   currentPath: null,
@@ -55,7 +62,16 @@ export const App: React.FC = () => {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lyricsPanelOpen, setLyricsPanelOpen] = useState(true);
-  const [activeView, setActiveView] = useState<LibraryView>({ type: "all" });
+  const [activeView, setActiveView] = useState<LibraryView>({ type: "home" });
+  const [themeId, setThemeId] = useState<OldMoneyThemeId>(() => loadSavedTheme());
+  const [listeningLog, setListeningLog] = useState<ListeningLogEntry[]>(() =>
+    loadListeningLog()
+  );
+  const lastTrackedPathRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    applyTheme(themeId);
+  }, [themeId]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<SortField>(() => {
     const saved = localStorage.getItem("hamzahxvi_sort_field");
@@ -92,6 +108,20 @@ export const App: React.FC = () => {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [playback, setPlayback] = useState<PlaybackState>(INITIAL_PLAYBACK);
+
+  // Record listening time every 5 seconds while a track is actively playing
+  useEffect(() => {
+    if (!playback.isPlaying || !playback.currentPath) return;
+    const currentPath = playback.currentPath;
+    if (lastTrackedPathRef.current !== currentPath) {
+      lastTrackedPathRef.current = currentPath;
+      setListeningLog(recordListeningProgress(currentPath, 5, true));
+    }
+    const timer = window.setInterval(() => {
+      setListeningLog(recordListeningProgress(currentPath, 5, false));
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [playback.isPlaying, playback.currentPath]);
 
   // Multi-language Lyrics Studio modal
   const [lyricsStudio, setLyricsStudio] = useState<{
@@ -272,6 +302,7 @@ export const App: React.FC = () => {
   const visibleTracks = useMemo(() => {
     let base: Track[];
     switch (activeView.type) {
+      case "home":
       case "all":
         base = tracks;
         break;
@@ -390,6 +421,8 @@ export const App: React.FC = () => {
     }${visibleTracks.length > 0 ? ` · ${formatTotalDuration(totalMs)}` : ""}`;
 
     switch (activeView.type) {
+      case "home":
+        return { title: "Home", subtitle: `${tracks.length} tracks in library` };
       case "all":
         return { title: "All Tracks", subtitle: countLabel };
       case "favourites":
@@ -831,6 +864,7 @@ export const App: React.FC = () => {
           playlists={playlists}
           isScanning={isScanning}
           onAddMusicFolder={handleAddMusicFolder}
+          onOpenSync={() => setSyncModalOpen(true)}
           onCreatePlaylist={handleCreatePlaylist}
           onReorderFolders={handleReorderFolders}
           onReorderPlaylists={handleReorderPlaylists}
@@ -845,7 +879,8 @@ export const App: React.FC = () => {
             onSearchChange={setSearchQuery}
             isScanning={isScanning}
             onRescan={handleRescan}
-            onOpenSync={() => setSyncModalOpen(true)}
+            themeId={themeId}
+            onSelectTheme={setThemeId}
             lyricsPanelOpen={lyricsPanelOpen}
             onToggleLyricsPanel={() => setLyricsPanelOpen((o) => !o)}
             selectedCount={selectedPaths.size}
@@ -864,7 +899,23 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {activeView.type === "downloads" ? (
+          {activeView.type === "home" ? (
+            <HomeView
+              tracks={tracks}
+              listeningLog={listeningLog}
+              currentPlayingPath={playback.currentPath}
+              themeId={themeId}
+              onSelectTheme={setThemeId}
+              onPlayTrack={(track, queue) => {
+                api
+                  .playTrack(
+                    track.path,
+                    queue.map((t) => t.path)
+                  )
+                  .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
+              }}
+            />
+          ) : activeView.type === "downloads" ? (
             <DownloaderView
               status={downloaderStatus}
               jobs={downloadJobs}

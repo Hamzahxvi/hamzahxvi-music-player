@@ -1,0 +1,857 @@
+package com.hamzahxvi.musicplayer.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hamzahxvi.musicplayer.BuildConfig
+import com.hamzahxvi.musicplayer.model.AppUpdateInfo
+import com.hamzahxvi.musicplayer.model.ListeningEntry
+import com.hamzahxvi.musicplayer.model.Track
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
+
+enum class AnalyticsPeriod { WEEK, MONTH }
+
+data class ChartBucket(val label: String, val minutes: Int)
+
+data class RankedTrack(val track: Track, val minutes: Int, val seconds: Long)
+
+data class AnalyticsSummary(
+    val totalMinutes: Int,
+    val percentDelta: Int,
+    val buckets: List<ChartBucket>,
+    val peakIndex: Int,
+    val topTracks: List<RankedTrack>,
+)
+
+// Ordered left-to-right across the sparkline nodes (Maroon -> Navy -> Dark Green -> Khaki -> Beige -> Light Grey -> White)
+private val SPARKLINE_DOT_COLORS = listOf(
+    Color(0xFF6B2737),
+    Color(0xFF263B59),
+    Color(0xFF2F5947),
+    Color(0xFF9E9173),
+    Color(0xFFD6C7AE),
+    Color(0xFFC4C4BE),
+    Color(0xFFF5F5F2),
+)
+
+fun computeListeningSummary(
+    log: List<ListeningEntry>,
+    tracks: List<Track>,
+    period: AnalyticsPeriod,
+): AnalyticsSummary {
+    val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val trackMap = tracks.associateBy { it.relativeKey }
+    val buckets = mutableListOf<ChartBucket>()
+    var currentTotalSec = 0L
+    var prevTotalSec = 0L
+    val trackSecs = mutableMapOf<String, Long>()
+
+    if (period == AnalyticsPeriod.WEEK) {
+        val dayLetters = listOf("S", "M", "T", "W", "T", "F", "S")
+        val cal = Calendar.getInstance()
+        val dow = cal.get(Calendar.DAY_OF_WEEK) // 1=Sun, 2=Mon...
+        val mondayOffset = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
+        cal.add(Calendar.DAY_OF_YEAR, mondayOffset)
+
+        val currentKeys = mutableListOf<String>()
+        val dayTotals = mutableMapOf<String, Long>()
+        for (i in 0 until 7) {
+            val d = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i) }
+            val k = dayFmt.format(d.time)
+            currentKeys.add(k)
+            dayTotals[k] = 0L
+            buckets.add(ChartBucket(dayLetters[d.get(Calendar.DAY_OF_WEEK) - 1], 0))
+        }
+
+        val prevStart = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -7) }
+        val prevEnd = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val prevStartKey = dayFmt.format(prevStart.time)
+        val prevEndKey = dayFmt.format(prevEnd.time)
+        val currentKeySet = currentKeys.toSet()
+
+        for (entry in log) {
+            when {
+                entry.dayKey in currentKeySet -> {
+                    currentTotalSec += entry.seconds
+                    dayTotals[entry.dayKey] = (dayTotals[entry.dayKey] ?: 0L) + entry.seconds
+                    trackSecs[entry.trackKey] = (trackSecs[entry.trackKey] ?: 0L) + entry.seconds
+                }
+                entry.dayKey in prevStartKey..prevEndKey -> {
+                    prevTotalSec += entry.seconds
+                }
+            }
+        }
+        for (i in 0 until 7) {
+            val sec = dayTotals[currentKeys[i]] ?: 0L
+            buckets[i] = buckets[i].copy(minutes = (sec / 60.0).roundToInt())
+        }
+    } else {
+        val now = Calendar.getInstance()
+        val bucketStarts = mutableListOf<String>()
+        for (i in 6 downTo 0) {
+            val start = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -i * 4 - 3) }
+            val end = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -i * 4) }
+            bucketStarts.add(dayFmt.format(start.time))
+            val lbl = "${end.get(Calendar.DAY_OF_MONTH)}/${end.get(Calendar.MONTH) + 1}"
+            buckets.add(ChartBucket(lbl, 0))
+        }
+        val curStartKey = dayFmt.format((now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -27) }.time)
+        val prevStartKey = dayFmt.format((now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -55) }.time)
+        val prevEndKey = dayFmt.format((now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -28) }.time)
+        val bucketSecs = LongArray(7)
+
+        for (entry in log) {
+            when {
+                entry.dayKey >= curStartKey -> {
+                    currentTotalSec += entry.seconds
+                    var bIdx = 6
+                    for (i in 0 until 7) {
+                        if (entry.dayKey >= bucketStarts[i]) bIdx = i
+                    }
+                    bucketSecs[bIdx] += entry.seconds
+                    trackSecs[entry.trackKey] = (trackSecs[entry.trackKey] ?: 0L) + entry.seconds
+                }
+                entry.dayKey in prevStartKey..prevEndKey -> {
+                    prevTotalSec += entry.seconds
+                }
+            }
+        }
+        for (i in 0 until 7) {
+            buckets[i] = buckets[i].copy(minutes = (bucketSecs[i] / 60.0).roundToInt())
+        }
+    }
+
+    var peakIdx = 0
+    for (i in 1 until buckets.size) {
+        if (buckets[i].minutes > buckets[peakIdx].minutes) peakIdx = i
+    }
+
+    val totalMin = (currentTotalSec / 60.0).roundToInt()
+    val prevMin = (prevTotalSec / 60.0).roundToInt()
+    val delta = when {
+        prevMin > 0 -> (((totalMin - prevMin).toDouble() / prevMin) * 100.0).roundToInt()
+        totalMin > 0 -> 100
+        else -> 0
+    }
+
+    val topTracks = trackSecs.entries
+        .sortedByDescending { it.value }
+        .mapNotNull { (key, sec) ->
+            val t = trackMap[key] ?: return@mapNotNull null
+            RankedTrack(t, maxOf(1, (sec / 60.0).roundToInt()), sec)
+        }
+        .take(10)
+
+    return AnalyticsSummary(
+        totalMinutes = totalMin,
+        percentDelta = delta,
+        buckets = buckets,
+        peakIndex = peakIdx,
+        topTracks = topTracks,
+    )
+}
+
+@Composable
+fun HomeOverviewPane(
+    tracks: List<Track>,
+    listeningLog: List<ListeningEntry>,
+    currentTrackKey: String?,
+    availableUpdate: AppUpdateInfo?,
+    updateDownloadProgress: Float?,
+    onInstallUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    onPlayTrack: (Track, List<Track>) -> Unit,
+) {
+    var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
+    val summary = remember(listeningLog, tracks, period) {
+        computeListeningSummary(listeningLog, tracks, period)
+    }
+
+    val displayTracks = remember(summary.topTracks, tracks) {
+        if (summary.topTracks.isNotEmpty()) {
+            summary.topTracks
+        } else {
+            tracks.take(6).map { RankedTrack(it, 0, 0L) }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // In-App Update Notification Banner
+        if (availableUpdate != null) {
+            UpdateNotificationBanner(
+                update = availableUpdate,
+                progress = updateDownloadProgress,
+                onUpdateClick = onInstallUpdate,
+                onDismiss = onDismissUpdate,
+            )
+        }
+
+        // Deep Obsidian Elevated Minutes Listened Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(AppColors.AnalyticsSurface)
+                .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(18.dp)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column {
+                        Text(
+                            text = "Minutes Listened",
+                            color = AppColors.Slate400,
+                            fontSize = 14.sp,
+                            fontFamily = EditorialSerif,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "${summary.totalMinutes} min",
+                                color = AppColors.Slate100,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            val deltaStr = if (summary.percentDelta >= 0) {
+                                "+${summary.percentDelta}%"
+                            } else {
+                                "${summary.percentDelta}%"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(AppColors.Slate950.copy(alpha = 0.7f))
+                                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = deltaStr,
+                                    color = Color(0xFF4F8A6E),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (period == AnalyticsPeriod.WEEK) "This Week" else "This Month",
+                            color = AppColors.Slate400,
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            text = if (period == AnalyticsPeriod.WEEK) {
+                                "Based on weekly trends"
+                            } else {
+                                "Based on 28-day monthly trends"
+                            },
+                            color = AppColors.Slate500,
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    // Week | Month Champagne Beige Pill Switcher
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AppColors.Slate950)
+                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(999.dp))
+                            .padding(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PeriodPill(
+                            label = "Week",
+                            selected = period == AnalyticsPeriod.WEEK,
+                            onClick = { period = AnalyticsPeriod.WEEK },
+                        )
+                        PeriodPill(
+                            label = "Month",
+                            selected = period == AnalyticsPeriod.MONTH,
+                            onClick = { period = AnalyticsPeriod.MONTH },
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Smooth Trend Sparkline + Peak Callout + Day Labels
+                SmoothTrendSparkline(
+                    buckets = summary.buckets,
+                    peakIndex = summary.peakIndex,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(132.dp),
+                )
+            }
+
+            // Flush Bottom 7-Segment Old Money Mix Bar (Ordered by Luminance)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp),
+            ) {
+                for ((_, color) in OLD_MONEY_7_COLORS) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .background(color),
+                    )
+                }
+            }
+        }
+
+        // Most Listened Tracks Section
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                text = "Most Listened Tracks",
+                color = AppColors.Slate100,
+                fontSize = 20.sp,
+                fontFamily = EditorialSerif,
+            )
+            Text(
+                text = if (summary.topTracks.isNotEmpty()) {
+                    if (period == AnalyticsPeriod.WEEK) "This week" else "This month"
+                } else {
+                    "Play songs to track"
+                },
+                color = AppColors.Slate500,
+                fontSize = 11.sp,
+            )
+        }
+
+        if (displayTracks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AppColors.AnalyticsSurface)
+                    .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(14.dp))
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Add or download songs to see your most listened tracks here.",
+                    color = AppColors.Slate400,
+                    fontSize = 12.sp,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AppColors.AnalyticsSurface)
+                    .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(16.dp)),
+            ) {
+                displayTracks.forEachIndexed { idx, item ->
+                    val isCurrent = item.track.relativeKey == currentTrackKey
+                    val swatchColor = OLD_MONEY_7_COLORS[idx % OLD_MONEY_7_COLORS.size].second
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onPlayTrack(item.track, displayTracks.map { it.track })
+                            }
+                            .background(
+                                if (isCurrent) AppColors.Teal500.copy(alpha = 0.12f) else Color.Transparent
+                            )
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "%02d".format(idx + 1),
+                            color = if (idx < 3) AppColors.Teal400 else AppColors.Slate500,
+                            fontSize = 14.sp,
+                            fontFamily = EditorialSerif,
+                            modifier = Modifier.width(28.dp),
+                        )
+                        AlbumArtBox(
+                            contentUri = item.track.contentUri,
+                            customCoverPath = item.track.customCoverPath,
+                            size = 42.dp,
+                            cornerRadius = 8.dp,
+                            maxDecodePx = 128,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.track.title,
+                                color = if (isCurrent) AppColors.Teal400 else AppColors.Slate100,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.track.artist,
+                                color = AppColors.Slate400,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (item.minutes > 0) {
+                            Text(
+                                text = "${item.minutes} min",
+                                color = AppColors.Slate300,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Play",
+                            tint = AppColors.Slate400,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (idx < displayTracks.lastIndex) {
+                        HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.7f))
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun PeriodPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) Color(0xFFD6C7AE) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color(0xFF111110) else AppColors.Slate400,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun SmoothTrendSparkline(
+    buckets: List<ChartBucket>,
+    peakIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val peakBucket = buckets.getOrNull(peakIndex)
+    val maxVal = remember(buckets) {
+        maxOf(10, buckets.maxOfOrNull { it.minutes } ?: 10)
+    }
+    val ringBg = AppColors.AnalyticsSurface
+
+    Column(modifier = modifier) {
+        // Peak badge row positioned above the chart
+        Box(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+            if (peakBucket != null && peakBucket.minutes > 0) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    buckets.forEachIndexed { idx, b ->
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (idx == peakIndex) {
+                                Text(
+                                    text = "${b.minutes}m",
+                                    color = Color(0xFFD6C7AE),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Smooth cubic Bezier curve + gradient area + 7 Old Money colored dots
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            if (buckets.isEmpty()) return@Canvas
+            val padX = 18.dp.toPx()
+            val padTop = 8.dp.toPx()
+            val padBottom = 10.dp.toPx()
+            val usableW = (size.width - padX * 2).coerceAtLeast(1f)
+            val usableH = (size.height - padTop - padBottom).coerceAtLeast(1f)
+
+            val pts = buckets.mapIndexed { i, b ->
+                val x = padX + (i.toFloat() / (buckets.size - 1).coerceAtLeast(1)) * usableW
+                val ratio = (b.minutes.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                val y = padTop + (1f - ratio) * usableH
+                Offset(x, y)
+            }
+
+            val linePath = Path().apply {
+                moveTo(pts.first().x, pts.first().y)
+                for (i in 0 until pts.size - 1) {
+                    val p0 = pts[maxOf(0, i - 1)]
+                    val p1 = pts[i]
+                    val p2 = pts[i + 1]
+                    val p3 = pts[minOf(pts.lastIndex, i + 2)]
+                    val cp1x = p1.x + (p2.x - p0.x) / 6f
+                    val cp1y = (p1.y + (p2.y - p0.y) / 6f).coerceIn(padTop, size.height - padBottom)
+                    val cp2x = p2.x - (p3.x - p1.x) / 6f
+                    val cp2y = (p2.y - (p3.y - p1.y) / 6f).coerceIn(padTop, size.height - padBottom)
+                    cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
+                }
+            }
+
+            val areaPath = Path().apply {
+                addPath(linePath)
+                lineTo(pts.last().x, size.height)
+                lineTo(pts.first().x, size.height)
+                close()
+            }
+
+            drawPath(
+                path = areaPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFD6C7AE).copy(alpha = 0.25f),
+                        Color(0xFF2F5947).copy(alpha = 0.08f),
+                        Color.Transparent,
+                    ),
+                ),
+            )
+
+            drawPath(
+                path = linePath,
+                brush = Brush.horizontalGradient(SPARKLINE_DOT_COLORS),
+                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+            )
+
+            pts.forEachIndexed { idx, pt ->
+                val isPeak = idx == peakIndex && buckets[idx].minutes > 0
+                val dotColor = SPARKLINE_DOT_COLORS[idx % SPARKLINE_DOT_COLORS.size]
+                val outerR = if (isPeak) 7.dp.toPx() else 5.5.dp.toPx()
+                val innerR = if (isPeak) 5.dp.toPx() else 3.8.dp.toPx()
+                drawCircle(color = ringBg, radius = outerR, center = pt)
+                drawCircle(color = dotColor, radius = innerR, center = pt)
+            }
+        }
+
+        // X-Axis Day / Bucket Labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+        ) {
+            for (b in buckets) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = b.label,
+                        color = AppColors.Slate500,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UpdateNotificationBanner(
+    update: AppUpdateInfo,
+    progress: Float?,
+    onUpdateClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.AnalyticsSurface)
+            .border(1.dp, AppColors.Teal500.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SystemUpdate,
+                    contentDescription = null,
+                    tint = AppColors.Teal400,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column {
+                    Text(
+                        text = "Update Available · v${update.versionName}",
+                        color = AppColors.Slate100,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Current: v${BuildConfig.VERSION_NAME} · Tap to download & install",
+                        color = AppColors.Slate400,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            if (progress == null) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        tint = AppColors.Slate500,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                color = AppColors.Teal400,
+                trackColor = AppColors.Slate800,
+            )
+            Text(
+                text = "Downloading update… ${(progress * 100).roundToInt()}%",
+                color = AppColors.Slate400,
+                fontSize = 11.sp,
+            )
+        } else {
+            Button(
+                onClick = onUpdateClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AppColors.Teal500,
+                    contentColor = if (AppColors.IsLight) Color(0xFFFAF9F6) else AppColors.Slate950,
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Update Now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun AtmosphereAndUpdatesDialog(
+    currentThemeId: String,
+    checkingUpdate: Boolean,
+    updateStatusMessage: String?,
+    onSelectTheme: (String) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AppColors.Slate900,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Palette, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
+                Text(
+                    text = "Atmosphere & Updates",
+                    color = AppColors.Slate100,
+                    fontSize = 17.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "OLD MONEY BACKGROUND COLOUR",
+                    color = AppColors.Slate400,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+
+                for (theme in OldMoneyThemeId.entries) {
+                    val selected = theme.id == currentThemeId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) AppColors.Teal500.copy(alpha = 0.18f) else AppColors.Slate950)
+                            .border(
+                                1.dp,
+                                if (selected) AppColors.Teal400 else AppColors.Slate800,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable { onSelectTheme(theme.id) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(theme.swatch)
+                                .border(1.dp, AppColors.Slate500, CircleShape),
+                        )
+                        Text(
+                            text = theme.label,
+                            color = AppColors.Slate100,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = AppColors.Teal400,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = AppColors.Slate800)
+
+                Text(
+                    text = "APP UPDATES (v${BuildConfig.VERSION_NAME})",
+                    color = AppColors.Slate400,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+                OutlinedButton(
+                    onClick = onCheckUpdates,
+                    enabled = !checkingUpdate,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = AppColors.Teal400,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (checkingUpdate) "Checking GitHub Releases…" else "Check for Updates",
+                        color = AppColors.Teal300,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (!updateStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = updateStatusMessage,
+                        color = AppColors.Slate300,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
+}

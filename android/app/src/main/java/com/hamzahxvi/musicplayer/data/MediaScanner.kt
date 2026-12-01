@@ -1,8 +1,10 @@
 package com.hamzahxvi.musicplayer.data
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.IntentSender
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -15,6 +17,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
+
+sealed class DeleteTrackResult {
+    data object Deleted : DeleteTrackResult()
+    data class NeedsConfirmation(val intentSender: IntentSender) : DeleteTrackResult()
+    data class Failed(val reason: String) : DeleteTrackResult()
+}
 
 object MediaScanner {
     private val SUPPORTED_EXT = setOf("mp3", "flac", "wav", "ogg", "m4a")
@@ -356,6 +364,49 @@ object MediaScanner {
         } finally {
             tmp.delete()
         }
+    }
+
+    /**
+     * Deletes an audio file from the phone cleanly across Android 8–15.
+     * On Android 11+, non-app-owned MediaStore files return a system IntentSender confirmation.
+     */
+    fun deleteTrackFromDevice(context: Context, track: Track): DeleteTrackResult {
+        val uri = Uri.parse(track.contentUri)
+        try {
+            val rows = context.contentResolver.delete(uri, null, null)
+            if (rows > 0) {
+                return DeleteTrackResult.Deleted
+            }
+        } catch (se: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pending = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                return DeleteTrackResult.NeedsConfirmation(pending.intentSender)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && se is RecoverableSecurityException) {
+                return DeleteTrackResult.NeedsConfirmation(se.userAction.actionIntent.intentSender)
+            }
+        } catch (_: Exception) {
+        }
+
+        // Direct file fallback (for legacy storage or files outside MediaStore ownership)
+        if (track.filePath.isNotBlank()) {
+            val f = File(track.filePath)
+            if (f.isFile && f.delete()) {
+                MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null)
+                return DeleteTrackResult.Deleted
+            }
+        }
+
+        // Final Android 11+ MediaStore confirmation fallback if rows == 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return try {
+                val pending = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                DeleteTrackResult.NeedsConfirmation(pending.intentSender)
+            } catch (e: Exception) {
+                DeleteTrackResult.Failed(e.message ?: "Unable to delete track from device")
+            }
+        }
+
+        return DeleteTrackResult.Failed("Android blocked deleting this file.")
     }
 
     internal fun sanitizeFolderName(name: String): String {
