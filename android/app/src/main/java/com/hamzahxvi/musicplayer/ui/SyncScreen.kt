@@ -207,7 +207,7 @@ fun SyncScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(AppColors.Slate950.copy(alpha = 0.7f))
-                        .padding(12.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -217,11 +217,41 @@ fun SyncScreen(
                         color = AppColors.Teal400,
                     )
                     Text(
-                        text = "Looking for your Windows PC on Wi-Fi...",
+                        text = "Scanning Wi-Fi for your Windows PC...",
                         color = AppColors.Slate400,
                         fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "Scan Again",
+                        color = AppColors.Teal400,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { viewModel.startPcDiscovery(forceRescan = true) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
+
+                // Direct PC Address entry right here so users are never stuck if router blocks auto-discovery
+                OutlinedTextField(
+                    value = ipText,
+                    onValueChange = { ipText = it },
+                    label = { Text("PC Address (or wait for auto-find)", color = AppColors.Slate400, fontSize = 12.sp) },
+                    placeholder = { Text("e.g. 192.168.1.58", color = AppColors.Slate500) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AppColors.Teal500,
+                        unfocusedBorderColor = AppColors.Slate800,
+                        focusedTextColor = AppColors.Slate100,
+                        unfocusedTextColor = AppColors.Slate100,
+                        focusedContainerColor = AppColors.Slate950,
+                        unfocusedContainerColor = AppColors.Slate950,
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             // 4-Digit Code input

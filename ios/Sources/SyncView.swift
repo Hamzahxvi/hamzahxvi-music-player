@@ -84,14 +84,40 @@ struct SyncView: View {
                             ProgressView()
                                 .tint(AppTheme.teal400)
                                 .scaleEffect(0.85)
-                            Text("Looking for your Windows PC on Wi-Fi...")
+                            Text("Scanning Wi-Fi for your Windows PC...")
                                 .font(.system(size: 12))
                                 .foregroundColor(AppTheme.slate400)
+                            Spacer()
+                            Button {
+                                vm.startPcDiscovery(forceRescan: true)
+                            } label: {
+                                Text("Scan Again")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(AppTheme.teal400)
+                            }
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(AppTheme.slate950.opacity(0.75))
                         .cornerRadius(10)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("PC Address (or wait for auto-find)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(AppTheme.slate400)
+                            TextField("e.g. 192.168.1.58", text: $ipText)
+                                .keyboardType(.URL)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .foregroundColor(AppTheme.slate100)
+                                .padding(11)
+                                .background(AppTheme.slate950)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(AppTheme.slate800, lineWidth: 1)
+                                )
+                                .cornerRadius(10)
+                        }
                     }
 
                     // 4-Digit Code

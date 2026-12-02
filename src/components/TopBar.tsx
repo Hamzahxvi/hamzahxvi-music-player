@@ -4,7 +4,7 @@ import { Check, Download, PanelRight, Search, Settings, X } from "lucide-react";
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.3.4";
+const APP_VERSION = "0.3.5";
 
 function isRemoteNewer(remote: string, current: string): boolean {
   const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);

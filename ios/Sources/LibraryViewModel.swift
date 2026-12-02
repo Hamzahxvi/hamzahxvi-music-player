@@ -730,20 +730,36 @@ final class LibraryViewModel: ObservableObject {
 
     // --- 1-Tap Wi-Fi Sync with Windows PC ---
 
-    func startPcDiscovery() {
-        discovery.start { [weak self] pc in
+    private var subnetScanTask: Task<Void, Never>? = nil
+
+    func startPcDiscovery(forceRescan: Bool = false) {
+        if forceRescan {
+            discovery.stop()
+            subnetScanTask?.cancel()
+        }
+        let handleFound: @MainActor (DiscoveredPc) -> Void = { [weak self] pc in
             guard let self else { return }
             self.discoveredPcs.removeAll { $0.ip == pc.ip }
             self.discoveredPcs.insert(pc, at: 0)
+        }
+        discovery.start { pc in
+            Task { @MainActor in handleFound(pc) }
+        }
+        let pref = lastWifiIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        subnetScanTask?.cancel()
+        subnetScanTask = Task {
+            await WifiSyncClient.scanSubnetForPcs(preferredIp: pref.isEmpty ? nil : pref, onFound: handleFound)
         }
     }
 
     func stopPcDiscovery() {
         discovery.stop()
+        subnetScanTask?.cancel()
+        subnetScanTask = nil
     }
 
     func syncFromWindowsPc(ip: String, port: Int, pin: String) {
-        let cleanIp = ip.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (cleanIp, effectivePort) = WifiSyncClient.parseHostAndPort(ip, fallbackPort: port)
         let cleanPin = pin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanIp.isEmpty, cleanPin.count >= 4 else {
             syncIsError = true
@@ -757,13 +773,13 @@ final class LibraryViewModel: ObservableObject {
 
         syncMessage = nil
         syncIsError = false
-        wifiSyncProgress = WifiSyncProgress(active: true, message: "Connecting to \(cleanIp)...", completed: 0, total: 1)
+        wifiSyncProgress = WifiSyncProgress(active: true, message: "Connecting to \(cleanIp):\(effectivePort)...", completed: 0, total: 1)
 
         Task {
             do {
                 let res = try await WifiSyncClient.syncFromWindowsPc(
                     ip: cleanIp,
-                    port: port,
+                    port: effectivePort,
                     pin: cleanPin,
                     existingTracks: allTracks
                 ) { [weak self] msg, done, total in
@@ -796,7 +812,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     func pushChangesToWindowsPc(ip: String, port: Int, pin: String) {
-        let cleanIp = ip.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (cleanIp, effectivePort) = WifiSyncClient.parseHostAndPort(ip, fallbackPort: port)
         let cleanPin = pin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanIp.isEmpty, cleanPin.count >= 4 else {
             syncIsError = true
@@ -810,7 +826,7 @@ final class LibraryViewModel: ObservableObject {
         Task {
             do {
                 let data = try store.exportSyncJSON(state: snapshotPersistedState(), tracks: allTracks)
-                try await WifiSyncClient.pushBundleToWindowsPc(ip: cleanIp, port: port, pin: cleanPin, bundleData: data)
+                try await WifiSyncClient.pushBundleToWindowsPc(ip: cleanIp, port: effectivePort, pin: cleanPin, bundleData: data)
                 wifiSyncProgress = WifiSyncProgress(active: false)
                 syncIsError = false
                 syncMessage = "Sent your iPhone's playlists, favourites & custom order to Windows!"

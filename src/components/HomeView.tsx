@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
@@ -404,14 +404,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
   const [copiedNotice, setCopiedNotice] = useState(false);
   const [rendering, setRendering] = useState(false);
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const [chartW, setChartW] = useState(540);
+
+  useEffect(() => {
+    const el = chartContainerRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const w = Math.round(el.clientWidth);
+      if (w > 120) setChartW(w);
+    };
+    updateWidth();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(updateWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, []);
 
   const summary = useMemo(
     () => computeListeningSummary(listeningLog, tracks, period),
     [listeningLog, tracks, period]
   );
 
-  const chartW = 540;
-  const chartH = 128;
+  const chartH = 136;
   const padX = 28;
   const topPad = 24;
   const bottomPad = 14;
@@ -563,11 +581,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="w-full pt-1">
+          <div ref={chartContainerRef} className="w-full pt-1">
             <svg
-              viewBox={`0 0 ${chartW} ${chartH + 22}`}
-              className="w-full h-40 overflow-visible"
-              preserveAspectRatio="none"
+              viewBox={`0 0 ${chartW} ${chartH + 24}`}
+              width={chartW}
+              height={chartH + 24}
+              className="w-full h-40 overflow-visible block"
             >
               <defs>
                 <linearGradient id="om-line-grad" x1="0%" y1="0%" x2="100%" y2="0%">

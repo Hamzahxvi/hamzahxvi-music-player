@@ -1106,14 +1106,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- 1-Tap Wi-Fi Sync with Windows PC ---
 
-    fun startPcDiscovery() {
-        if (discoveryJob?.isActive == true) return
+    fun startPcDiscovery(forceRescan: Boolean = false) {
+        if (!forceRescan && discoveryJob?.isActive == true) return
+        discoveryJob?.cancel()
+        val preferredIp = _ui.value.lastWifiIp.trim().ifEmpty { null }
+        val onFound: (DiscoveredPc) -> Unit = { pc ->
+            _ui.update { state ->
+                val filtered = state.discoveredPcs.filterNot { it.ip == pc.ip }
+                state.copy(discoveredPcs = listOf(pc) + filtered)
+            }
+        }
         discoveryJob = viewModelScope.launch {
-            WifiSyncClient.listenForPcs(getApplication()) { pc ->
-                _ui.update { state ->
-                    val filtered = state.discoveredPcs.filterNot { it.ip == pc.ip }
-                    state.copy(discoveredPcs = listOf(pc) + filtered)
-                }
+            // 1. Passive UDP LAN broadcast listener
+            launch {
+                WifiSyncClient.listenForPcs(getApplication(), onFound)
+            }
+            // 2. Active parallel /24 subnet HTTP /ping fallback (works even if router/WSL drops UDP broadcasts!)
+            launch {
+                WifiSyncClient.scanSubnetForPcs(preferredIp = preferredIp, onPcFound = onFound)
             }
         }
     }
@@ -1124,13 +1134,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun syncFromWindowsPc(ip: String, port: Int, pin: String) {
-        val cleanIp = ip.trim()
+        val (cleanIp, effectivePort) = WifiSyncClient.parseHostAndPort(ip, port)
         val cleanPin = pin.trim()
         if (cleanIp.isEmpty() || cleanPin.isEmpty()) {
             _ui.update {
                 it.copy(
                     syncIsError = true,
-                    syncMessage = "Tap your PC (or enter its IP) and type the 4-digit code shown on Windows.",
+                    syncMessage = "Tap your PC (or enter its IP address) and type the 4-digit code shown on Windows.",
                 )
             }
             return
@@ -1143,7 +1153,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     lastWifiPin = cleanPin,
                     syncMessage = null,
                     syncIsError = false,
-                    wifiSyncProgress = WifiSyncProgress(active = true, message = "Connecting to $cleanIp...", 0, 1),
+                    wifiSyncProgress = WifiSyncProgress(active = true, message = "Connecting to $cleanIp:$effectivePort...", 0, 1),
                 )
             }
             persistCurrentState()
@@ -1153,7 +1163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val res = WifiSyncClient.syncFromWindowsPc(
                     context = ctx,
                     ip = cleanIp,
-                    port = port,
+                    port = effectivePort,
                     pin = cleanPin,
                     existingTracks = _ui.value.allTracks,
                     onProgress = { msg, done, total ->
@@ -1199,11 +1209,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             } catch (e: Exception) {
+                val rawErr = e.message.orEmpty()
+                val friendly = when {
+                    rawErr.contains("timed out", ignoreCase = true) ||
+                        rawErr.contains("ECONNREFUSED", ignoreCase = true) ||
+                        rawErr.contains("EHOSTUNREACH", ignoreCase = true) ||
+                        rawErr.contains("ENETUNREACH", ignoreCase = true) ->
+                        "Could not reach $cleanIp:$effectivePort ($rawErr). Make sure Wi-Fi Sync is started on PC, Windows Firewall allows hamzahxvi, and your Wi-Fi router does not isolate devices."
+                    rawErr.isNotBlank() -> rawErr
+                    else -> "Could not connect to Windows PC. Check Wi-Fi & 4-digit code."
+                }
                 _ui.update {
                     it.copy(
                         wifiSyncProgress = WifiSyncProgress(active = false),
                         syncIsError = true,
-                        syncMessage = e.message ?: "Could not connect to Windows PC. Check Wi-Fi & 4-digit code.",
+                        syncMessage = friendly,
                     )
                 }
             }
@@ -1211,11 +1231,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun pushChangesToWindowsPc(ip: String, port: Int, pin: String) {
-        val cleanIp = ip.trim()
+        val (cleanIp, effectivePort) = WifiSyncClient.parseHostAndPort(ip, port)
         val cleanPin = pin.trim()
         if (cleanIp.isEmpty() || cleanPin.isEmpty()) {
             _ui.update {
-                it.copy(syncIsError = true, syncMessage = "Select your PC and enter the 4-digit code first.")
+                it.copy(syncIsError = true, syncMessage = "Select your PC (or enter its IP) and enter the 4-digit code first.")
             }
             return
         }
@@ -1230,7 +1250,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val bundleJson = withContext(Dispatchers.IO) {
                     store.exportSyncJson(snapshotPersistedState(), _ui.value.allTracks)
                 }
-                WifiSyncClient.pushBundleToWindowsPc(cleanIp, port, cleanPin, bundleJson)
+                WifiSyncClient.pushBundleToWindowsPc(cleanIp, effectivePort, cleanPin, bundleJson)
                 _ui.update {
                     it.copy(
                         wifiSyncProgress = WifiSyncProgress(active = false),

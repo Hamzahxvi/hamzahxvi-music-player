@@ -144,7 +144,8 @@ impl WifiSyncManager {
                 .map_err(|e| format!("Failed to start Wi-Fi sync thread: {e}"))?;
         }
 
-        // 2. Spawn UDP LAN discovery beacon so Android finds this PC automatically
+        // 2. Spawn UDP LAN discovery beacon bound explicitly to the active LAN interface
+        //    so Windows with WSL/Hyper-V/VPN virtual adapters still broadcasts on the real Wi-Fi!
         {
             let stop_udp = Arc::clone(&stop_flag);
             let ip_udp = ip.clone();
@@ -153,11 +154,15 @@ impl WifiSyncManager {
             thread::Builder::new()
                 .name("wifi-sync-beacon".to_string())
                 .spawn(move || {
-                    let socket = match UdpSocket::bind("0.0.0.0:0") {
+                    let socket = UdpSocket::bind((ip_udp.as_str(), 0))
+                        .or_else(|_| UdpSocket::bind("0.0.0.0:0"));
+                    let socket = match socket {
                         Ok(s) => s,
                         Err(_) => return,
                     };
                     let _ = socket.set_broadcast(true);
+                    let subnet_broadcast = compute_subnet_broadcast(&ip_udp);
+
                     while !stop_udp.load(Ordering::Relaxed) {
                         let count = app_udp
                             .try_state::<AppState>()
@@ -167,11 +172,17 @@ impl WifiSyncManager {
                         let msg = format!(
                             "HAMZAHXVI_SYNC|{ip_udp}|{WIFI_SYNC_PORT}|{pc_udp}|{count}"
                         );
+                        if let Some(ref bcast) = subnet_broadcast {
+                            let _ = socket.send_to(
+                                msg.as_bytes(),
+                                (bcast.as_str(), WIFI_DISCOVERY_PORT),
+                            );
+                        }
                         let _ = socket.send_to(
                             msg.as_bytes(),
                             ("255.255.255.255", WIFI_DISCOVERY_PORT),
                         );
-                        for _ in 0..15 {
+                        for _ in 0..12 {
                             if stop_udp.load(Ordering::Relaxed) {
                                 break;
                             }
@@ -206,6 +217,15 @@ impl WifiSyncManager {
                 srv.stop_flag.store(true, Ordering::Relaxed);
             }
         }
+    }
+}
+
+fn compute_subnet_broadcast(ip: &str) -> Option<String> {
+    let parts: Vec<&str> = ip.trim().split('.').collect();
+    if parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok()) {
+        Some(format!("{}.{}.{}.255", parts[0], parts[1], parts[2]))
+    } else {
+        None
     }
 }
 

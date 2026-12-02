@@ -103,6 +103,114 @@ enum WifiSyncClient {
         )
     }
 
+    static func parseHostAndPort(_ rawInput: String, fallbackPort: Int = defaultPort) -> (String, Int) {
+        var cleaned = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("http://") { cleaned = String(cleaned.dropFirst(7)) }
+        if cleaned.hasPrefix("https://") { cleaned = String(cleaned.dropFirst(8)) }
+        if let slash = cleaned.firstIndex(of: "/") {
+            cleaned = String(cleaned[..<slash])
+        }
+        if let colon = cleaned.lastIndex(of: ":") {
+            let host = String(cleaned[..<colon]).trimmingCharacters(in: .whitespaces)
+            let portStr = String(cleaned[cleaned.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+            if !host.isEmpty, let p = Int(portStr), (1...65535).contains(p) {
+                return (host, p)
+            }
+        }
+        return (cleaned, fallbackPort)
+    }
+
+    static func probePcAt(ip: String, port: Int = defaultPort, timeout: TimeInterval = 0.5) async -> DiscoveredPc? {
+        guard let url = URL(string: "http://\(ip):\(port)/ping") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (obj["app"] as? String) == "hamzahxvi" else {
+                return nil
+            }
+            let pcName = (obj["pcName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let count = obj["trackCount"] as? Int ?? 0
+            return DiscoveredPc(
+                ip: ip,
+                port: port,
+                pcName: (pcName?.isEmpty == false) ? pcName! : "Windows PC",
+                trackCount: count,
+                lastSeen: Date()
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    static func localLanIpv4() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+        var fallback: String? = nil
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            let flags = Int32(current.pointee.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+            if isUp && !isLoopback, let sa = current.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET) {
+                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    let ip = String(cString: hostname)
+                    let name = String(cString: current.pointee.ifa_name)
+                    if name == "en0" {
+                        return ip
+                    }
+                    if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || ip.hasPrefix("172.") {
+                        fallback = fallback ?? ip
+                    }
+                }
+            }
+            ptr = current.pointee.ifa_next
+        }
+        return fallback
+    }
+
+    static func scanSubnetForPcs(
+        preferredIp: String?,
+        port: Int = defaultPort,
+        onFound: @escaping @MainActor (DiscoveredPc) -> Void
+    ) async {
+        let cleanPref = preferredIp.map { parseHostAndPort($0, fallbackPort: port).0 }?.trimmingCharacters(in: .whitespaces)
+        if let pref = cleanPref, !pref.isEmpty {
+            if let pc = await probePcAt(ip: pref, port: port, timeout: 0.6) {
+                await onFound(pc)
+            }
+        }
+        guard let localIp = localLanIpv4() else { return }
+        let comps = localIp.split(separator: ".")
+        guard comps.count == 4 else { return }
+        let prefix = "\(comps[0]).\(comps[1]).\(comps[2])"
+
+        let hosts = (1...254).map { "\(prefix).\($0)" }.filter { $0 != localIp && $0 != cleanPref }
+        let batchSize = 32
+        var idx = 0
+        while idx < hosts.count && !Task.isCancelled {
+            let end = min(idx + batchSize, hosts.count)
+            let slice = Array(hosts[idx..<end])
+            await withTaskGroup(of: DiscoveredPc?.self) { group in
+                for ip in slice {
+                    group.addTask {
+                        await probePcAt(ip: ip, port: port, timeout: 0.45)
+                    }
+                }
+                for await found in group {
+                    if let pc = found {
+                        await onFound(pc)
+                    }
+                }
+            }
+            idx = end
+        }
+    }
+
     static func syncFromWindowsPc(
         ip: String,
         port: Int,

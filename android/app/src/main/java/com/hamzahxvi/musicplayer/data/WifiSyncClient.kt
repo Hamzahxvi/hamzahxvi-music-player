@@ -6,15 +6,23 @@ import com.hamzahxvi.musicplayer.model.DiscoveredPc
 import com.hamzahxvi.musicplayer.model.Track
 import com.hamzahxvi.musicplayer.model.WifiManifestDto
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
@@ -93,6 +101,111 @@ object WifiSyncClient {
         val trackCount = parts[4].trim().toIntOrNull() ?: 0
         if (ip.isEmpty()) return null
         return DiscoveredPc(ip = ip, port = port, pcName = pcName, trackCount = trackCount)
+    }
+
+    /**
+     * Accepts either "192.168.1.58" or "192.168.1.58:48521" (or "http://192.168.1.58:48521").
+     */
+    fun parseHostAndPort(rawInput: String, fallbackPort: Int = DEFAULT_PORT): Pair<String, Int> {
+        val cleaned = rawInput.trim()
+            .removePrefix("http://")
+            .removePrefix("https://")
+            .substringBefore('/')
+            .trim()
+        val colonIdx = cleaned.lastIndexOf(':')
+        if (colonIdx > 0) {
+            val host = cleaned.substring(0, colonIdx).trim()
+            val parsedPort = cleaned.substring(colonIdx + 1).trim().toIntOrNull()
+            if (host.isNotEmpty() && parsedPort != null && parsedPort in 1..65535) {
+                return host to parsedPort
+            }
+        }
+        return cleaned to fallbackPort
+    }
+
+    /**
+     * Actively scans the phone's Wi-Fi /24 subnet using HTTP GET /ping on port 48521.
+     * Finds the Windows PC in ~1-2 seconds even if the router or Windows WSL drops UDP broadcasts.
+     */
+    suspend fun scanSubnetForPcs(
+        preferredIp: String? = null,
+        port: Int = DEFAULT_PORT,
+        onPcFound: (DiscoveredPc) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        // 1. Check last-known PC IP first (takes < 50ms when IP hasn't changed!)
+        val cleanPref = preferredIp?.let { parseHostAndPort(it, port).first }?.takeIf { it.isNotBlank() }
+        if (cleanPref != null) {
+            probePcAt(cleanPref, port, timeoutMs = 600)?.let { onPcFound(it) }
+        }
+
+        // 2. Scan the phone's active Wi-Fi /24 subnet in parallel batches
+        val localIp = getLocalLanIpv4() ?: return@withContext
+        val prefix = localIp.substringBeforeLast('.', "")
+        if (prefix.isEmpty()) return@withContext
+
+        val sem = Semaphore(32)
+        coroutineScope {
+            (1..254).map { host ->
+                async {
+                    val candidate = "$prefix.$host"
+                    if (candidate == localIp || candidate == cleanPref) return@async
+                    sem.withPermit {
+                        if (!currentCoroutineContext().isActive) return@withPermit
+                        probePcAt(candidate, port, timeoutMs = 450)?.let { onPcFound(it) }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    fun probePcAt(ip: String, port: Int = DEFAULT_PORT, timeoutMs: Int = 500): DiscoveredPc? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("http://$ip:$port/ping").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(body)
+            if (obj.optString("app") != "hamzahxvi") return null
+            val pcName = obj.optString("pcName").ifBlank { "Windows PC" }
+            val count = obj.optInt("trackCount", 0)
+            DiscoveredPc(ip = ip, port = port, pcName = pcName, trackCount = count)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun getLocalLanIpv4(): String? {
+        return try {
+            val candidates = mutableListOf<Pair<Int, String>>()
+            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                val name = iface.name.lowercase()
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                        val ip = addr.hostAddress ?: continue
+                        val priority = when {
+                            name.startsWith("wlan") || name.startsWith("wifi") -> 0
+                            name.startsWith("eth") || name.startsWith("en") -> 1
+                            else -> 2
+                        }
+                        candidates.add(priority to ip)
+                    }
+                }
+            }
+            candidates.minByOrNull { it.first }?.second
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun syncFromWindowsPc(
