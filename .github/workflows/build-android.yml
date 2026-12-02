@@ -64,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          WIN_NAME=$(grep -E '"version"\s*:' src-tauri/tauri.conf.json | head -n1 | sed -E 's/.*"version"\s*:\s*"([^"]+)".*/\1/')
+          WIN_NAME=$(grep '"version"' src-tauri/tauri.conf.json | head -n1 | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
           ANDROID_CODE=$(grep -E 'versionCode\s*=' android/app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
           ANDROID_NAME=$(grep -E 'versionName\s*=' android/app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           IOS_BUILD=$(grep -E 'CURRENT_PROJECT_VERSION:' ios/project.yml | head -n1 | grep -oE '[0-9]+')
