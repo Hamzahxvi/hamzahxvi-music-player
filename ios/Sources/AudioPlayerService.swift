@@ -87,6 +87,20 @@ final class AudioPlayerService: ObservableObject {
         loadAndPlay(track)
     }
 
+    func restoreTrack(_ track: Track, in newQueue: [Track], at position: Double, shuffle: Bool, repeatMode mode: RepeatMode) {
+        guard currentTrack == nil else { return }
+        shuffleEnabled = shuffle
+        repeatMode = mode
+        queue = newQueue.isEmpty ? [track] : newQueue
+        let idx = queue.firstIndex(where: { $0.relativeKey == track.relativeKey }) ?? 0
+        rebuildOrder(currentQueueIdx: idx)
+        loadTrack(track, autoPlay: false, startSec: position)
+    }
+
+    var currentQueueKeys: [String] {
+        queue.map { $0.relativeKey }
+    }
+
     func stop() {
         cleanupObservers()
         player?.pause()
@@ -207,16 +221,28 @@ final class AudioPlayerService: ObservableObject {
     }
 
     private func loadAndPlay(_ track: Track) {
+        loadTrack(track, autoPlay: true, startSec: 0)
+    }
+
+    private func loadTrack(_ track: Track, autoPlay: Bool, startSec: Double) {
         cleanupObservers()
-        configureAudioSession()
+        if autoPlay {
+            configureAudioSession()
+        }
 
         let item = AVPlayerItem(url: track.fileURL)
         let newPlayer = AVPlayer(playerItem: item)
         player = newPlayer
         currentTrack = track
-        positionSec = 0
+        let clampedStart = track.durationSec > 0 ? min(max(0, startSec), max(0, track.durationSec - 0.5)) : max(0, startSec)
+        positionSec = clampedStart
         durationSec = track.durationSec
-        isPlaying = true
+        isPlaying = autoPlay
+
+        if clampedStart > 0 {
+            let cm = CMTime(seconds: clampedStart, preferredTimescale: 600)
+            newPlayer.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
 
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
@@ -243,7 +269,11 @@ final class AudioPlayerService: ObservableObject {
             }
         }
 
-        newPlayer.play()
+        if autoPlay {
+            newPlayer.play()
+        } else {
+            newPlayer.pause()
+        }
         onTrackChanged?(track)
         updateNowPlayingMetadata(for: track)
     }

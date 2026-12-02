@@ -801,6 +801,83 @@ fn play_track(path: String, queue: Vec<String>, state: State<'_, AppState>) -> R
 }
 
 #[tauri::command]
+fn restore_playback(
+    path: String,
+    queue: Vec<String>,
+    position_ms: u64,
+    volume: f32,
+    shuffle: bool,
+    repeat_mode: RepeatMode,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if !Path::new(&path).exists() {
+        return Ok(());
+    }
+    state.audio.send(AudioCommand::RestoreTrack {
+        path,
+        queue,
+        position_ms,
+        volume,
+        shuffle,
+        repeat_mode,
+    })
+}
+
+#[tauri::command]
+async fn download_and_run_installer(url: String) -> Result<String, String> {
+    let trimmed = url.trim().to_string();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Invalid download URL".to_string());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let resp = ureq::get(&trimmed)
+            .set("User-Agent", "hamzahxvi-music-player")
+            .call()
+            .map_err(|e| format!("Failed to download installer: {e}"))?;
+
+        let dest = std::env::temp_dir().join("hamzahxvi-music-player-windows-setup.exe");
+        let mut reader = resp.into_reader();
+        let mut file = std::fs::File::create(&dest)
+            .map_err(|e| format!("Failed to create temporary installer file: {e}"))?;
+        std::io::copy(&mut reader, &mut file)
+            .map_err(|e| format!("Failed while saving installer: {e}"))?;
+        drop(file);
+
+        Command::new(&dest)
+            .spawn()
+            .map_err(|e| format!("Downloaded installer but could not launch it: {e}"))?;
+
+        Ok(dest.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Installer task failed: {e}"))?
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Invalid URL".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {e}"))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn toggle_play_pause(state: State<'_, AppState>) -> Result<(), String> {
     state.audio.send(AudioCommand::PlayPause)
 }
@@ -908,6 +985,7 @@ pub fn run() {
                     return Response::builder()
                         .status(StatusCode::OK)
                         .header(header::CONTENT_TYPE, mime)
+                        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                         .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
                         .body(bytes)
                         .unwrap();
@@ -1025,6 +1103,9 @@ pub fn run() {
             start_wifi_sync,
             stop_wifi_sync,
             play_track,
+            restore_playback,
+            download_and_run_installer,
+            open_external_url,
             toggle_play_pause,
             seek_track,
             next_track,

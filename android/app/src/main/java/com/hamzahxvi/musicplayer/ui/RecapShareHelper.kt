@@ -53,7 +53,7 @@ object RecapShareHelper {
         palette: OldMoneyPalette,
     ): File = withContext(Dispatchers.IO) {
         val w = 1080
-        val h = 1620
+        val h = 1690
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
@@ -281,7 +281,7 @@ object RecapShareHelper {
         // 6. #2, #3, #4 Three Secondary Smaller Cards
         val secondary = displayTracks.drop(1).take(3)
         val secTop = heroBottom + 26f
-        val secBottom = secTop + 372f
+        val secBottom = secTop + 422f
         if (secondary.isNotEmpty()) {
             val gap = 22f
             val colW = (contentW - gap * 2) / 3f
@@ -291,9 +291,18 @@ object RecapShareHelper {
                 canvas.drawRoundRect(rect, 24f, 24f, cardPaint)
                 canvas.drawRoundRect(rect, 24f, 24f, borderPaint)
 
-                val thumbPad = 20f
+                canvas.save()
+                val cardClip = Path().apply { addRoundRect(rect, 24f, 24f, Path.Direction.CW) }
+                canvas.clipPath(cardClip)
+
+                val thumbPad = 18f
                 val thumbSize = colW - thumbPad * 2
-                val thumbRect = RectF(left + thumbPad, secTop + thumbPad, left + thumbPad + thumbSize, secTop + thumbPad + thumbSize)
+                val thumbRect = RectF(
+                    left + thumbPad,
+                    secTop + thumbPad,
+                    left + thumbPad + thumbSize,
+                    secTop + thumbPad + thumbSize,
+                )
                 val thumbBmp = loadTrackBitmap(context, item.track, 240)
                 drawRoundedArtwork(canvas, thumbBmp, thumbRect, 16f, bgArgb, borderArgb)
 
@@ -302,7 +311,7 @@ object RecapShareHelper {
                     textSize = 22f
                     typeface = serifBold
                 }
-                canvas.drawText("#0${i + 2}", left + thumbPad, thumbRect.bottom + 34f, rPaint)
+                canvas.drawText("#0${i + 2}", left + thumbPad, thumbRect.bottom + 36f, rPaint)
 
                 val tPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = text1Argb
@@ -310,7 +319,7 @@ object RecapShareHelper {
                     typeface = serifBold
                 }
                 val ellTitle = TextUtils.ellipsize(item.track.title, tPaint, thumbSize, TextUtils.TruncateAt.END).toString()
-                canvas.drawText(ellTitle, left + thumbPad, thumbRect.bottom + 68f, tPaint)
+                canvas.drawText(ellTitle, left + thumbPad, thumbRect.bottom + 72f, tPaint)
 
                 val aPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = text4Argb
@@ -318,12 +327,14 @@ object RecapShareHelper {
                     typeface = serifRegular
                 }
                 val ellArtist = TextUtils.ellipsize(item.track.artist, aPaint, thumbSize, TextUtils.TruncateAt.END).toString()
-                canvas.drawText(ellArtist, left + thumbPad, thumbRect.bottom + 98f, aPaint)
+                canvas.drawText(ellArtist, left + thumbPad, thumbRect.bottom + 104f, aPaint)
+
+                canvas.restore()
             }
         }
 
         // 7. Small App Logo Watermark Footer
-        val wmY = h - 76f
+        val wmY = h - 68f
         val logoSize = 48f
         val logoBmp = BitmapFactory.decodeResource(context.resources, R.drawable.app_logo_mark)
         val wmTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

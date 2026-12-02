@@ -2,8 +2,22 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Download, PanelRight, Search, Settings, X } from "lucide-react";
 
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
+import { api } from "../lib/api";
 
-const APP_VERSION = "0.3.2";
+const APP_VERSION = "0.3.4";
+
+function isRemoteNewer(remote: string, current: string): boolean {
+  const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const c = current.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(r.length, c.length);
+  for (let i = 0; i < len; i++) {
+    const rv = r[i] ?? 0;
+    const cv = c[i] ?? 0;
+    if (rv > cv) return true;
+    if (rv < cv) return false;
+  }
+  return false;
+}
 
 interface TopBarProps {
   title: string;
@@ -32,6 +46,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const settingsRef = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateDownloadUrl, setUpdateDownloadUrl] = useState<string | null>(null);
 
@@ -70,13 +85,13 @@ export const TopBar: React.FC<TopBarProps> = ({
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       const body: string = data.body || "";
-      const match = body.match(/android_version_name:\s*([^\s\r\n]+)/i);
-      const remoteVer = match?.[1] || APP_VERSION;
+      const winMatch = body.match(/windows_version_name:\s*([^\s\r\n]+)/i);
+      const remoteVer = winMatch?.[1] || APP_VERSION;
       const winAsset = (data.assets || []).find((a: { name?: string }) =>
         a.name?.toLowerCase().endsWith("-setup.exe")
       );
-      if (remoteVer !== APP_VERSION) {
-        setUpdateMsg(`New version v${remoteVer} is available!`);
+      if (isRemoteNewer(remoteVer, APP_VERSION)) {
+        setUpdateMsg(`New Windows version v${remoteVer} is available!`);
         setUpdateDownloadUrl(
           winAsset?.browser_download_url ||
             "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-windows-setup.exe"
@@ -88,6 +103,25 @@ export const TopBar: React.FC<TopBarProps> = ({
       setUpdateMsg("Could not reach GitHub Releases. Check your connection.");
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleDownloadAndInstall = async () => {
+    if (!updateDownloadUrl || downloadingUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateMsg("Downloading Windows installer...");
+    try {
+      await api.downloadAndRunInstaller(updateDownloadUrl);
+      setUpdateMsg("Installer launched! Follow the setup window to update.");
+    } catch {
+      try {
+        await api.openExternalUrl(updateDownloadUrl);
+        setUpdateMsg("Opened installer download in your browser.");
+      } catch {
+        setUpdateMsg("Download failed. Check your connection and try again.");
+      }
+    } finally {
+      setDownloadingUpdate(false);
     }
   };
 
@@ -194,14 +228,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <p className="px-2 text-[11px] text-slate-300">{updateMsg}</p>
                 )}
                 {updateDownloadUrl && (
-                  <a
-                    href={updateDownloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block text-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-500 text-slate-950 hover:bg-teal-400 transition-colors"
+                  <button
+                    type="button"
+                    disabled={downloadingUpdate}
+                    onClick={handleDownloadAndInstall}
+                    className="w-full text-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-500 text-slate-950 hover:bg-teal-400 transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    Download New Installer
-                  </a>
+                    {downloadingUpdate ? "Downloading Installer..." : "Download & Install Update"}
+                  </button>
                 )}
               </div>
             </div>

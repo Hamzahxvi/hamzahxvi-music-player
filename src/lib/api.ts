@@ -219,6 +219,25 @@ export const api = {
 
   // Playback
   playTrack: (path: string, queue: string[]) => invoke<void>("play_track", { path, queue }),
+  restorePlayback: (
+    path: string,
+    queue: string[],
+    positionMs: number,
+    volume: number,
+    shuffle: boolean,
+    repeatMode: RepeatMode
+  ) =>
+    invoke<void>("restore_playback", {
+      path,
+      queue,
+      positionMs: Math.round(positionMs),
+      volume,
+      shuffle,
+      repeatMode,
+    }),
+  downloadAndRunInstaller: (url: string) =>
+    invoke<string>("download_and_run_installer", { url }),
+  openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
   togglePlayPause: () => invoke<void>("toggle_play_pause"),
   seekTrack: (positionMs: number) =>
     invoke<void>("seek_track", { positionMs: Math.round(positionMs) }),

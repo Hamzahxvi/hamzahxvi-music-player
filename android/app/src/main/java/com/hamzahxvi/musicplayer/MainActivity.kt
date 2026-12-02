@@ -74,6 +74,16 @@ class MainActivity : ComponentActivity() {
         hasResumedOnce = true
     }
 
+    override fun onPause() {
+        super.onPause()
+        viewModel.savePlaybackStateNow()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.savePlaybackStateNow()
+    }
+
     private fun checkAudioPermission(): Boolean {
         return ContextCompat.checkSelfPermission(this, audioPermission) ==
             PackageManager.PERMISSION_GRANTED

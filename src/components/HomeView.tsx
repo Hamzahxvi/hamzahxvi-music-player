@@ -46,7 +46,32 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
-function loadImg(url: string): Promise<HTMLImageElement | null> {
+async function loadImg(url: string): Promise<HTMLImageElement | null> {
+  // First fetch via CORS-enabled protocol and decode through an object URL
+  // so WebView2 never taints or blocks the <canvas> export.
+  try {
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const decoded = await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
+        };
+        img.src = objUrl;
+      });
+      if (decoded) return decoded;
+    }
+  } catch {
+    // Fall back to direct image loading
+  }
+
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -54,6 +79,23 @@ function loadImg(url: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number
+) {
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  if (!sw || !sh) return;
+  const side = Math.min(sw, sh);
+  const sx = (sw - side) / 2;
+  const sy = (sh - side) / 2;
+  ctx.drawImage(img, sx, sy, side, side, dx, dy, dw, dh);
 }
 
 function drawRoundedRect(
@@ -102,7 +144,7 @@ async function renderRecapPosterBlob(
   const accent = cs.getPropertyValue("--color-teal-400").trim() || "#d6c7ae";
 
   const w = 1080;
-  const h = 1600;
+  const h = 1680;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -250,7 +292,7 @@ async function renderRecapPosterBlob(
     ctx.clip();
     ctx.fillStyle = bg;
     ctx.fillRect(pad + 30, heroTop + 30, 216, 216);
-    if (img) ctx.drawImage(img, pad + 30, heroTop + 30, 216, 216);
+    if (img) drawCoverImage(ctx, img, pad + 30, heroTop + 30, 216, 216);
     ctx.restore();
 
     const tx = pad + 276;
@@ -276,8 +318,8 @@ async function renderRecapPosterBlob(
 
   // Secondary 3 cards
   const secondary = displayTracks.slice(1, 4);
-  const subTop = heroTop + heroH + 24;
-  const subH = 360;
+  const subTop = heroTop + heroH + 26;
+  const subH = 418;
   if (secondary.length > 0) {
     const gap = 22;
     const colW = (contentW - gap * 2) / 3;
@@ -288,31 +330,39 @@ async function renderRecapPosterBlob(
       ctx.fillStyle = card;
       ctx.fill();
       ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      const thumbSize = colW - 40;
+      ctx.save();
+      drawRoundedRect(ctx, lx, subTop, colW, subH, 22);
+      ctx.clip();
+
+      const thumbPad = 18;
+      const thumbSize = colW - thumbPad * 2;
       const cUrl = getCoverUrl(item.track.coverHash);
       const img = cUrl ? await loadImg(cUrl) : null;
       ctx.save();
-      drawRoundedRect(ctx, lx + 20, subTop + 20, thumbSize, thumbSize, 14);
+      drawRoundedRect(ctx, lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize, 14);
       ctx.clip();
       ctx.fillStyle = bg;
-      ctx.fillRect(lx + 20, subTop + 20, thumbSize, thumbSize);
-      if (img) ctx.drawImage(img, lx + 20, subTop + 20, thumbSize, thumbSize);
+      ctx.fillRect(lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize);
+      if (img) drawCoverImage(ctx, img, lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize);
       ctx.restore();
 
-      const ty = subTop + 20 + thumbSize + 34;
+      const ty = subTop + thumbPad + thumbSize + 36;
       ctx.fillStyle = accent;
-      ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
-      ctx.fillText(`#0${i + 2}`, lx + 20, ty);
+      ctx.font = 'bold 21px Georgia, "Times New Roman", serif';
+      ctx.fillText(`#0${i + 2}`, lx + thumbPad, ty);
 
       ctx.fillStyle = t1;
       ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
-      ctx.fillText(truncateText(ctx, item.track.title, thumbSize), lx + 20, ty + 32);
+      ctx.fillText(truncateText(ctx, item.track.title, thumbSize), lx + thumbPad, ty + 34);
 
       ctx.fillStyle = t4;
       ctx.font = '20px Georgia, "Times New Roman", serif';
-      ctx.fillText(truncateText(ctx, item.track.artist, thumbSize), lx + 20, ty + 62);
+      ctx.fillText(truncateText(ctx, item.track.artist, thumbSize), lx + thumbPad, ty + 66);
+
+      ctx.restore();
     }
   }
 

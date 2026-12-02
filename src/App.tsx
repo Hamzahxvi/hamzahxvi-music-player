@@ -44,6 +44,45 @@ import {
 } from "./lib/analytics";
 import { applyTheme, loadSavedTheme, type OldMoneyThemeId } from "./lib/theme";
 
+const LAST_PLAYBACK_STORAGE_KEY = "hamzahxvi_last_playback_v1";
+
+interface SavedPlaybackBookmark {
+  path: string;
+  positionMs: number;
+  queue: string[];
+  volume: number;
+  shuffle: boolean;
+  repeatMode: RepeatMode;
+}
+
+function loadPlaybackBookmark(): SavedPlaybackBookmark | null {
+  try {
+    const raw = localStorage.getItem(LAST_PLAYBACK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedPlaybackBookmark>;
+    if (!parsed || typeof parsed.path !== "string" || !parsed.path) return null;
+    return {
+      path: parsed.path,
+      positionMs: typeof parsed.positionMs === "number" && parsed.positionMs >= 0 ? parsed.positionMs : 0,
+      queue: Array.isArray(parsed.queue) ? parsed.queue.filter((x): x is string => typeof x === "string") : [],
+      volume: typeof parsed.volume === "number" ? parsed.volume : 0.85,
+      shuffle: Boolean(parsed.shuffle),
+      repeatMode:
+        parsed.repeatMode === "all" || parsed.repeatMode === "one" ? parsed.repeatMode : "off",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function savePlaybackBookmark(bookmark: SavedPlaybackBookmark) {
+  try {
+    localStorage.setItem(LAST_PLAYBACK_STORAGE_KEY, JSON.stringify(bookmark));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const INITIAL_PLAYBACK: PlaybackState = {
   currentPath: null,
   isPlaying: false,
@@ -108,6 +147,23 @@ export const App: React.FC = () => {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [playback, setPlayback] = useState<PlaybackState>(INITIAL_PLAYBACK);
+  const playbackRef = useRef<PlaybackState>(INITIAL_PLAYBACK);
+  const lastPositionMsRef = useRef<number>(0);
+  const lastQueueRef = useRef<string[]>([]);
+
+  const persistCurrentBookmark = useCallback((state?: PlaybackState, posMs?: number) => {
+    const pb = state ?? playbackRef.current;
+    if (!pb.currentPath) return;
+    const effectivePos = typeof posMs === "number" ? posMs : lastPositionMsRef.current;
+    savePlaybackBookmark({
+      path: pb.currentPath,
+      positionMs: Math.max(0, Math.round(effectivePos)),
+      queue: lastQueueRef.current,
+      volume: pb.volume,
+      shuffle: pb.shuffle,
+      repeatMode: pb.repeatMode,
+    });
+  }, []);
 
   // Record listening time every 5 seconds while a track is actively playing
   useEffect(() => {
@@ -159,12 +215,39 @@ export const App: React.FC = () => {
         ]);
         if (mounted) {
           applySnapshot(snapshot);
+          playbackRef.current = pbState;
+          lastPositionMsRef.current = pbState.positionMs;
           setPlayback(pbState);
           setDownloaderStatus(dlStatus);
           setDownloadJobs(dlJobs);
           dlJobs.forEach((j) => {
             if (j.status === "completed") seenCompletedJobsRef.current.add(j.id);
           });
+
+          // Restore last played track & timestamp if the player started idle
+          if (!pbState.currentPath && snapshot.tracks.length > 0) {
+            const bookmark = loadPlaybackBookmark();
+            const existingSet = new Set(snapshot.tracks.map((t) => t.path));
+            if (bookmark && existingSet.has(bookmark.path)) {
+              const filteredQueue = bookmark.queue.filter((p) => existingSet.has(p));
+              const restoredQueue =
+                filteredQueue.length > 0
+                  ? filteredQueue
+                  : snapshot.tracks.map((t) => t.path);
+              lastQueueRef.current = restoredQueue;
+              lastPositionMsRef.current = bookmark.positionMs;
+              api
+                .restorePlayback(
+                  bookmark.path,
+                  restoredQueue,
+                  bookmark.positionMs,
+                  bookmark.volume,
+                  bookmark.shuffle,
+                  bookmark.repeatMode
+                )
+                .catch(console.error);
+            }
+          }
         }
       } catch (err) {
         if (mounted) {
@@ -172,9 +255,23 @@ export const App: React.FC = () => {
         }
       }
 
-      const [unState, unLib, unJobs, unSetup] = await Promise.all([
+      let lastSavedTickAt = 0;
+      const [unState, unPos, unLib, unJobs, unSetup] = await Promise.all([
         api.onPlaybackState((state) => {
-          if (mounted) setPlayback(state);
+          if (!mounted) return;
+          playbackRef.current = state;
+          lastPositionMsRef.current = state.positionMs;
+          setPlayback(state);
+          persistCurrentBookmark(state, state.positionMs);
+        }),
+        api.onPlaybackPosition((pos) => {
+          if (!mounted) return;
+          lastPositionMsRef.current = pos.positionMs;
+          const now = Date.now();
+          if (now - lastSavedTickAt >= 2000) {
+            lastSavedTickAt = now;
+            persistCurrentBookmark(undefined, pos.positionMs);
+          }
         }),
         api.onLibraryUpdated((snapshot) => {
           if (mounted) applySnapshot(snapshot);
@@ -207,20 +304,28 @@ export const App: React.FC = () => {
       ]);
 
       if (mounted) {
-        unlisteners.push(unState, unLib, unJobs, unSetup);
+        unlisteners.push(unState, unPos, unLib, unJobs, unSetup);
       } else {
         unState();
+        unPos();
         unLib();
         unJobs();
         unSetup();
       }
     })();
 
+    const onBeforeUnload = () => {
+      persistCurrentBookmark();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+
     return () => {
       mounted = false;
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      persistCurrentBookmark();
       unlisteners.forEach((fn) => fn());
     };
-  }, [applySnapshot]);
+  }, [applySnapshot, persistCurrentBookmark]);
 
   // Auto-refresh library quietly when the window regains focus (throttled to 20s)
   const lastAutoRescanRef = useRef<number>(Date.now());
@@ -623,6 +728,7 @@ export const App: React.FC = () => {
     async (track: Track) => {
       try {
         const queue = visibleTracks.map((t) => t.path);
+        lastQueueRef.current = queue;
         await api.playTrack(track.path, queue);
       } catch (err) {
         setErrorBanner(`Playback error: ${String(err)}`);
@@ -926,11 +1032,10 @@ export const App: React.FC = () => {
               listeningLog={listeningLog}
               currentPlayingPath={playback.currentPath}
               onPlayTrack={(track, queue) => {
+                const paths = queue.map((t) => t.path);
+                lastQueueRef.current = paths;
                 api
-                  .playTrack(
-                    track.path,
-                    queue.map((t) => t.path)
-                  )
+                  .playTrack(track.path, paths)
                   .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
               }}
             />

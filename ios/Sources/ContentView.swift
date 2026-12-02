@@ -9,6 +9,17 @@ enum AppTab: Int {
     case folder
     case download
     case sync
+
+    var title: String {
+        switch self {
+        case .home: return "Home"
+        case .allSongs: return "All Songs"
+        case .playlist: return "Playlist"
+        case .folder: return "Folder"
+        case .download: return "Download"
+        case .sync: return "Sync"
+        }
+    }
 }
 
 struct ContentView: View {
@@ -42,10 +53,10 @@ struct ContentView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(activeTab == .home ? "Home" : (activeTab == .allSongs ? "All Songs" : "hamzahxvi"))
-                        .font(AppTheme.editorialFont(size: activeTab == .home ? 22 : 19))
+                    Text(activeTab.title)
+                        .font(AppTheme.editorialFont(size: 21))
                         .foregroundColor(AppTheme.slate100)
-                    Text("HAMZAHXVI · \(vm.visibleTracks.count) TRACKS")
+                    Text("\(vm.visibleTracks.count) TRACKS")
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(1.1)
                         .foregroundColor(AppTheme.teal400)

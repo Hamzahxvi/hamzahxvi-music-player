@@ -1,6 +1,6 @@
 [package]
 name = "hamzah-music-player"
-version = "0.1.0"
+version = "0.3.4"
 description = "Lightweight modern Windows desktop music player"
 authors = ["Hamzah"]
 edition = "2021"

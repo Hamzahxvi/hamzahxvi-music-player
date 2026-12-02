@@ -94,6 +94,11 @@ data class PersistedLibraryState(
     val listeningLog: List<ListeningEntry> = emptyList(),
     val lastWifiIp: String = "",
     val lastWifiPin: String = "",
+    val lastTrackKey: String? = null,
+    val lastPositionMs: Long = 0L,
+    val lastQueueKeys: List<String> = emptyList(),
+    val lastShuffle: Boolean = false,
+    val lastRepeatMode: String = "OFF",
 )
 
 data class AppUpdateInfo(

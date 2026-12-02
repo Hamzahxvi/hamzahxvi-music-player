@@ -13,6 +13,8 @@ struct HamzahxviMusicPlayerApp: App {
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         Task { await vm.scanLibrary() }
+                    } else {
+                        vm.savePlaybackStateNow()
                     }
                 }
         }

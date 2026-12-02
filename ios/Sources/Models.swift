@@ -140,6 +140,11 @@ struct PersistedLibraryState: Codable {
     var listeningLog: [ListeningEntry] = []
     var lastWifiIp: String = ""
     var lastWifiPin: String = ""
+    var lastTrackKey: String? = nil
+    var lastPositionSec: Double = 0
+    var lastQueueKeys: [String] = []
+    var lastShuffle: Bool = false
+    var lastRepeatMode: String = "off"
 
     init(
         favourites: [String] = [],
@@ -152,7 +157,12 @@ struct PersistedLibraryState: Codable {
         themeId: String = "black",
         listeningLog: [ListeningEntry] = [],
         lastWifiIp: String = "",
-        lastWifiPin: String = ""
+        lastWifiPin: String = "",
+        lastTrackKey: String? = nil,
+        lastPositionSec: Double = 0,
+        lastQueueKeys: [String] = [],
+        lastShuffle: Bool = false,
+        lastRepeatMode: String = "off"
     ) {
         self.favourites = favourites
         self.playlists = playlists
@@ -165,6 +175,11 @@ struct PersistedLibraryState: Codable {
         self.listeningLog = listeningLog
         self.lastWifiIp = lastWifiIp
         self.lastWifiPin = lastWifiPin
+        self.lastTrackKey = lastTrackKey
+        self.lastPositionSec = lastPositionSec
+        self.lastQueueKeys = lastQueueKeys
+        self.lastShuffle = lastShuffle
+        self.lastRepeatMode = lastRepeatMode
     }
 
     init(from decoder: Decoder) throws {
@@ -180,6 +195,11 @@ struct PersistedLibraryState: Codable {
         listeningLog = try c.decodeIfPresent([ListeningEntry].self, forKey: .listeningLog) ?? []
         lastWifiIp = try c.decodeIfPresent(String.self, forKey: .lastWifiIp) ?? ""
         lastWifiPin = try c.decodeIfPresent(String.self, forKey: .lastWifiPin) ?? ""
+        lastTrackKey = try c.decodeIfPresent(String.self, forKey: .lastTrackKey)
+        lastPositionSec = try c.decodeIfPresent(Double.self, forKey: .lastPositionSec) ?? 0
+        lastQueueKeys = try c.decodeIfPresent([String].self, forKey: .lastQueueKeys) ?? []
+        lastShuffle = try c.decodeIfPresent(Bool.self, forKey: .lastShuffle) ?? false
+        lastRepeatMode = try c.decodeIfPresent(String.self, forKey: .lastRepeatMode) ?? "off"
     }
 }
 

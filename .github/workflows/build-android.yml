@@ -64,11 +64,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          WIN_NAME=$(grep -E '"version"\s*:' src-tauri/tauri.conf.json | head -n1 | sed -E 's/.*"version"\s*:\s*"([^"]+)".*/\1/')
           ANDROID_CODE=$(grep -E 'versionCode\s*=' android/app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
           ANDROID_NAME=$(grep -E 'versionName\s*=' android/app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           IOS_BUILD=$(grep -E 'CURRENT_PROJECT_VERSION:' ios/project.yml | head -n1 | grep -oE '[0-9]+')
           IOS_NAME=$(grep -E 'MARKETING_VERSION:' ios/project.yml | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          NOTES=$(printf "Latest Android APK and iOS IPA builds for hamzahxvi music player.\n\nandroid_version_code: %s\nandroid_version_name: %s\nios_build_number: %s\nios_version_name: %s" "${ANDROID_CODE:-1}" "${ANDROID_NAME:-0.1.0}" "${IOS_BUILD:-1}" "${IOS_NAME:-0.1.0}")
+          NOTES=$(printf "Latest Windows Setup, Android APK, and iOS IPA builds for hamzahxvi music player.\n\nwindows_version_name: %s\nandroid_version_code: %s\nandroid_version_name: %s\nios_build_number: %s\nios_version_name: %s" "${WIN_NAME:-0.1.0}" "${ANDROID_CODE:-1}" "${ANDROID_NAME:-0.1.0}" "${IOS_BUILD:-1}" "${IOS_NAME:-0.1.0}")
           if gh release view v0.1.0 >/dev/null 2>&1; then
             gh release upload v0.1.0 hamzahxvi-music-player-android.apk --clobber
             gh release edit v0.1.0 --title "hamzahxvi music player — Latest Builds (Windows, Android & iOS)" --notes "$NOTES"

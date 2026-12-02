@@ -19,6 +19,14 @@ pub enum AudioCommand {
         path: String,
         queue: Vec<String>,
     },
+    RestoreTrack {
+        path: String,
+        queue: Vec<String>,
+        position_ms: u64,
+        volume: f32,
+        shuffle: bool,
+        repeat_mode: RepeatMode,
+    },
     PlayPause,
     Pause,
     Stop,
@@ -72,6 +80,7 @@ struct EngineState {
     order_pos: usize,
     is_playing: bool,
     duration_ms: u64,
+    pending_position_ms: Option<u64>,
     volume: f32,
     shuffle: bool,
     repeat_mode: RepeatMode,
@@ -93,6 +102,7 @@ impl EngineState {
             order_pos: 0,
             is_playing: false,
             duration_ms: 0,
+            pending_position_ms: None,
             volume: 0.85,
             shuffle: false,
             repeat_mode: RepeatMode::Off,
@@ -112,11 +122,14 @@ impl EngineState {
     }
 
     fn current_pos_ms(&self) -> u64 {
-        let pos = self
-            .sink
-            .as_ref()
-            .map(|s| s.get_pos().as_millis() as u64)
-            .unwrap_or(0);
+        let pos = if let Some(pending) = self.pending_position_ms {
+            pending
+        } else {
+            self.sink
+                .as_ref()
+                .map(|s| s.get_pos().as_millis() as u64)
+                .unwrap_or(0)
+        };
         if self.duration_ms > 0 {
             pos.min(self.duration_ms)
         } else {
@@ -180,9 +193,14 @@ impl EngineState {
     }
 
     fn load_and_play(&mut self, path: &str, app: &AppHandle) {
+        self.load_track(path, true, 0, app);
+    }
+
+    fn load_track(&mut self, path: &str, auto_play: bool, seek_ms: u64, app: &AppHandle) {
         if let Some(old_sink) = self.sink.take() {
             old_sink.stop();
         }
+        self.pending_position_ms = None;
 
         let handle = match self.ensure_output() {
             Ok(h) => h.clone(),
@@ -203,6 +221,9 @@ impl EngineState {
                 return;
             }
         };
+        if !auto_play {
+            sink.pause();
+        }
         sink.set_volume(self.volume);
 
         let file_path = Path::new(path);
@@ -254,11 +275,26 @@ impl EngineState {
                 .unwrap_or(0)
         });
 
-        sink.play();
+        let clamped_seek = if duration_ms > 0 {
+            seek_ms.min(duration_ms.saturating_sub(500))
+        } else {
+            seek_ms
+        };
+        if clamped_seek > 0 {
+            let _ = sink.try_seek(Duration::from_millis(clamped_seek));
+        }
+
+        if auto_play {
+            sink.play();
+            self.pending_position_ms = None;
+        } else {
+            sink.pause();
+            self.pending_position_ms = if clamped_seek > 0 { Some(clamped_seek) } else { None };
+        }
         self.sink = Some(sink);
         self.current_path = Some(path.to_string());
         self.duration_ms = duration_ms;
-        self.is_playing = true;
+        self.is_playing = auto_play;
         self.emit_state(app);
     }
 
@@ -334,6 +370,11 @@ impl EngineState {
             if let Err(e) = sink.try_seek(Duration::from_millis(clamped)) {
                 eprintln!("[audio] Seek failed: {e:?}");
             }
+            if !self.is_playing {
+                self.pending_position_ms = Some(clamped);
+            } else {
+                self.pending_position_ms = None;
+            }
         } else if let Some(cur) = self.current_path.clone() {
             // If track had finished and user seeks, reload and seek
             self.load_and_play(&cur, app);
@@ -360,6 +401,33 @@ impl EngineState {
                 self.rebuild_order(final_idx);
                 self.load_and_play(&path, app);
             }
+            AudioCommand::RestoreTrack {
+                path,
+                queue,
+                position_ms,
+                volume,
+                shuffle,
+                repeat_mode,
+            } => {
+                if self.current_path.is_some() {
+                    return;
+                }
+                self.volume = volume.clamp(0.0, 1.0);
+                self.shuffle = shuffle;
+                self.repeat_mode = repeat_mode;
+                self.queue = if queue.is_empty() {
+                    vec![path.clone()]
+                } else {
+                    queue
+                };
+                let idx = self.queue.iter().position(|p| p == &path);
+                if idx.is_none() {
+                    self.queue.insert(0, path.clone());
+                }
+                let final_idx = self.queue.iter().position(|p| p == &path);
+                self.rebuild_order(final_idx);
+                self.load_track(&path, false, position_ms, app);
+            }
             AudioCommand::PlayPause => {
                 if let Some(ref sink) = self.sink {
                     if sink.empty() {
@@ -371,6 +439,9 @@ impl EngineState {
                         self.is_playing = false;
                         self.emit_state(app);
                     } else {
+                        if let Some(pending) = self.pending_position_ms.take() {
+                            let _ = sink.try_seek(Duration::from_millis(pending));
+                        }
                         sink.play();
                         self.is_playing = true;
                         self.emit_state(app);
@@ -398,6 +469,7 @@ impl EngineState {
                 }
                 self.current_path = None;
                 self.duration_ms = 0;
+                self.pending_position_ms = None;
                 self.is_playing = false;
                 self.emit_state(app);
             }

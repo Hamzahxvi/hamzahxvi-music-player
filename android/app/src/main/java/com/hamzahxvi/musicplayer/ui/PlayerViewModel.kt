@@ -133,6 +133,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var autoRefreshJob: Job? = null
     private var mediaObserver: ContentObserver? = null
 
+    private var savedLastTrackKey: String? = null
+    private var savedLastPositionMs: Long = 0L
+    private var savedLastQueueKeys: List<String> = emptyList()
+    private var savedLastShuffle: Boolean = false
+    private var savedLastRepeatMode: RepeatMode = RepeatMode.OFF
+    private var hasRestoredLastPlayback: Boolean = false
+
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
 
@@ -169,6 +176,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun applyPersistedState(state: PersistedLibraryState) {
+        savedLastTrackKey = state.lastTrackKey
+        savedLastPositionMs = state.lastPositionMs.coerceAtLeast(0L)
+        savedLastQueueKeys = state.lastQueueKeys
+        savedLastShuffle = state.lastShuffle
+        savedLastRepeatMode = runCatching { RepeatMode.valueOf(state.lastRepeatMode) }
+            .getOrDefault(RepeatMode.OFF)
+
         val orderMap = state.customTrackOrder.withIndex().associate { (i, k) -> k to i }
         _ui.update {
             it.copy(
@@ -184,12 +198,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 listeningLog = state.listeningLog,
                 lastWifiIp = state.lastWifiIp,
                 lastWifiPin = state.lastWifiPin,
+                shuffleEnabled = savedLastShuffle,
+                repeatMode = savedLastRepeatMode,
             )
         }
     }
 
     private fun snapshotPersistedState(): PersistedLibraryState {
         val cur = _ui.value
+        val activeKey = cur.currentTrackKey ?: savedLastTrackKey
+        val activePos = (controller?.currentPosition?.takeIf { it >= 0L } ?: cur.positionMs)
+            .coerceAtLeast(0L)
+            .takeIf { cur.currentTrackKey != null }
+            ?: savedLastPositionMs
         return PersistedLibraryState(
             favourites = cur.favourites.toList(),
             playlists = cur.playlists,
@@ -202,7 +223,98 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             listeningLog = cur.listeningLog,
             lastWifiIp = cur.lastWifiIp,
             lastWifiPin = cur.lastWifiPin,
+            lastTrackKey = activeKey,
+            lastPositionMs = activePos,
+            lastQueueKeys = savedLastQueueKeys,
+            lastShuffle = cur.shuffleEnabled,
+            lastRepeatMode = cur.repeatMode.name,
         )
+    }
+
+    fun savePlaybackStateNow() {
+        val ctrl = controller
+        val curKey = _ui.value.currentTrackKey
+        if (curKey != null) {
+            savedLastTrackKey = curKey
+            if (ctrl != null) {
+                savedLastPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
+            } else {
+                savedLastPositionMs = _ui.value.positionMs.coerceAtLeast(0L)
+            }
+        }
+        val snapshot = snapshotPersistedState()
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveState(snapshot)
+        }
+    }
+
+    private fun maybeRestoreLastPlayback() {
+        if (hasRestoredLastPlayback) return
+        val ctrl = controller ?: return
+        val allTracks = _ui.value.allTracks
+        if (allTracks.isEmpty()) return
+
+        // If the background MediaSession already has an active queue/item, keep it!
+        if (ctrl.mediaItemCount > 0 && ctrl.currentMediaItem != null) {
+            hasRestoredLastPlayback = true
+            return
+        }
+
+        val targetKey = savedLastTrackKey ?: return
+        val trackByKey = allTracks.associateBy { it.relativeKey }
+        val targetTrack = trackByKey[targetKey] ?: return
+        hasRestoredLastPlayback = true
+
+        val restoredQueue = savedLastQueueKeys.mapNotNull { trackByKey[it] }.let { q ->
+            if (q.isEmpty()) {
+                sortedTracks(_ui.value.tracks).ifEmpty { allTracks }
+            } else if (q.any { it.relativeKey == targetKey }) {
+                q
+            } else {
+                listOf(targetTrack) + q
+            }
+        }
+        val startIndex = restoredQueue.indexOfFirst { it.relativeKey == targetKey }.coerceAtLeast(0)
+        val clampedPos = if (targetTrack.durationMs > 0L) {
+            savedLastPositionMs.coerceIn(0L, (targetTrack.durationMs - 500L).coerceAtLeast(0L))
+        } else {
+            savedLastPositionMs.coerceAtLeast(0L)
+        }
+
+        val items = restoredQueue.map { t ->
+            MediaItem.Builder()
+                .setMediaId(t.relativeKey)
+                .setUri(Uri.parse(t.contentUri))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(t.title)
+                        .setArtist(t.artist)
+                        .setAlbumTitle(t.album)
+                        .build()
+                )
+                .build()
+        }
+
+        ctrl.shuffleModeEnabled = savedLastShuffle
+        ctrl.repeatMode = when (savedLastRepeatMode) {
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+        }
+        ctrl.setMediaItems(items, startIndex, clampedPos)
+        ctrl.prepare()
+
+        _ui.update {
+            it.copy(
+                currentTrackKey = targetTrack.relativeKey,
+                positionMs = clampedPos,
+                durationMs = targetTrack.durationMs,
+                isPlaying = false,
+                shuffleEnabled = savedLastShuffle,
+                repeatMode = savedLastRepeatMode,
+            )
+        }
+        loadLyricsForTrackKey(targetTrack.relativeKey)
     }
 
     private fun applyOverridesToTracks(
@@ -239,18 +351,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 ctrl.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         _ui.update { it.copy(isPlaying = isPlaying) }
+                        if (!isPlaying) {
+                            savePlaybackStateNow()
+                        }
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val key = mediaItem?.mediaId
+                        val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                        if (key != null) {
+                            savedLastTrackKey = key
+                            savedLastPositionMs = pos
+                        }
                         _ui.update {
                             it.copy(
                                 currentTrackKey = key,
                                 durationMs = ctrl.duration.coerceAtLeast(0L),
-                                positionMs = ctrl.currentPosition.coerceAtLeast(0L),
+                                positionMs = pos,
                             )
                         }
-                        if (key != null) loadLyricsForTrackKey(key)
+                        if (key != null) {
+                            loadLyricsForTrackKey(key)
+                            persistCurrentState()
+                        }
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -264,7 +387,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                        savedLastShuffle = shuffleModeEnabled
                         _ui.update { it.copy(shuffleEnabled = shuffleModeEnabled) }
+                        persistCurrentState()
                     }
 
                     override fun onRepeatModeChanged(repeatMode: Int) {
@@ -273,21 +398,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                             else -> RepeatMode.OFF
                         }
+                        savedLastRepeatMode = mapped
                         _ui.update { it.copy(repeatMode = mapped) }
+                        persistCurrentState()
                     }
                 })
 
                 val activeKey = ctrl.currentMediaItem?.mediaId
-                _ui.update {
-                    it.copy(
-                        currentTrackKey = activeKey,
-                        isPlaying = ctrl.isPlaying,
-                        positionMs = ctrl.currentPosition.coerceAtLeast(0L),
-                        durationMs = ctrl.duration.coerceAtLeast(0L),
-                        shuffleEnabled = ctrl.shuffleModeEnabled,
-                    )
+                if (activeKey != null) {
+                    hasRestoredLastPlayback = true
+                    savedLastTrackKey = activeKey
+                    savedLastPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
+                    _ui.update {
+                        it.copy(
+                            currentTrackKey = activeKey,
+                            isPlaying = ctrl.isPlaying,
+                            positionMs = ctrl.currentPosition.coerceAtLeast(0L),
+                            durationMs = ctrl.duration.coerceAtLeast(0L),
+                            shuffleEnabled = ctrl.shuffleModeEnabled,
+                            repeatMode = when (ctrl.repeatMode) {
+                                Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                                Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                                else -> RepeatMode.OFF
+                            },
+                        )
+                    }
+                    loadLyricsForTrackKey(activeKey)
+                } else {
+                    maybeRestoreLastPlayback()
                 }
-                if (activeKey != null) loadLyricsForTrackKey(activeKey)
             } catch (_: Exception) {
             }
         }
@@ -313,11 +452,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         accumulatedMs = 0L
                         val activeKey = _ui.value.currentTrackKey
                         if (!activeKey.isNullOrBlank()) {
+                            savedLastTrackKey = activeKey
+                            savedLastPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
                             val isNewPlay = lastLoggedTrackKey != activeKey
                             lastLoggedTrackKey = activeKey
                             recordListeningSeconds(activeKey, 5L, isNewPlay)
                             persistsCounter++
-                            if (isNewPlay || persistsCounter >= 3) {
+                            if (isNewPlay || persistsCounter >= 1) {
                                 persistsCounter = 0
                                 persistCurrentState()
                             }
@@ -537,6 +678,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (currentStillExists) {
                 prevCurrent?.let { loadLyricsForTrackKey(it) }
+            } else {
+                maybeRestoreLastPlayback()
             }
         }
     }
@@ -710,6 +853,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         ctrl.prepare()
         ctrl.play()
 
+        hasRestoredLastPlayback = true
+        savedLastTrackKey = track.relativeKey
+        savedLastPositionMs = 0L
+        savedLastQueueKeys = effectiveQueue.map { it.relativeKey }
+
         _ui.update {
             it.copy(
                 currentTrackKey = track.relativeKey,
@@ -719,6 +867,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         loadLyricsForTrackKey(track.relativeKey)
+        persistCurrentState()
     }
 
     fun togglePlayPause() {
@@ -728,8 +877,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun seekTo(positionMs: Long) {
         val ctrl = controller ?: return
-        ctrl.seekTo(positionMs.coerceAtLeast(0L))
-        _ui.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+        val clamped = positionMs.coerceAtLeast(0L)
+        ctrl.seekTo(clamped)
+        savedLastPositionMs = clamped
+        _ui.update { it.copy(positionMs = clamped) }
+        persistCurrentState()
     }
 
     fun nextTrack() {
@@ -1467,6 +1619,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        try {
+            val ctrl = controller
+            val curKey = _ui.value.currentTrackKey
+            if (curKey != null) {
+                savedLastTrackKey = curKey
+                savedLastPositionMs = (ctrl?.currentPosition ?: _ui.value.positionMs).coerceAtLeast(0L)
+            }
+            store.saveState(snapshotPersistedState())
+        } catch (_: Exception) {
+        }
         mediaObserver?.let {
             try {
                 getApplication<Application>().contentResolver.unregisterContentObserver(it)

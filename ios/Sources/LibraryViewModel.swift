@@ -44,6 +44,12 @@ final class LibraryViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var lastLoggedTrackKey: String? = nil
     private var listeningTickCount = 0
+    private var savedLastTrackKey: String? = nil
+    private var savedLastPositionSec: Double = 0
+    private var savedLastQueueKeys: [String] = []
+    private var savedLastShuffle: Bool = false
+    private var savedLastRepeatMode: RepeatMode = .off
+    private var hasRestoredLastPlayback: Bool = false
 
     var visibleTracks: [Track] {
         if hiddenFolders.isEmpty { return allTracks }
@@ -64,7 +70,12 @@ final class LibraryViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         player.onTrackChanged = { [weak self] track in
-            self?.loadLyrics(for: track.relativeKey)
+            guard let self else { return }
+            self.loadLyrics(for: track.relativeKey)
+            self.savedLastTrackKey = track.relativeKey
+            self.savedLastPositionSec = self.player.positionSec
+            self.savedLastQueueKeys = self.player.currentQueueKeys
+            self.persistState()
         }
         Timer.publish(every: 5.0, on: .main, in: .common)
             .autoconnect()
@@ -89,10 +100,18 @@ final class LibraryViewModel: ObservableObject {
         listeningLog = state.listeningLog
         lastWifiIp = state.lastWifiIp
         lastWifiPin = state.lastWifiPin
+        savedLastTrackKey = state.lastTrackKey
+        savedLastPositionSec = max(0, state.lastPositionSec)
+        savedLastQueueKeys = state.lastQueueKeys
+        savedLastShuffle = state.lastShuffle
+        savedLastRepeatMode = RepeatMode(rawValue: state.lastRepeatMode) ?? .off
     }
 
     private func snapshotPersistedState() -> PersistedLibraryState {
-        PersistedLibraryState(
+        let activeKey = player.currentTrack?.relativeKey ?? savedLastTrackKey
+        let activePos = player.currentTrack != nil ? max(0, player.positionSec) : savedLastPositionSec
+        let activeQueue = player.currentQueueKeys.isEmpty ? savedLastQueueKeys : player.currentQueueKeys
+        return PersistedLibraryState(
             favourites: Array(favourites),
             playlists: playlists,
             customTrackOrder: customTrackOrder,
@@ -103,7 +122,46 @@ final class LibraryViewModel: ObservableObject {
             themeId: themeId,
             listeningLog: listeningLog,
             lastWifiIp: lastWifiIp,
-            lastWifiPin: lastWifiPin
+            lastWifiPin: lastWifiPin,
+            lastTrackKey: activeKey,
+            lastPositionSec: activePos,
+            lastQueueKeys: activeQueue,
+            lastShuffle: player.shuffleEnabled,
+            lastRepeatMode: player.repeatMode.rawValue
+        )
+    }
+
+    func savePlaybackStateNow() {
+        if let cur = player.currentTrack {
+            savedLastTrackKey = cur.relativeKey
+            savedLastPositionSec = max(0, player.positionSec)
+            if !player.currentQueueKeys.isEmpty {
+                savedLastQueueKeys = player.currentQueueKeys
+            }
+        }
+        store.saveState(snapshotPersistedState())
+    }
+
+    private func maybeRestoreLastPlayback() {
+        guard !hasRestoredLastPlayback, player.currentTrack == nil, !allTracks.isEmpty else { return }
+        guard let targetKey = savedLastTrackKey else { return }
+        let byKey = Dictionary(uniqueKeysWithValues: allTracks.map { ($0.relativeKey, $0) })
+        guard let targetTrack = byKey[targetKey] else { return }
+        hasRestoredLastPlayback = true
+
+        var restoredQueue = savedLastQueueKeys.compactMap { byKey[$0] }
+        if restoredQueue.isEmpty {
+            restoredQueue = sortedTracks(visibleTracks)
+            if restoredQueue.isEmpty { restoredQueue = allTracks }
+        } else if !restoredQueue.contains(where: { $0.relativeKey == targetKey }) {
+            restoredQueue.insert(targetTrack, at: 0)
+        }
+        player.restoreTrack(
+            targetTrack,
+            in: restoredQueue,
+            at: savedLastPositionSec,
+            shuffle: savedLastShuffle,
+            repeatMode: savedLastRepeatMode
         )
     }
 
@@ -159,8 +217,10 @@ final class LibraryViewModel: ObservableObject {
             list.append(ListeningEntry(dayKey: today, trackKey: key, seconds: 5.0, plays: isNewPlay ? 1 : 0))
         }
         listeningLog = list
+        savedLastTrackKey = key
+        savedLastPositionSec = max(0, player.positionSec)
         listeningTickCount += 1
-        if isNewPlay || listeningTickCount >= 3 {
+        if isNewPlay || listeningTickCount >= 1 {
             listeningTickCount = 0
             persistState()
         }
@@ -204,6 +264,8 @@ final class LibraryViewModel: ObservableObject {
 
         if let cur = player.currentTrack {
             loadLyrics(for: cur.relativeKey)
+        } else {
+            maybeRestoreLastPlayback()
         }
     }
 
