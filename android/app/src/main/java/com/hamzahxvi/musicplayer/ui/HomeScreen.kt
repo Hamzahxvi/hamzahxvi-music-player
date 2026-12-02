@@ -732,13 +732,6 @@ fun HomeOverviewPane(
                     .clip(RoundedCornerShape(4.dp))
                     .border(0.5.dp, AppColors.Slate700, RoundedCornerShape(4.dp)),
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "hamzahxvi music player",
-                color = AppColors.Slate500,
-                fontSize = 11.sp,
-                fontFamily = EditorialSerif,
-            )
         }
     }
 
@@ -759,7 +752,7 @@ fun HomeOverviewPane(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Generates a high-resolution Recap poster featuring your ${if (period == AnalyticsPeriod.WEEK) "weekly" else "monthly"} listening trend, #1 top track spotlight, #2–#4 highlights, and the hamzahxvi logo watermark.",
+                        text = "Generates a high-resolution Recap poster featuring your ${if (period == AnalyticsPeriod.WEEK) "weekly" else "monthly"} listening trend, #1 top track spotlight, #2–#4 highlights, and the app logo watermark.",
                         color = AppColors.Slate300,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,

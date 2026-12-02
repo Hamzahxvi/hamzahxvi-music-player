@@ -263,18 +263,14 @@ fun HamzahxviApp(
                         )
                         Column {
                             Text(
-                                text = when (activeTab) {
-                                    BottomTab.HOME -> "Home"
-                                    BottomTab.ALL_SONGS -> "All Songs"
-                                    else -> "hamzahxvi"
-                                },
+                                text = activeTab.label,
                                 color = AppColors.Slate100,
-                                fontSize = if (activeTab == BottomTab.HOME) 22.sp else 19.sp,
+                                fontSize = 21.sp,
                                 fontFamily = EditorialSerif,
                                 fontWeight = FontWeight.Normal,
                             )
                             Text(
-                                text = "HAMZAHXVI · ${ui.tracks.size} tracks",
+                                text = "${ui.tracks.size} tracks",
                                 color = AppColors.Teal400,
                                 fontSize = 10.sp,
                                 letterSpacing = 1.2.sp,
@@ -426,7 +422,7 @@ fun HamzahxviApp(
                                     } catch (_: Exception) {
                                         Toast.makeText(
                                             context,
-                                            "Allow installing unknown apps for hamzahxvi in Settings to finish updating.",
+                                            "Allow installing unknown apps in Settings to finish updating.",
                                             Toast.LENGTH_LONG,
                                         ).show()
                                     }
@@ -557,7 +553,7 @@ private fun PermissionPrompt(onRequestPermission: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "hamzahxvi music player needs permission to read audio files stored on your phone so you can play everything offline.",
+            text = "This app needs permission to read audio files stored on your phone so you can play everything offline.",
             color = AppColors.Slate400,
             fontSize = 13.sp,
         )
