@@ -1,6 +1,8 @@
 package com.hamzahxvi.musicplayer.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,8 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +54,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamzahxvi.musicplayer.BuildConfig
+import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.model.AppUpdateInfo
 import com.hamzahxvi.musicplayer.model.ListeningEntry
 import com.hamzahxvi.musicplayer.model.Track
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -215,7 +225,12 @@ fun HomeOverviewPane(
     onDismissUpdate: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
+    var sharingBusy by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+
     val summary = remember(listeningLog, tracks, period) {
         computeListeningSummary(listeningLog, tracks, period)
     }
@@ -224,7 +239,34 @@ fun HomeOverviewPane(
         if (summary.topTracks.isNotEmpty()) {
             summary.topTracks
         } else {
-            tracks.take(6).map { RankedTrack(it, 0, 0L) }
+            tracks.take(4).map { RankedTrack(it, 0, 0L) }
+        }
+    }
+
+    val primaryTrack = displayTracks.firstOrNull()
+    val secondaryTracks = displayTracks.drop(1).take(3)
+    val extraTracks = displayTracks.drop(4)
+
+    fun triggerShare(preferWhatsApp: Boolean) {
+        if (sharingBusy) return
+        sharingBusy = true
+        val currentPalette = AppColors.activePalette
+        scope.launch {
+            try {
+                val file = RecapShareHelper.renderRecapImage(
+                    context = context,
+                    summary = summary,
+                    displayTracks = displayTracks,
+                    period = period,
+                    palette = currentPalette,
+                )
+                RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            } finally {
+                sharingBusy = false
+                showShareSheet = false
+            }
         }
     }
 
@@ -232,7 +274,7 @@ fun HomeOverviewPane(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // In-App Update Notification Banner
@@ -243,6 +285,53 @@ fun HomeOverviewPane(
                 onUpdateClick = onInstallUpdate,
                 onDismiss = onDismissUpdate,
             )
+        }
+
+        // Recap Header Bar (Spotify Wrapped / YouTube Music Recap style + Share to WhatsApp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP",
+                    color = AppColors.Teal400,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.6.sp,
+                )
+                Text(
+                    text = "Listening Recap",
+                    color = AppColors.Slate100,
+                    fontSize = 20.sp,
+                    fontFamily = EditorialSerif,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(AppColors.AnalyticsSurface)
+                    .border(1.dp, AppColors.Teal400.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .clickable(enabled = !sharingBusy) { showShareSheet = true }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share Recap",
+                    tint = AppColors.Teal400,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (sharingBusy) "Preparing…" else "Share Recap",
+                    color = AppColors.Slate100,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
 
         // Deep Obsidian Elevated Minutes Listened Card
@@ -342,13 +431,12 @@ fun HomeOverviewPane(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Smooth Trend Sparkline + Peak Callout + Day Labels
                 SmoothTrendSparkline(
                     buckets = summary.buckets,
                     peakIndex = summary.peakIndex,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp),
+                        .height(128.dp),
                 )
             }
 
@@ -369,7 +457,7 @@ fun HomeOverviewPane(
             }
         }
 
-        // Most Listened Tracks Section
+        // Most Listened Tracks Section — #1 Primary Bigger Display + #2–#4 Three Secondary Smaller Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -392,7 +480,7 @@ fun HomeOverviewPane(
             )
         }
 
-        if (displayTracks.isEmpty()) {
+        if (primaryTrack == null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -403,97 +491,318 @@ fun HomeOverviewPane(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Add or download songs to see your most listened tracks here.",
+                    text = "Add or download songs to build your listening recap.",
                     color = AppColors.Slate400,
                     fontSize = 12.sp,
                 )
             }
         } else {
-            Column(
+            // #1 PRIMARY HERO DISPLAY (Bigger)
+            val primaryPlaying = primaryTrack.track.relativeKey == currentTrackKey
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(AppColors.AnalyticsSurface)
-                    .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(16.dp)),
+                    .border(
+                        1.dp,
+                        if (primaryPlaying) AppColors.Teal400 else AppColors.Teal400.copy(alpha = 0.4f),
+                        RoundedCornerShape(18.dp),
+                    )
+                    .clickable { onPlayTrack(primaryTrack.track, displayTracks.map { it.track }) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                displayTracks.forEachIndexed { idx, item ->
-                    val isCurrent = item.track.relativeKey == currentTrackKey
-                    val swatchColor = OLD_MONEY_7_COLORS[idx % OLD_MONEY_7_COLORS.size].second
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onPlayTrack(item.track, displayTracks.map { it.track })
-                            }
-                            .background(
-                                if (isCurrent) AppColors.Teal500.copy(alpha = 0.12f) else Color.Transparent
-                            )
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                AlbumArtBox(
+                    contentUri = primaryTrack.track.contentUri,
+                    customCoverPath = primaryTrack.track.customCoverPath,
+                    size = 86.dp,
+                    cornerRadius = 12.dp,
+                    maxDecodePx = 256,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "#01 · TOP TRACK",
+                        color = AppColors.Teal400,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Text(
+                        text = primaryTrack.track.title,
+                        color = if (primaryPlaying) AppColors.Teal400 else AppColors.Slate100,
+                        fontSize = 18.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = primaryTrack.track.artist,
+                        color = AppColors.Slate400,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (primaryTrack.minutes > 0) {
                         Text(
-                            text = "%02d".format(idx + 1),
-                            color = if (idx < 3) AppColors.Teal400 else AppColors.Slate500,
-                            fontSize = 14.sp,
-                            fontFamily = EditorialSerif,
-                            modifier = Modifier.width(28.dp),
+                            text = "${primaryTrack.minutes} min listened",
+                            color = AppColors.Slate300,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        AlbumArtBox(
-                            contentUri = item.track.contentUri,
-                            customCoverPath = item.track.customCoverPath,
-                            size = 42.dp,
-                            cornerRadius = 8.dp,
-                            maxDecodePx = 128,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.Teal500),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Play #1 Track",
+                        tint = if (AppColors.IsLight) Color(0xFFFAF9F6) else AppColors.Slate950,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            // #2, #3, #4 THREE SECONDARY SMALLER CARDS
+            if (secondaryTracks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    secondaryTracks.forEachIndexed { idx, item ->
+                        val isPlaying = item.track.relativeKey == currentTrackKey
+                        val rankNum = idx + 2
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(AppColors.AnalyticsSurface)
+                                .border(
+                                    1.dp,
+                                    if (isPlaying) AppColors.Teal400 else AppColors.AnalyticsBorder,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable { onPlayTrack(item.track, displayTracks.map { it.track }) }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AlbumArtBox(
+                                    contentUri = item.track.contentUri,
+                                    customCoverPath = item.track.customCoverPath,
+                                    size = 92.dp,
+                                    cornerRadius = 9.dp,
+                                    maxDecodePx = 192,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "#0$rankNum",
+                                    color = AppColors.Teal400,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (item.minutes > 0) {
+                                    Text(
+                                        text = "${item.minutes}m",
+                                        color = AppColors.Slate400,
+                                        fontSize = 10.sp,
+                                    )
+                                }
+                            }
                             Text(
                                 text = item.track.title,
-                                color = if (isCurrent) AppColors.Teal400 else AppColors.Slate100,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                color = if (isPlaying) AppColors.Teal400 else AppColors.Slate100,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = item.track.artist,
                                 color = AppColors.Slate400,
-                                fontSize = 12.sp,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (item.minutes > 0) {
-                            Text(
-                                text = "${item.minutes} min",
-                                color = AppColors.Slate300,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Play",
-                            tint = AppColors.Slate400,
-                            modifier = Modifier.size(16.dp),
-                        )
                     }
-                    if (idx < displayTracks.lastIndex) {
-                        HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.7f))
+                    // Keep 3-column proportions balanced if fewer than 3 secondary tracks exist
+                    repeat((3 - secondaryTracks.size).coerceAtLeast(0)) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Remaining Top Tracks (#5+) compact list
+            if (extraTracks.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(AppColors.AnalyticsSurface)
+                        .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(14.dp)),
+                ) {
+                    extraTracks.forEachIndexed { idx, item ->
+                        val rank = idx + 5
+                        val isCurrent = item.track.relativeKey == currentTrackKey
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPlayTrack(item.track, displayTracks.map { it.track }) }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "%02d".format(rank),
+                                color = AppColors.Slate500,
+                                fontSize = 12.sp,
+                                modifier = Modifier.width(26.dp),
+                            )
+                            AlbumArtBox(
+                                contentUri = item.track.contentUri,
+                                customCoverPath = item.track.customCoverPath,
+                                size = 36.dp,
+                                cornerRadius = 6.dp,
+                                maxDecodePx = 96,
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.track.title,
+                                    color = if (isCurrent) AppColors.Teal400 else AppColors.Slate100,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = item.track.artist,
+                                    color = AppColors.Slate400,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.minutes > 0) {
+                                Text(
+                                    text = "${item.minutes} min",
+                                    color = AppColors.Slate400,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                        if (idx < extraTracks.lastIndex) {
+                            HorizontalDivider(color = AppColors.Slate800.copy(alpha = 0.6f))
+                        }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        // Small App Logo Watermark Footer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.app_logo_mark),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(0.5.dp, AppColors.Slate700, RoundedCornerShape(4.dp)),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "hamzahxvi music player",
+                color = AppColors.Slate500,
+                fontSize = 11.sp,
+                fontFamily = EditorialSerif,
+            )
+        }
+    }
+
+    // Share Recap Confirmation & WhatsApp Dialog
+    if (showShareSheet) {
+        AlertDialog(
+            onDismissRequest = { if (!sharingBusy) showShareSheet = false },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Share Listening Recap",
+                    color = AppColors.Slate100,
+                    fontSize = 17.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Generates a high-resolution Recap poster featuring your ${if (period == AnalyticsPeriod.WEEK) "weekly" else "monthly"} listening trend, #1 top track spotlight, #2–#4 highlights, and the hamzahxvi logo watermark.",
+                        color = AppColors.Slate300,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Button(
+                        onClick = { triggerShare(preferWhatsApp = true) },
+                        enabled = !sharingBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF25D366),
+                            contentColor = Color(0xFF0A140D),
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (sharingBusy) "Rendering Poster…" else "Share to WhatsApp",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { triggerShare(preferWhatsApp = false) },
+                        enabled = !sharingBusy,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Share to Other Apps",
+                            color = AppColors.Teal300,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (!sharingBusy) showShareSheet = false }) {
+                    Text("Close", color = AppColors.Slate400)
+                }
+            },
+        )
     }
 }
 
@@ -532,7 +841,6 @@ private fun SmoothTrendSparkline(
     val ringBg = AppColors.AnalyticsSurface
 
     Column(modifier = modifier) {
-        // Peak badge row positioned above the chart
         Box(modifier = Modifier.fillMaxWidth().height(18.dp)) {
             if (peakBucket != null && peakBucket.minutes > 0) {
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -555,7 +863,6 @@ private fun SmoothTrendSparkline(
             }
         }
 
-        // Smooth cubic Bezier curve + gradient area + 7 Old Money colored dots
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -624,7 +931,6 @@ private fun SmoothTrendSparkline(
             }
         }
 
-        // X-Axis Day / Bucket Labels
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -730,7 +1036,7 @@ fun UpdateNotificationBanner(
 }
 
 @Composable
-fun AtmosphereAndUpdatesDialog(
+fun SettingsDialog(
     currentThemeId: String,
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
@@ -746,11 +1052,11 @@ fun AtmosphereAndUpdatesDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Default.Palette, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Settings, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
                 Text(
-                    text = "Background Color & Updates",
+                    text = "Settings",
                     color = AppColors.Slate100,
-                    fontSize = 17.sp,
+                    fontSize = 18.sp,
                     fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
                 )

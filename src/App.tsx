@@ -222,6 +222,22 @@ export const App: React.FC = () => {
     };
   }, [applySnapshot]);
 
+  // Auto-refresh library quietly when the window regains focus (throttled to 20s)
+  const lastAutoRescanRef = useRef<number>(Date.now());
+  useEffect(() => {
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastAutoRescanRef.current < 20_000) return;
+      lastAutoRescanRef.current = now;
+      api
+        .rescanLibrary()
+        .then((snap) => applySnapshot(snap))
+        .catch(() => {});
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [applySnapshot]);
+
   // Global in-window keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -485,19 +501,6 @@ export const App: React.FC = () => {
     },
     [applySnapshot, activeView]
   );
-
-  const handleRescan = useCallback(async () => {
-    setIsScanning(true);
-    setErrorBanner(null);
-    try {
-      const snapshot = await api.rescanLibrary();
-      applySnapshot(snapshot);
-    } catch (err) {
-      setErrorBanner(`Rescan failed: ${String(err)}`);
-    } finally {
-      setIsScanning(false);
-    }
-  }, [applySnapshot]);
 
   const handleToggleFavourite = useCallback(async (path: string) => {
     try {
@@ -897,8 +900,6 @@ export const App: React.FC = () => {
             subtitle={viewHeader.subtitle}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            isScanning={isScanning}
-            onRescan={handleRescan}
             themeId={themeId}
             onSelectTheme={setThemeId}
             lyricsPanelOpen={lyricsPanelOpen}

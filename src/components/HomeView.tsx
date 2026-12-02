@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Music2, Play } from "lucide-react";
+import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
@@ -7,6 +7,7 @@ import {
   computeListeningSummary,
   type AnalyticsPeriod,
   type ListeningLogEntry,
+  type RankedTrackStat,
 } from "../lib/analytics";
 import { OLD_MONEY_7_PALETTE } from "../lib/theme";
 
@@ -17,7 +18,6 @@ interface HomeViewProps {
   onPlayTrack: (track: Track, queue: Track[]) => void;
 }
 
-// Ordered dark-to-bright across the 7 days (Maroon -> Navy -> Dark Green -> Khaki -> Beige -> Light Grey -> White)
 const SPARKLINE_NODE_COLORS = [
   "#6B2737", // Maroon
   "#263B59", // Navy Blue
@@ -46,6 +46,302 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
+function loadImg(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function truncateText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s + "…").width > maxWidth) {
+    s = s.slice(0, -1);
+  }
+  return s + "…";
+}
+
+async function renderRecapPosterBlob(
+  summary: ReturnType<typeof computeListeningSummary>,
+  displayTracks: RankedTrackStat[],
+  period: AnalyticsPeriod
+): Promise<Blob> {
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cs.getPropertyValue("--color-slate-950").trim() || "#000000";
+  const card = cs.getPropertyValue("--color-slate-900").trim() || "#121212";
+  const border = cs.getPropertyValue("--color-slate-800").trim() || "#242422";
+  const t1 = cs.getPropertyValue("--color-slate-100").trim() || "#f5f5f2";
+  const t3 = cs.getPropertyValue("--color-slate-300").trim() || "#c4c4be";
+  const t4 = cs.getPropertyValue("--color-slate-400").trim() || "#a8a49b";
+  const t5 = cs.getPropertyValue("--color-slate-500").trim() || "#7f7c73";
+  const accent = cs.getPropertyValue("--color-teal-400").trim() || "#d6c7ae";
+
+  const w = 1080;
+  const h = 1600;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const pad = 64;
+  const contentW = w - pad * 2;
+
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+  ctx.fillText(
+    `LISTENING RECAP  ·  ${period === "week" ? "WEEKLY" : "MONTHLY"}`,
+    pad,
+    104
+  );
+
+  ctx.fillStyle = t1;
+  ctx.font = '60px Georgia, "Times New Roman", serif';
+  ctx.fillText("My Listening Journal", pad, 178);
+
+  // Analytics card
+  const cardTop = 220;
+  const cardH = 460;
+  drawRoundedRect(ctx, pad, cardTop, contentW, cardH, 32);
+  ctx.fillStyle = card;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = t4;
+  ctx.font = '28px Georgia, "Times New Roman", serif';
+  ctx.fillText("Minutes Listened", pad + 40, cardTop + 60);
+
+  ctx.fillStyle = t1;
+  ctx.font = 'bold 72px Georgia, "Times New Roman", serif';
+  const metric = `${summary.totalMinutes} min`;
+  ctx.fillText(metric, pad + 40, cardTop + 144);
+
+  const delta =
+    summary.percentDelta >= 0
+      ? `+${summary.percentDelta}%`
+      : `${summary.percentDelta}%`;
+  const mW = ctx.measureText(metric).width;
+  ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+  ctx.fillStyle = "#4F8A6E";
+  ctx.fillText(delta, pad + 64 + mW, cardTop + 138);
+
+  // Sparkline
+  const cLeft = pad + 56;
+  const cRight = w - pad - 56;
+  const cTop = cardTop + 210;
+  const cBottom = cardTop + cardH - 84;
+  const maxVal = Math.max(10, ...summary.buckets.map((b) => b.minutes));
+  const pts = summary.buckets.map((b, i) => ({
+    x:
+      cLeft +
+      (i / Math.max(1, summary.buckets.length - 1)) * (cRight - cLeft),
+    y: cTop + (1 - b.minutes / maxVal) * (cBottom - cTop),
+    b,
+  }));
+
+  if (pts.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = Math.min(cBottom, Math.max(cTop, p1.y + (p2.y - p0.y) / 6));
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = Math.min(cBottom, Math.max(cTop, p2.y - (p3.y - p1.y) / 6));
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+    }
+    const lineGrad = ctx.createLinearGradient(cLeft, 0, cRight, 0);
+    SPARKLINE_NODE_COLORS.forEach((hex, idx) =>
+      lineGrad.addColorStop(idx / (SPARKLINE_NODE_COLORS.length - 1), hex)
+    );
+    ctx.strokeStyle = lineGrad;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    pts.forEach((pt, idx) => {
+      const isPeak = idx === summary.peakIndex && pt.b.minutes > 0;
+      if (isPeak) {
+        ctx.fillStyle = "#D6C7AE";
+        ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+        ctx.textAlign = "center";
+        ctx.fillText(`${pt.b.minutes}m`, pt.x, pt.y - 22);
+      }
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, isPeak ? 13 : 10, 0, Math.PI * 2);
+      ctx.fillStyle = card;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, isPeak ? 9 : 7, 0, Math.PI * 2);
+      ctx.fillStyle = SPARKLINE_NODE_COLORS[idx % SPARKLINE_NODE_COLORS.length];
+      ctx.fill();
+
+      ctx.fillStyle = t5;
+      ctx.font = '24px Georgia, "Times New Roman", serif';
+      ctx.textAlign = "center";
+      ctx.fillText(pt.b.label, pt.x, cBottom + 44);
+    });
+    ctx.textAlign = "left";
+  }
+
+  // 7-Segment Mix Bar
+  ctx.save();
+  drawRoundedRect(ctx, pad, cardTop, contentW, cardH, 32);
+  ctx.clip();
+  const segW = contentW / 7;
+  OLD_MONEY_7_PALETTE.forEach((seg, i) => {
+    ctx.fillStyle = seg.hex;
+    ctx.fillRect(pad + i * segW, cardTop + cardH - 16, segW + 1, 16);
+  });
+  ctx.restore();
+
+  // Most Listened Tracks
+  const secY = cardTop + cardH + 74;
+  ctx.fillStyle = t1;
+  ctx.font = '42px Georgia, "Times New Roman", serif';
+  ctx.fillText("Most Listened Tracks", pad, secY);
+
+  const primary = displayTracks[0];
+  const heroTop = secY + 26;
+  const heroH = 276;
+  if (primary) {
+    drawRoundedRect(ctx, pad, heroTop, contentW, heroH, 26);
+    ctx.fillStyle = card;
+    ctx.fill();
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const coverUrl = getCoverUrl(primary.track.coverHash);
+    const img = coverUrl ? await loadImg(coverUrl) : null;
+    ctx.save();
+    drawRoundedRect(ctx, pad + 30, heroTop + 30, 216, 216, 20);
+    ctx.clip();
+    ctx.fillStyle = bg;
+    ctx.fillRect(pad + 30, heroTop + 30, 216, 216);
+    if (img) ctx.drawImage(img, pad + 30, heroTop + 30, 216, 216);
+    ctx.restore();
+
+    const tx = pad + 276;
+    const maxW = w - pad - 32 - tx;
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+    ctx.fillText("#01  ·  TOP TRACK", tx, heroTop + 74);
+
+    ctx.fillStyle = t1;
+    ctx.font = 'bold 40px Georgia, "Times New Roman", serif';
+    ctx.fillText(truncateText(ctx, primary.track.title, maxW), tx, heroTop + 132);
+
+    ctx.fillStyle = t4;
+    ctx.font = '28px Georgia, "Times New Roman", serif';
+    ctx.fillText(truncateText(ctx, primary.track.artist, maxW), tx, heroTop + 178);
+
+    if (primary.minutes > 0) {
+      ctx.fillStyle = t3;
+      ctx.font = 'bold 25px Georgia, "Times New Roman", serif';
+      ctx.fillText(`${primary.minutes} min listened`, tx, heroTop + 228);
+    }
+  }
+
+  // Secondary 3 cards
+  const secondary = displayTracks.slice(1, 4);
+  const subTop = heroTop + heroH + 24;
+  const subH = 360;
+  if (secondary.length > 0) {
+    const gap = 22;
+    const colW = (contentW - gap * 2) / 3;
+    for (let i = 0; i < secondary.length; i++) {
+      const item = secondary[i];
+      const lx = pad + i * (colW + gap);
+      drawRoundedRect(ctx, lx, subTop, colW, subH, 22);
+      ctx.fillStyle = card;
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      const thumbSize = colW - 40;
+      const cUrl = getCoverUrl(item.track.coverHash);
+      const img = cUrl ? await loadImg(cUrl) : null;
+      ctx.save();
+      drawRoundedRect(ctx, lx + 20, subTop + 20, thumbSize, thumbSize, 14);
+      ctx.clip();
+      ctx.fillStyle = bg;
+      ctx.fillRect(lx + 20, subTop + 20, thumbSize, thumbSize);
+      if (img) ctx.drawImage(img, lx + 20, subTop + 20, thumbSize, thumbSize);
+      ctx.restore();
+
+      const ty = subTop + 20 + thumbSize + 34;
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
+      ctx.fillText(`#0${i + 2}`, lx + 20, ty);
+
+      ctx.fillStyle = t1;
+      ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+      ctx.fillText(truncateText(ctx, item.track.title, thumbSize), lx + 20, ty + 32);
+
+      ctx.fillStyle = t4;
+      ctx.font = '20px Georgia, "Times New Roman", serif';
+      ctx.fillText(truncateText(ctx, item.track.artist, thumbSize), lx + 20, ty + 62);
+    }
+  }
+
+  // Small App Logo Watermark Footer
+  const logoImg = await loadImg("/logo.png");
+  const wmY = h - 70;
+  ctx.font = '24px Georgia, "Times New Roman", serif';
+  const wmText = "hamzahxvi music player";
+  const wmW = ctx.measureText(wmText).width;
+  const totalW = 44 + 14 + wmW;
+  const startX = (w - totalW) / 2;
+  if (logoImg) {
+    ctx.save();
+    drawRoundedRect(ctx, startX, wmY - 34, 44, 44, 10);
+    ctx.clip();
+    ctx.drawImage(logoImg, startX, wmY - 34, 44, 44);
+    ctx.restore();
+  }
+  ctx.fillStyle = t4;
+  ctx.fillText(wmText, startX + 58, wmY - 4);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Failed to render recap PNG"))),
+      "image/png"
+    );
+  });
+}
+
 export const HomeView: React.FC<HomeViewProps> = ({
   tracks,
   listeningLog,
@@ -53,13 +349,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onPlayTrack,
 }) => {
   const [period, setPeriod] = useState<AnalyticsPeriod>("week");
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
+  const [shareBlob, setShareBlob] = useState<Blob | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState(false);
+  const [rendering, setRendering] = useState(false);
 
   const summary = useMemo(
     () => computeListeningSummary(listeningLog, tracks, period),
     [listeningLog, tracks, period]
   );
 
-  // Build SVG coordinates for the Smooth Trend Sparkline
   const chartW = 540;
   const chartH = 128;
   const padX = 28;
@@ -89,29 +389,80 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const displayTracks =
     summary.topTracks.length > 0
       ? summary.topTracks
-      : tracks.slice(0, 6).map((t) => ({
+      : tracks.slice(0, 4).map((t) => ({
           track: t,
           minutes: 0,
           seconds: 0,
           plays: 0,
         }));
 
+  const primaryTrack = displayTracks[0] ?? null;
+  const secondaryTracks = displayTracks.slice(1, 4);
+  const extraTracks = displayTracks.slice(4);
+
+  const handleOpenShareRecap = async () => {
+    setShareModalOpen(true);
+    setRendering(true);
+    setCopiedNotice(false);
+    try {
+      const blob = await renderRecapPosterBlob(summary, displayTracks, period);
+      if (sharePreviewUrl) URL.revokeObjectURL(sharePreviewUrl);
+      setShareBlob(blob);
+      setSharePreviewUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setRendering(false);
+    }
+  };
+
+  const handleCopyRecap = async () => {
+    if (!shareBlob) return;
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": shareBlob }),
+      ]);
+      setCopiedNotice(true);
+      window.setTimeout(() => setCopiedNotice(false), 2500);
+    } catch {
+      handleDownloadRecap();
+    }
+  };
+
+  const handleDownloadRecap = () => {
+    if (!sharePreviewUrl) return;
+    const a = document.createElement("a");
+    a.href = sharePreviewUrl;
+    a.download = `hamzahxvi-recap-${period}.png`;
+    a.click();
+  };
+
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 bg-slate-950">
-      {/* Editorial Header */}
-      <div>
-        <h1 className="font-editorial text-2xl font-normal text-slate-100">
-          Home
-        </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Your private listening journal &amp; heritage archive
-        </p>
+      {/* Recap Header + Share Recap Button */}
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-400">
+            {period === "week" ? "Weekly Recap" : "Monthly Recap"}
+          </p>
+          <h1 className="font-editorial text-2xl font-normal text-slate-100 mt-0.5">
+            Listening Recap
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenShareRecap}
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-teal-400/50 hover:border-teal-400 text-xs font-medium text-slate-100 transition-colors cursor-pointer"
+        >
+          <Share2 className="w-3.5 h-3.5 text-teal-400" />
+          <span>Share Recap</span>
+        </button>
       </div>
 
       {/* Deep Obsidian Elevated Analytics Card */}
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden shadow-2xl shadow-black/40">
         <div className="p-5 pb-4 space-y-4">
-          {/* Card Header + Week / Month Toggle */}
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="font-editorial text-sm text-slate-400">
@@ -122,7 +473,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {summary.totalMinutes}{" "}
                   <span className="text-2xl font-normal text-slate-300">min</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-950/80 border border-slate-800 text-slate-300 tabular-nums">
+                <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-950/80 border border-slate-800 text-emerald-400 tabular-nums">
                   {deltaLabel}
                 </span>
               </div>
@@ -136,7 +487,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
             </div>
 
-            {/* Week | Month Pill Switcher */}
             <div className="inline-flex items-center p-1 rounded-full bg-slate-950 border border-slate-800 text-xs">
               <button
                 type="button"
@@ -163,7 +513,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Smooth Trend Sparkline */}
           <div className="w-full pt-1">
             <svg
               viewBox={`0 0 ${chartW} ${chartH + 22}`}
@@ -239,20 +588,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        {/* 7-Segment Old Money Mix Bar (Ordered by Luminance) */}
         <div className="h-2.5 w-full grid grid-cols-7">
           {OLD_MONEY_7_PALETTE.map((seg) => (
-            <div
-              key={seg.name}
-              style={{ backgroundColor: seg.hex }}
-              title={seg.name}
-            />
+            <div key={seg.name} style={{ backgroundColor: seg.hex }} title={seg.name} />
           ))}
         </div>
       </div>
 
-      {/* Most Listened Tracks */}
-      <div className="space-y-3 pb-4">
+      {/* Most Listened Tracks — #1 Primary Bigger Display + #2–#4 Three Secondary Smaller Cards */}
+      <div className="space-y-3.5 pb-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-editorial text-xl font-normal text-slate-100">
             Most Listened Tracks
@@ -262,11 +606,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               ? period === "week"
                 ? "Top played this week"
                 : "Top played this month"
-              : "Start playing songs to build your chart"}
+              : "Start playing songs to build your recap"}
           </span>
         </div>
 
-        {displayTracks.length === 0 ? (
+        {!primaryTrack ? (
           <div className="rounded-xl bg-slate-900 border border-slate-800 p-8 text-center">
             <Music2 className="w-8 h-8 text-slate-600 mx-auto mb-2" />
             <p className="text-xs text-slate-400">
@@ -274,77 +618,216 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/70 overflow-hidden">
-            {displayTracks.map((item, idx) => {
-              const isPlayingHere = currentPlayingPath === item.track.path;
-              const coverUrl = getCoverUrl(item.track.coverHash);
-              const accentSwatch =
-                OLD_MONEY_7_PALETTE[idx % OLD_MONEY_7_PALETTE.length].hex;
+          <div className="space-y-3">
+            {/* #1 Primary Bigger Spotlight Card */}
+            {(() => {
+              const isPlaying = currentPlayingPath === primaryTrack.track.path;
+              const coverUrl = getCoverUrl(primaryTrack.track.coverHash);
               return (
                 <div
-                  key={item.track.path}
                   onClick={() =>
                     onPlayTrack(
-                      item.track,
+                      primaryTrack.track,
                       displayTracks.map((d) => d.track)
                     )
                   }
-                  className={`flex items-center gap-3.5 px-4 py-3 hover:bg-slate-800/60 transition-colors cursor-pointer ${
-                    isPlayingHere ? "bg-teal-500/10" : ""
+                  className={`flex items-center gap-4 p-4 rounded-2xl bg-slate-900 border transition-colors cursor-pointer hover:bg-slate-800/50 ${
+                    isPlaying ? "border-teal-400" : "border-teal-400/40"
                   }`}
                 >
-                  <span
-                    className="w-6 text-center font-editorial text-sm tabular-nums shrink-0"
-                    style={{ color: idx < 3 ? "#D6C7AE" : undefined }}
-                  >
-                    {String(idx + 1).padStart(2, "0")}
-                  </span>
-
-                  <div className="w-10 h-10 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                  <div className="w-24 h-24 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
                     {coverUrl ? (
-                      <img
-                        src={coverUrl}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
+                      <img src={coverUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <Music2 className="w-4 h-4 text-slate-600" />
+                      <Music2 className="w-8 h-8 text-slate-600" />
                     )}
                   </div>
-
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-400">
+                      #01 · Top Track
+                    </span>
                     <p
-                      className={`text-sm font-medium truncate ${
-                        isPlayingHere ? "text-teal-300" : "text-slate-100"
+                      className={`text-xl font-semibold truncate ${
+                        isPlaying ? "text-teal-300" : "text-slate-100"
                       }`}
                     >
-                      {item.track.title}
+                      {primaryTrack.track.title}
                     </p>
-                    <p className="text-xs text-slate-400 truncate">
-                      {item.track.artist}
+                    <p className="text-sm text-slate-400 truncate">
+                      {primaryTrack.track.artist}
                     </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    {item.minutes > 0 ? (
-                      <span className="text-xs text-slate-300 tabular-nums font-medium">
-                        {item.minutes} min
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-slate-500">Ready</span>
+                    {primaryTrack.minutes > 0 && (
+                      <p className="text-xs text-slate-300 font-medium tabular-nums">
+                        {primaryTrack.minutes} min listened
+                      </p>
                     )}
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: accentSwatch }}
-                    />
-                    <Play className="w-3.5 h-3.5 text-slate-400" />
+                  </div>
+                  <div className="w-10 h-10 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shrink-0">
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
                   </div>
                 </div>
               );
-            })}
+            })()}
+
+            {/* #2, #3, #4 Three Secondary Smaller Cards */}
+            {secondaryTracks.length > 0 && (
+              <div className="grid grid-cols-3 gap-3">
+                {secondaryTracks.map((item, idx) => {
+                  const isPlaying = currentPlayingPath === item.track.path;
+                  const coverUrl = getCoverUrl(item.track.coverHash);
+                  return (
+                    <div
+                      key={item.track.path}
+                      onClick={() =>
+                        onPlayTrack(
+                          item.track,
+                          displayTracks.map((d) => d.track)
+                        )
+                      }
+                      className={`p-3 rounded-xl bg-slate-900 border transition-colors cursor-pointer hover:bg-slate-800/60 space-y-2.5 ${
+                        isPlaying ? "border-teal-400" : "border-slate-800"
+                      }`}
+                    >
+                      <div className="aspect-square w-full rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center">
+                        {coverUrl ? (
+                          <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <Music2 className="w-6 h-6 text-slate-600" />
+                        )}
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-teal-400">#0{idx + 2}</span>
+                          {item.minutes > 0 && (
+                            <span className="text-slate-400 tabular-nums">{item.minutes}m</span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-xs font-semibold truncate ${
+                            isPlaying ? "text-teal-300" : "text-slate-100"
+                          }`}
+                        >
+                          {item.track.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {item.track.artist}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Remaining #5+ compact rows */}
+            {extraTracks.length > 0 && (
+              <div className="rounded-xl bg-slate-900 border border-slate-800 divide-y divide-slate-800/70 overflow-hidden">
+                {extraTracks.map((item, idx) => {
+                  const isPlaying = currentPlayingPath === item.track.path;
+                  const coverUrl = getCoverUrl(item.track.coverHash);
+                  return (
+                    <div
+                      key={item.track.path}
+                      onClick={() =>
+                        onPlayTrack(
+                          item.track,
+                          displayTracks.map((d) => d.track)
+                        )
+                      }
+                      className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-slate-800/60 transition-colors cursor-pointer"
+                    >
+                      <span className="w-6 text-center text-xs text-slate-500 tabular-nums shrink-0">
+                        {String(idx + 5).padStart(2, "0")}
+                      </span>
+                      <div className="w-8 h-8 rounded bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                        {coverUrl ? (
+                          <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <Music2 className="w-3.5 h-3.5 text-slate-600" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-xs font-medium truncate ${isPlaying ? "text-teal-300" : "text-slate-100"}`}>
+                          {item.track.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">{item.track.artist}</p>
+                      </div>
+                      {item.minutes > 0 && (
+                        <span className="text-[11px] text-slate-400 tabular-nums">{item.minutes} min</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
+
+        {/* Small App Logo Watermark Footer */}
+        <div className="pt-2 flex items-center justify-center gap-2 text-[11px] text-slate-500">
+          <img
+            src="/logo.png"
+            alt=""
+            className="w-4 h-4 rounded object-cover border border-slate-700/70"
+          />
+          <span>hamzahxvi music player</span>
+        </div>
       </div>
+
+      {/* Share Recap Poster Preview Modal */}
+      {shareModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShareModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-100">Share Listening Recap</h3>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex-1 overflow-y-auto flex items-center justify-center bg-slate-950/60">
+              {rendering || !sharePreviewUrl ? (
+                <p className="text-xs text-slate-400 py-12">Rendering recap poster...</p>
+              ) : (
+                <img
+                  src={sharePreviewUrl}
+                  alt="Listening Recap"
+                  className="max-h-[58vh] rounded-xl border border-slate-800 shadow-xl"
+                />
+              )}
+            </div>
+            <div className="px-4 py-3 border-t border-slate-800 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!shareBlob}
+                onClick={handleCopyRecap}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#25D366] hover:bg-[#22c55e] text-[#08120c] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {copiedNotice ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedNotice ? "Copied! Paste into WhatsApp" : "Copy for WhatsApp"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!sharePreviewUrl}
+                onClick={handleDownloadRecap}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Save PNG</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

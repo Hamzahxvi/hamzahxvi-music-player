@@ -4,31 +4,23 @@ import UniformTypeIdentifiers
 
 enum AppTab: Int {
     case home
+    case allSongs
     case playlist
     case folder
     case download
     case sync
 }
 
-enum HomeSubTab: String, CaseIterable, Identifiable {
-    case overview = "Overview"
-    case allSongs = "All Songs"
-    case favourites = "Favourites"
-
-    var id: String { rawValue }
-}
-
 struct ContentView: View {
     @ObservedObject var vm: LibraryViewModel
 
     @State private var activeTab: AppTab = .home
-    @State private var homeSubTab: HomeSubTab = .overview
     @State private var reorderSongs = false
     @State private var reorderFolders = false
     @State private var reorderPlaylists = false
     @State private var showNowPlaying = false
     @State private var showAudioImporter = false
-    @State private var showAtmosphereSheet = false
+    @State private var showSettingsSheet = false
     @State private var editingTrack: Track? = nil
 
     @State private var showCreatePlaylist = false
@@ -50,7 +42,7 @@ struct ContentView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(activeTab == .home ? "Home" : "hamzahxvi")
+                    Text(activeTab == .home ? "Home" : (activeTab == .allSongs ? "All Songs" : "hamzahxvi"))
                         .font(AppTheme.editorialFont(size: activeTab == .home ? 22 : 19))
                         .foregroundColor(AppTheme.slate100)
                     Text("HAMZAHXVI · \(vm.visibleTracks.count) TRACKS")
@@ -61,31 +53,22 @@ struct ContentView: View {
 
                 Spacer()
 
+                // Single Settings gear icon (Background Color + Check for Updates; refresh is automatic!)
                 Button {
-                    showAtmosphereSheet = true
+                    showSettingsSheet = true
                 } label: {
                     ZStack(alignment: .topTrailing) {
-                        Image(systemName: "paintpalette")
-                            .font(.system(size: 17))
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 18))
                             .foregroundColor(vm.availableUpdate != nil ? AppTheme.teal400 : AppTheme.slate300)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 34, height: 34)
                         if vm.availableUpdate != nil {
                             Circle()
                                 .fill(AppTheme.rose400)
                                 .frame(width: 8, height: 8)
-                                .offset(x: -1, y: 2)
+                                .offset(x: -2, y: 3)
                         }
                     }
-                }
-                .padding(.trailing, 2)
-
-                Button {
-                    Task { await vm.scanLibrary() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 17))
-                        .foregroundColor(AppTheme.slate300)
-                        .frame(width: 30, height: 30)
                 }
             }
             .padding(.horizontal, 16)
@@ -96,7 +79,9 @@ struct ContentView: View {
             Group {
                 switch activeTab {
                 case .home:
-                    homeTabView
+                    HomeOverviewView(vm: vm)
+                case .allSongs:
+                    songsListView
                 case .playlist:
                     playlistsTabView
                 case .folder:
@@ -117,10 +102,11 @@ struct ContentView: View {
                 }
             }
 
-            // Bottom Navigation Bar: Home, Playlist, Folder, Download, Sync
+            // Bottom Navigation Bar: Home, All Songs, Playlist, Folder, Download, Sync
             Divider().background(AppTheme.slate800)
             HStack(spacing: 0) {
                 tabButton(.home, title: "Home", icon: "house.fill")
+                tabButton(.allSongs, title: "All Songs", icon: "music.note")
                 tabButton(.playlist, title: "Playlist", icon: "music.note.list")
                 tabButton(.folder, title: "Folder", icon: "folder.fill")
                 tabButton(.download, title: "Download", icon: "arrow.down.circle.fill")
@@ -137,8 +123,8 @@ struct ContentView: View {
                 NowPlayingSheet(vm: vm, track: latest)
             }
         }
-        .sheet(isPresented: $showAtmosphereSheet) {
-            AtmosphereAndUpdatesSheet(vm: vm)
+        .sheet(isPresented: $showSettingsSheet) {
+            SettingsSheet(vm: vm)
         }
         .sheet(item: $editingTrack) { track in
             EditTrackSheet(vm: vm, track: track)
@@ -198,52 +184,21 @@ struct ContentView: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 17))
+                    .font(.system(size: 16))
                 Text(title)
-                    .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                    .font(.system(size: 9, weight: selected ? .semibold : .regular))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .foregroundColor(selected ? AppTheme.teal400 : AppTheme.slate500)
             .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: - Home Tab (Overview Analytics + All Songs + Favourites)
+    // MARK: - All Songs Tab
 
-    private var homeTabView: some View {
-        let favCount = vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }.count
-        return VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    chipButton("Overview", selected: homeSubTab == .overview) {
-                        homeSubTab = .overview
-                        reorderSongs = false
-                    }
-                    chipButton("All Songs (\(vm.visibleTracks.count))", selected: homeSubTab == .allSongs) {
-                        homeSubTab = .allSongs
-                        reorderSongs = false
-                    }
-                    chipButton("♥ Favourites (\(favCount))", selected: homeSubTab == .favourites) {
-                        homeSubTab = .favourites
-                        reorderSongs = false
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-
-            if homeSubTab == .overview {
-                HomeOverviewView(vm: vm)
-            } else {
-                songsListView(favouritesOnly: homeSubTab == .favourites)
-            }
-        }
-    }
-
-    private func songsListView(favouritesOnly: Bool) -> some View {
-        let source = favouritesOnly
-            ? vm.visibleTracks.filter { vm.favourites.contains($0.relativeKey) }
-            : vm.visibleTracks
-        let tracks = vm.sortedTracks(source)
+    private var songsListView: some View {
+        let tracks = vm.sortedTracks(vm.visibleTracks)
 
         return VStack(spacing: 8) {
             // Search box
@@ -270,47 +225,72 @@ struct ContentView: View {
             .cornerRadius(10)
             .padding(.horizontal, 16)
 
-            // Sort + Reorder pills
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+            // Sort Dropdown + Reorder (no Favs chip)
+            HStack {
+                Menu {
                     ForEach(SortMode.allCases) { mode in
-                        chipButton(mode.rawValue, selected: vm.sortMode == mode && !reorderSongs) {
+                        Button {
                             vm.sortMode = mode
                             if mode != .custom { reorderSongs = false }
+                        } label: {
+                            HStack {
+                                Text(mode.rawValue)
+                                if vm.sortMode == mode {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
                         }
                     }
-                    Button {
-                        reorderSongs.toggle()
-                        if reorderSongs { vm.sortMode = .custom }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: reorderSongs ? "checkmark" : "arrow.up.arrow.down")
-                                .font(.system(size: 10, weight: .bold))
-                            Text(reorderSongs ? "Done" : "Reorder")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundColor(reorderSongs ? AppTheme.accentForeground : AppTheme.teal300)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(reorderSongs ? AppTheme.teal500 : AppTheme.slate900)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(reorderSongs ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
-                        )
-                        .cornerRadius(8)
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("Sort: \(vm.sortMode.rawValue)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(AppTheme.slate200)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(AppTheme.teal400)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(AppTheme.slate900)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(AppTheme.slate800, lineWidth: 1)
+                    )
+                    .cornerRadius(8)
                 }
-                .padding(.horizontal, 16)
+
+                Spacer()
+
+                Button {
+                    reorderSongs.toggle()
+                    if reorderSongs { vm.sortMode = .custom }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: reorderSongs ? "checkmark" : "arrow.up.arrow.down")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(reorderSongs ? "Done" : "Reorder")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(reorderSongs ? AppTheme.accentForeground : AppTheme.teal300)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(reorderSongs ? AppTheme.teal500 : AppTheme.slate900)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(reorderSongs ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
+                    )
+                    .cornerRadius(8)
+                }
             }
+            .padding(.horizontal, 16)
 
             if tracks.isEmpty {
                 VStack(spacing: 8) {
                     Text(
                         vm.isScanning
                             ? "Scanning music files..."
-                            : (favouritesOnly
-                                ? "No favourite songs yet.\nTap the heart icon on any song."
-                                : "No songs on iPhone yet.\nOpen Download to import from Files, or Sync with Windows.")
+                            : "No songs on iPhone yet.\nOpen Download to import from Files, or Sync with Windows."
                     )
                     .font(.system(size: 13))
                     .foregroundColor(AppTheme.slate400)

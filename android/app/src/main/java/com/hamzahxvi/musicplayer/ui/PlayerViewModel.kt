@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentSender
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -126,6 +130,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var previewJob: Job? = null
     private val previewUrlCache = mutableMapOf<String, String>()
     private var discoveryJob: Job? = null
+    private var autoRefreshJob: Job? = null
+    private var mediaObserver: ContentObserver? = null
 
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
@@ -137,7 +143,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         applyPersistedState(persisted)
         connectController()
         startProgressTicker()
+        registerMediaStoreAutoRefresh()
         checkForUpdates(manual = false)
+    }
+
+    private fun registerMediaStoreAutoRefresh() {
+        try {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    autoRefreshJob?.cancel()
+                    autoRefreshJob = viewModelScope.launch {
+                        delay(1200L)
+                        scanLibrary(triggerSystemScan = false)
+                    }
+                }
+            }
+            getApplication<Application>().contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
+            )
+            mediaObserver = observer
+        } catch (_: Exception) {
+        }
     }
 
     private fun applyPersistedState(state: PersistedLibraryState) {
@@ -1439,6 +1467,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        mediaObserver?.let {
+            try {
+                getApplication<Application>().contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {
+            }
+        }
+        mediaObserver = null
+        autoRefreshJob?.cancel()
         stopSongPreview()
         stopPcDiscovery()
         controller?.release()

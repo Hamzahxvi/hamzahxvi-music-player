@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Palette, PanelRight, RefreshCw, Search, X } from "lucide-react";
+import { Check, Download, PanelRight, Search, Settings, X } from "lucide-react";
 
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
+
+const APP_VERSION = "0.3.2";
 
 interface TopBarProps {
   title: string;
   subtitle: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  isScanning: boolean;
-  onRescan: () => void;
   themeId: OldMoneyThemeId;
   onSelectTheme: (id: OldMoneyThemeId) => void;
   lyricsPanelOpen: boolean;
@@ -22,8 +22,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   subtitle,
   searchQuery,
   onSearchChange,
-  isScanning,
-  onRescan,
   themeId,
   onSelectTheme,
   lyricsPanelOpen,
@@ -31,8 +29,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   selectedCount,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
-  const paletteRef = useRef<HTMLDivElement>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateDownloadUrl, setUpdateDownloadUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -41,12 +42,12 @@ export const TopBar: React.FC<TopBarProps> = ({
         inputRef.current?.focus();
         inputRef.current?.select();
       } else if (e.key === "Escape") {
-        setPaletteOpen(false);
+        setSettingsOpen(false);
       }
     };
     const onMouseDown = (e: MouseEvent) => {
-      if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) {
-        setPaletteOpen(false);
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setSettingsOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -56,6 +57,39 @@ export const TopBar: React.FC<TopBarProps> = ({
       window.removeEventListener("mousedown", onMouseDown);
     };
   }, []);
+
+  const handleCheckForUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    setUpdateDownloadUrl(null);
+    try {
+      const resp = await fetch(
+        "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/latest",
+        { headers: { Accept: "application/vnd.github+json" } }
+      );
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const body: string = data.body || "";
+      const match = body.match(/android_version_name:\s*([^\s\r\n]+)/i);
+      const remoteVer = match?.[1] || APP_VERSION;
+      const winAsset = (data.assets || []).find((a: { name?: string }) =>
+        a.name?.toLowerCase().endsWith("-setup.exe")
+      );
+      if (remoteVer !== APP_VERSION) {
+        setUpdateMsg(`New version v${remoteVer} is available!`);
+        setUpdateDownloadUrl(
+          winAsset?.browser_download_url ||
+            "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-windows-setup.exe"
+        );
+      } else {
+        setUpdateMsg(`You're up to date (v${APP_VERSION}).`);
+      }
+    } catch {
+      setUpdateMsg("Could not reach GitHub Releases. Check your connection.");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   return (
     <header className="h-14 px-5 border-b border-slate-800/80 bg-slate-950/90 grid grid-cols-[1fr_minmax(220px,360px)_1fr] items-center gap-4 shrink-0">
@@ -97,66 +131,82 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Right: Theme Palette, Rescan & Right Lyrics Panel Toggle */}
+      {/* Right: Single Settings Menu (Background Color + Check for Updates) & Lyrics Panel Toggle */}
       <div className="flex items-center justify-end gap-2 shrink-0">
-        <div ref={paletteRef} className="relative">
+        <div ref={settingsRef} className="relative">
           <button
             type="button"
-            onClick={() => setPaletteOpen((o) => !o)}
+            onClick={() => setSettingsOpen((o) => !o)}
             className={`p-2 rounded-md border transition-colors cursor-pointer ${
-              paletteOpen
+              settingsOpen
                 ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
                 : "border-slate-800 bg-slate-900 text-slate-400 hover:text-teal-300 hover:border-slate-700"
             }`}
-            title="Background Color"
+            title="Settings"
           >
-            <Palette className="w-3.5 h-3.5" />
+            <Settings className="w-3.5 h-3.5" />
           </button>
 
-          {paletteOpen && (
-            <div className="absolute right-0 mt-2 w-52 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/70 p-2 z-50 space-y-1">
-              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          {settingsOpen && (
+            <div className="absolute right-0 mt-2 w-60 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/70 p-2.5 z-50 space-y-2">
+              <div className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 Background Color
               </div>
-              {OLD_MONEY_THEMES.map((opt) => {
-                const active = opt.id === themeId;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectTheme(opt.id);
-                      setPaletteOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                      active
-                        ? "bg-teal-500/15 text-slate-100 font-semibold"
-                        : "text-slate-300 hover:bg-slate-800"
-                    }`}
+              <div className="space-y-0.5">
+                {OLD_MONEY_THEMES.map((opt) => {
+                  const active = opt.id === themeId;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onSelectTheme(opt.id)}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                        active
+                          ? "bg-teal-500/15 text-slate-100 font-semibold"
+                          : "text-slate-300 hover:bg-slate-800"
+                      }`}
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-slate-500/60 shrink-0"
+                        style={{ backgroundColor: opt.swatch }}
+                      />
+                      <span className="flex-1 text-left">{opt.label}</span>
+                      {active && <Check className="w-3.5 h-3.5 text-teal-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-slate-800 pt-2 space-y-1.5">
+                <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  App Updates (v{APP_VERSION})
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={handleCheckForUpdates}
+                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-slate-950 hover:bg-slate-800 text-teal-300 border border-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{checkingUpdate ? "Checking..." : "Check for Updates"}</span>
+                </button>
+                {updateMsg && (
+                  <p className="px-2 text-[11px] text-slate-300">{updateMsg}</p>
+                )}
+                {updateDownloadUrl && (
+                  <a
+                    href={updateDownloadUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block text-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-500 text-slate-950 hover:bg-teal-400 transition-colors"
                   >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full border border-slate-500/60 shrink-0"
-                      style={{ backgroundColor: opt.swatch }}
-                    />
-                    <span className="flex-1 text-left">{opt.label}</span>
-                  </button>
-                );
-              })}
+                    Download New Installer
+                  </a>
+                )}
+              </div>
             </div>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={onRescan}
-          disabled={isScanning}
-          className="p-2 rounded-md border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
-          title="Rescan music folders"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isScanning ? "animate-spin text-teal-400" : ""}`}
-          />
-        </button>
 
         <button
           type="button"
