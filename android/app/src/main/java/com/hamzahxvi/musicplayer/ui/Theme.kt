@@ -437,14 +437,14 @@ object AppColors {
 }
 
 private val DefaultTypography = Typography()
-private val DarkReadabilityShadow = Shadow(
-    color = Color(0xA6000000),
-    offset = Offset(0f, 1.6f),
-    blurRadius = 4.5f,
+private val BrightTextGlowShadow = Shadow(
+    color = Color(0x45FFFFFF),
+    offset = Offset(0f, 0f),
+    blurRadius = 6f,
 )
 
 private fun manropeTypography(isLight: Boolean): Typography {
-    val textShadow = if (isLight) null else DarkReadabilityShadow
+    val textShadow = if (isLight) null else BrightTextGlowShadow
     return Typography(
         displayLarge = DefaultTypography.displayLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
         displayMedium = DefaultTypography.displayMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
@@ -677,7 +677,7 @@ fun HamzahxviTheme(
     }
 
     val typography = remember(p.isLight) { manropeTypography(p.isLight) }
-    val baseShadow = if (p.isLight) null else DarkReadabilityShadow
+    val baseShadow = if (p.isLight) null else BrightTextGlowShadow
 
     MaterialTheme(
         colorScheme = colorScheme,

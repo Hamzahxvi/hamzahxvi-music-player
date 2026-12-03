@@ -48,7 +48,7 @@
   --app-accent: #e5d8c2;
   --app-accent-fg: #0a0b0d;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 8px rgba(0, 0, 0, 0.24);
+  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #000000;
   --color-slate-900: #111215;
@@ -78,7 +78,7 @@
   --app-accent: #f2e8d5;
   --app-accent-fg: #0b0d12;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 4px rgba(0, 0, 0, 0.78), 0 0 12px rgba(0, 0, 0, 0.36);
+  --app-text-shadow: 0 0 10px rgba(255, 255, 255, 0.28), 0 1px 3px rgba(255, 255, 255, 0.16);
 
   --color-slate-950: rgba(10, 12, 18, 0.34);
   --color-slate-900: rgba(15, 18, 26, 0.58);
@@ -108,7 +108,7 @@
   --app-accent: #e6dac4;
   --app-accent-fg: #0b0d11;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 10px rgba(0, 0, 0, 0.28);
+  --app-text-shadow: 0 0 9px rgba(255, 255, 255, 0.25), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: rgba(11, 13, 18, 0.42);
   --color-slate-900: rgba(20, 23, 31, 0.72);
@@ -138,7 +138,7 @@
   --app-accent: #e8dbc3;
   --app-accent-fg: #091724;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 10px rgba(0, 0, 0, 0.28);
+  --app-text-shadow: 0 0 9px rgba(255, 255, 255, 0.25), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: rgba(8, 20, 32, 0.38);
   --color-slate-900: rgba(13, 31, 42, 0.68);
@@ -168,7 +168,7 @@
   --app-accent: #efe1c6;
   --app-accent-fg: #18120c;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 10px rgba(0, 0, 0, 0.28);
+  --app-text-shadow: 0 0 9px rgba(255, 255, 255, 0.25), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: rgba(22, 16, 11, 0.38);
   --color-slate-900: rgba(34, 27, 19, 0.68);
@@ -195,7 +195,7 @@
   --app-accent: #e5d8c2;
   --app-accent-fg: #0b1812;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 8px rgba(0, 0, 0, 0.24);
+  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #0b1812;
   --color-slate-900: #12231b;
@@ -222,7 +222,7 @@
   --app-accent: #e5d8c2;
   --app-accent-fg: #0a121f;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 8px rgba(0, 0, 0, 0.24);
+  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #0a121f;
   --color-slate-900: #111c2e;
@@ -249,7 +249,7 @@
   --app-accent: #e5d8c2;
   --app-accent-fg: #18090e;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.68), 0 0 8px rgba(0, 0, 0, 0.24);
+  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #18090e;
   --color-slate-900: #220e15;
@@ -276,7 +276,7 @@
   --app-accent: #f0e4ce;
   --app-accent-fg: #1a160f;
   --app-is-light: 0;
-  --app-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 8px rgba(0, 0, 0, 0.24);
+  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #1e1a12;
   --color-slate-900: #272218;
@@ -444,10 +444,18 @@
   }
 }
 
-/* Solid light-accent CTA buttons keep razor-sharp shadow-free ink */
+/* Solid light-accent CTA buttons & dark text keep razor-sharp opaque shadow-free ink */
 .bg-teal-500,
-.bg-teal-400 {
-  text-shadow: none;
+.bg-teal-400,
+.text-slate-950 {
+  text-shadow: none !important;
+}
+
+.bg-teal-500.text-slate-950,
+.bg-teal-400.text-slate-950,
+.bg-teal-500 > .text-slate-950,
+.bg-teal-400 > .text-slate-950 {
+  color: var(--app-accent-fg) !important;
 }
 
 /* Custom minimalist range slider styling */

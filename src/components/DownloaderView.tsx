@@ -17,9 +17,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Square,
   Trash2,
-  Volume2,
   Wrench,
   X,
 } from "lucide-react";
@@ -159,74 +157,6 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
     const dlNorm = status?.downloadFolder ? normalizePath(status.downloadFolder) : "";
     return libraryFolders.filter((f) => normalizePath(f) !== dlNorm);
   }, [libraryFolders, status?.downloadFolder]);
-
-  // Song preview audio state inside Confirm Download modal
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const previewUrlCacheRef = useRef<Map<string, string>>(new Map());
-  const [previewState, setPreviewState] = useState<{
-    candidateId: string;
-    status: "loading" | "playing" | "error";
-    error?: string;
-  } | null>(null);
-
-  const stopPreview = () => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current.src = "";
-      previewAudioRef.current = null;
-    }
-    setPreviewState(null);
-  };
-
-  useEffect(() => {
-    if (!searchModal) {
-      stopPreview();
-    }
-    return () => {
-      stopPreview();
-    };
-  }, [searchModal]);
-
-  const handleTogglePreview = async (cand: SongSearchCandidate) => {
-    if (previewState?.candidateId === cand.id && previewState.status !== "error") {
-      stopPreview();
-      return;
-    }
-    stopPreview();
-    setSelectedCandidateId(cand.id);
-    setPreviewState({ candidateId: cand.id, status: "loading" });
-
-    try {
-      // Pause main library player if currently playing so preview doesn't overlap
-      if (isPlaying) {
-        api.togglePlayPause().catch(() => {});
-      }
-      let streamUrl = previewUrlCacheRef.current.get(cand.id);
-      if (!streamUrl) {
-        streamUrl = await api.getSongPreviewUrl(cand.url);
-        previewUrlCacheRef.current.set(cand.id, streamUrl);
-      }
-
-      const audio = new Audio(streamUrl);
-      audio.volume = 0.85;
-      audio.onended = () => setPreviewState(null);
-      audio.onerror = () =>
-        setPreviewState({
-          candidateId: cand.id,
-          status: "error",
-          error: "Preview stream could not be played",
-        });
-      previewAudioRef.current = audio;
-      await audio.play();
-      setPreviewState({ candidateId: cand.id, status: "playing" });
-    } catch (err) {
-      setPreviewState({
-        candidateId: cand.id,
-        status: "error",
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  };
 
   const parsedLines = useMemo(() => {
     const seen = new Set<string>();
@@ -1082,49 +1012,8 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                           <span className="tabular-nums">
                             {formatDuration(cand.durationSecs * 1000)}
                           </span>
-                          {previewState?.candidateId === cand.id &&
-                            previewState.status === "error" && (
-                              <span className="text-rose-400 ml-2">
-                                {previewState.error || "Preview failed"}
-                              </span>
-                            )}
                         </p>
                       </div>
-
-                      {/* Song Preview Play/Stop Button */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleTogglePreview(cand);
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
-                          previewState?.candidateId === cand.id &&
-                          previewState.status === "playing"
-                            ? "bg-teal-500 text-slate-950 border-teal-400"
-                            : "bg-slate-950/90 hover:bg-slate-800 text-teal-300 border-slate-700"
-                        }`}
-                        title="Listen to song preview before downloading"
-                      >
-                        {previewState?.candidateId === cand.id &&
-                        previewState.status === "loading" ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>Loading...</span>
-                          </>
-                        ) : previewState?.candidateId === cand.id &&
-                          previewState.status === "playing" ? (
-                          <>
-                            <Square className="w-2.5 h-2.5 fill-current" />
-                            <span>Stop</span>
-                          </>
-                        ) : (
-                          <>
-                            <Volume2 className="w-3 h-3" />
-                            <span>Preview</span>
-                          </>
-                        )}
-                      </button>
 
                       <div
                         className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
@@ -1162,13 +1051,12 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                     !searchModal.candidates.some((c) => c.id === selectedCandidateId)
                   }
                   onClick={() => {
-                    stopPreview();
                     const chosen = searchModal.candidates.find(
                       (c) => c.id === selectedCandidateId
                     );
                     if (chosen) void handleConfirmCandidateDownload(chosen);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-semibold bg-teal-500 hover:bg-teal-400 text-slate-950 no-text-shadow disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
                 >
                   {submitting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

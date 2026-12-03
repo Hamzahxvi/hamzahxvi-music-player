@@ -512,7 +512,7 @@ extension View {
     func editorialFontEverywhere() -> some View {
         self
             .font(.custom("Manrope-Regular", size: 15))
-            .shadow(color: AppTheme.isLight ? .clear : Color.black.opacity(0.45), radius: 2, x: 0, y: 1)
+            .shadow(color: AppTheme.isLight ? .clear : Color.white.opacity(0.25), radius: 3, x: 0, y: 0)
     }
 }
 

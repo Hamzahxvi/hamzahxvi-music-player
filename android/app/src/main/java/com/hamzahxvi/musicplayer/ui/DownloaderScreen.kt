@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -382,9 +383,6 @@ fun DownloaderScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(searchRes.candidates.take(6), key = { it.id }) { cand ->
-                        val isThisPreview = ui.previewCandidateId == cand.id
-                        val isPreviewLoading = isThisPreview && ui.previewLoading
-                        val isPreviewPlaying = isThisPreview && ui.previewPlaying
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -396,7 +394,7 @@ fun DownloaderScreen(
                                     RoundedCornerShape(10.dp),
                                 )
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = cand.title,
@@ -434,93 +432,36 @@ fun DownloaderScreen(
                                     )
                                 }
                             }
-                            if (isThisPreview && ui.previewError != null) {
-                                Text(
-                                    text = ui.previewError,
-                                    color = AppColors.Rose400,
-                                    fontSize = 11.sp,
-                                )
-                            }
+
+                            // Confirm & Download MP3 button
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AppColors.Teal500)
+                                    .clickable {
+                                        viewModel.startMp3Download(cand.url, cand.title, qualityV0)
+                                        viewModel.dismissSongSearchResult()
+                                        inputText = ""
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                // Song Preview button
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isPreviewPlaying) AppColors.Teal500.copy(alpha = 0.25f) else AppColors.Slate900)
-                                        .border(
-                                            1.dp,
-                                            if (isPreviewPlaying) AppColors.Teal400 else AppColors.Slate700,
-                                            RoundedCornerShape(8.dp),
-                                        )
-                                        .clickable { viewModel.toggleSongPreview(cand) }
-                                        .padding(vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (isPreviewLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(13.dp),
-                                            strokeWidth = 2.dp,
-                                            color = AppColors.Teal400,
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text("Loading...", color = AppColors.Teal300, fontSize = 11.sp)
-                                    } else if (isPreviewPlaying) {
-                                        Icon(
-                                            imageVector = Icons.Default.Stop,
-                                            contentDescription = "Stop preview",
-                                            tint = AppColors.Teal300,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Stop", color = AppColors.Teal300, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Preview song",
-                                            tint = AppColors.Teal400,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text("Preview", color = AppColors.Slate200, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                                    }
-                                }
-
-                                // Confirm & Download MP3 button
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(AppColors.Teal500)
-                                        .clickable {
-                                            viewModel.stopSongPreview()
-                                            viewModel.startMp3Download(cand.url, cand.title, qualityV0)
-                                            viewModel.dismissSongSearchResult()
-                                            inputText = ""
-                                        }
-                                        .padding(vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Download,
-                                        contentDescription = "Download MP3",
-                                        tint = AppColors.Slate950,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Download",
-                                        color = AppColors.Slate950,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = "Download MP3",
+                                    tint = Color(0xFF0A0C10),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Confirm & Download MP3",
+                                    color = Color(0xFF0A0C10),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = androidx.compose.ui.text.TextStyle(shadow = null),
+                                )
                             }
                         }
                     }
