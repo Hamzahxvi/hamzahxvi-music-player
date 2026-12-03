@@ -1,6 +1,7 @@
 package com.hamzahxvi.musicplayer.data
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import com.hamzahxvi.musicplayer.model.SongSearchCandidate
 import com.hamzahxvi.musicplayer.model.SongSearchResult
 import com.yausername.youtubedl_android.YoutubeDL
@@ -9,6 +10,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.abs
+
+data class DownloadedTrackResult(
+    val relativeKey: String,
+    val displayName: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String,
+    val coverBytes: ByteArray?,
+)
 
 object Mp3Downloader {
     const val DEFAULT_DOWNLOAD_FOLDER = "Hamzah Downloads"
@@ -177,7 +192,7 @@ object Mp3Downloader {
         url: String,
         qualityV0: Boolean = true,
         onProgress: (progress: Float, detail: String) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
+    ): DownloadedTrackResult = withContext(Dispatchers.IO) {
         val workDir = File(context.cacheDir, "mp3_dl_${System.nanoTime()}").apply { mkdirs() }
         try {
             val clientStrategies = listOf(
@@ -254,15 +269,30 @@ object Mp3Downloader {
                 ?: workDir.listFiles()?.firstOrNull { it.isFile }
                 ?: throw IllegalStateException("Download completed but no MP3 file was produced")
 
+            onProgress(0.96f, "Matching accurate song metadata & cover art...")
+            val enriched = enrichDownloadedAudio(mp3File)
+            val ext = mp3File.extension.ifBlank { "mp3" }.lowercase()
+            val safeTitle = MediaScanner.sanitizeFileStem(enriched.title)
+            val cleanDisplayName = if (safeTitle.isNotBlank()) "$safeTitle.$ext" else mp3File.name
+
             val savedUri = MediaScanner.saveAudioFileToMusicStore(
                 context = context,
                 sourceFile = mp3File,
                 folderName = DEFAULT_DOWNLOAD_FOLDER,
-                displayName = mp3File.name,
+                displayName = cleanDisplayName,
             ) ?: throw IllegalStateException("Could not save MP3 into Music/$DEFAULT_DOWNLOAD_FOLDER")
 
             val _unused = savedUri
-            MediaScanner.buildPortableKey(DEFAULT_DOWNLOAD_FOLDER, mp3File.name)
+            val relKey = MediaScanner.buildPortableKey(DEFAULT_DOWNLOAD_FOLDER, cleanDisplayName)
+            DownloadedTrackResult(
+                relativeKey = relKey,
+                displayName = cleanDisplayName,
+                title = enriched.title,
+                artist = enriched.artist,
+                album = enriched.album,
+                genre = enriched.genre,
+                coverBytes = enriched.coverBytes,
+            )
         } finally {
             workDir.deleteRecursively()
         }
@@ -279,5 +309,204 @@ object Mp3Downloader {
             YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date."
             else -> "Update check finished."
         }
+    }
+
+    private data class EnrichedMeta(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val genre: String,
+        val coverBytes: ByteArray?,
+    )
+
+    private fun enrichDownloadedAudio(mp3File: File): EnrichedMeta {
+        var rawTitle = mp3File.nameWithoutExtension
+        var rawArtist = ""
+        var durationMs = 0L
+
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(mp3File.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.trim()?.takeIf { it.isNotEmpty() }?.let { rawTitle = it }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?.trim()?.takeIf { it.isNotEmpty() }?.let { rawArtist = it }
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+
+        val (cleanTitle, cleanArtist) = cleanYouTubeTitleAndArtist(rawTitle, rawArtist)
+        val itunes = lookupItunesMetadata(cleanTitle, cleanArtist, durationMs)
+        return itunes ?: EnrichedMeta(
+            title = cleanTitle,
+            artist = cleanArtist,
+            album = "Unknown Album",
+            genre = "",
+            coverBytes = null,
+        )
+    }
+
+    internal fun cleanYouTubeTitleAndArtist(rawTitle: String, rawUploader: String): Pair<String, String> {
+        var t = rawTitle.trim()
+        if (t.contains('|')) {
+            val left = t.substringBefore('|').trim()
+            if (left.length >= 3) t = left
+        }
+
+        val junkMarkers = listOf(
+            "official music video", "official video", "official audio",
+            "official lyric video", "official lyrics", "official mv",
+            "music video", "lyric video", "lyrics video", "audio only",
+            "full audio", "full song", "high quality", "hq audio",
+            "hd", "hq", "4k", "mv", "m/v", "lyrics", "lirik",
+            "audio", "visualizer", "remastered", "topic",
+        )
+        val bracketRegex = Regex("""[\(\[【]([^\)\]】]+)[\)\]】]""")
+        t = bracketRegex.replace(t) { m ->
+            val inside = m.groupValues[1].lowercase()
+            if (junkMarkers.any { inside.contains(it) }) "" else m.value
+        }.replace(Regex("""\s+"""), " ").trim()
+
+        var artist = rawUploader.trim()
+        for (suffix in listOf(" - Topic", " - topic", "VEVO", "Vevo", " Official", " OFFICIAL", " Music", " Channel")) {
+            if (artist.endsWith(suffix)) {
+                artist = artist.removeSuffix(suffix).trim()
+            }
+        }
+
+        for (sep in listOf(" - ", " – ", " — ")) {
+            val idx = t.indexOf(sep)
+            if (idx >= 2 && idx + sep.length < t.length - 1) {
+                val left = t.substring(0, idx).trim()
+                val right = t.substring(idx + sep.length).trim()
+                if (left.length >= 2 && right.length >= 2) {
+                    artist = left
+                    t = right
+                    break
+                }
+            }
+        }
+
+        t = t.trim('"', '\'', '「', '」', '『', '』', '-', ' ').ifBlank { rawTitle.trim() }
+        artist = artist.trim().ifBlank { "Unknown Artist" }
+        return t to artist
+    }
+
+    private fun wordOverlap(a: String, b: String): Float {
+        fun words(s: String) = s.lowercase()
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .split(' ')
+            .filter { it.length >= 2 }
+            .toSet()
+        val wa = words(a)
+        val wb = words(b)
+        if (wa.isEmpty() || wb.isEmpty()) return 0f
+        val inter = wa.intersect(wb).size.toFloat()
+        return inter / maxOf(wa.size, wb.size).toFloat()
+    }
+
+    private fun lookupItunesMetadata(
+        cleanTitle: String,
+        cleanArtist: String,
+        durationMs: Long,
+    ): EnrichedMeta? {
+        val queries = if (cleanArtist.isNotBlank() && cleanArtist != "Unknown Artist") {
+            listOf("$cleanTitle $cleanArtist", cleanTitle)
+        } else {
+            listOf(cleanTitle)
+        }
+
+        var bestScore = 0f
+        var bestItem: JSONObject? = null
+
+        for (q in queries) {
+            try {
+                val enc = URLEncoder.encode(q, "UTF-8")
+                val conn = (URL("https://itunes.apple.com/search?term=$enc&media=music&entity=song&limit=8")
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                    setRequestProperty("User-Agent", "hamzahxvi-music-player/0.4")
+                }
+                val body = try {
+                    if (conn.responseCode != 200) continue
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
+                val results = JSONObject(body).optJSONArray("results") ?: continue
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val trackName = item.optString("trackName").trim()
+                    val artistName = item.optString("artistName").trim()
+                    if (trackName.isEmpty() || artistName.isEmpty()) continue
+
+                    val tScore = wordOverlap(cleanTitle, trackName)
+                    val aScore = if (cleanArtist != "Unknown Artist") wordOverlap(cleanArtist, artistName) else 0.25f
+                    val itemDur = item.optLong("trackTimeMillis", 0L)
+                    val durBonus = if (durationMs > 0L && itemDur > 0L) {
+                        val diff = abs(durationMs - itemDur)
+                        when {
+                            diff <= 8_000L -> 0.25f
+                            diff <= 20_000L -> 0.12f
+                            diff >= 60_000L -> -0.25f
+                            else -> 0f
+                        }
+                    } else {
+                        0f
+                    }
+                    val tl = trackName.lowercase()
+                    val ql = cleanTitle.lowercase()
+                    val penalty = if ((tl.contains("karaoke") && !ql.contains("karaoke")) ||
+                        (tl.contains("instrumental") && !ql.contains("instrumental")) ||
+                        (tl.contains("sped up") && !ql.contains("sped up"))
+                    ) -0.5f else 0f
+
+                    val score = tScore * 0.65f + aScore * 0.35f + durBonus + penalty
+                    if (score >= 0.42f && score > bestScore) {
+                        bestScore = score
+                        bestItem = item
+                    }
+                }
+                if (bestScore >= 0.72f) break
+            } catch (_: Exception) {
+            }
+        }
+
+        val match = bestItem ?: return null
+        val artUrl = match.optString("artworkUrl100").takeIf { it.isNotBlank() }
+            ?.replace("100x100bb", "600x600bb")
+        val coverBytes = artUrl?.let { urlStr ->
+            try {
+                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                }
+                try {
+                    if (conn.responseCode == 200) {
+                        conn.inputStream.use { it.readBytes() }.takeIf { it.size > 200 }
+                    } else null
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        return EnrichedMeta(
+            title = match.optString("trackName").trim().ifBlank { cleanTitle },
+            artist = match.optString("artistName").trim().ifBlank { cleanArtist },
+            album = match.optString("collectionName").trim().ifBlank { "Unknown Album" },
+            genre = match.optString("primaryGenreName").trim(),
+            coverBytes = coverBytes,
+        )
     }
 }

@@ -268,14 +268,41 @@ fn reorder_playlist_tracks(
 
 #[tauri::command]
 async fn save_track_tags(update: TagUpdate, state: State<'_, AppState>) -> Result<Track, String> {
+    let old_path = update.path.clone();
     let (folder_root, is_fav) = {
         let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
-        let root = db.get_track_folder_root(&update.path)?.unwrap_or_default();
-        let fav = db.is_favourite(&update.path)?;
+        let root = db.get_track_folder_root(&old_path)?.unwrap_or_default();
+        let fav = db.is_favourite(&old_path)?;
         (root, fav)
     };
 
-    let updated = metadata::write_track_tags(&update, &folder_root, &state.covers_dir, is_fav)?;
+    let mut updated = metadata::write_track_tags(&update, &folder_root, &state.covers_dir, is_fav)?;
+
+    // When the song title is edited, rename the file on disk to "<Title>.<ext>" too
+    if let Some(ref new_title) = update.title {
+        let trimmed = new_title.trim();
+        if !trimmed.is_empty() {
+            if let Ok(renamed_path) = metadata::rename_file_for_title(Path::new(&old_path), trimmed) {
+                let new_path_str = renamed_path.to_string_lossy().to_string();
+                if new_path_str != old_path {
+                    {
+                        let mut db = state.db.lock().map_err(|_| "DB lock poisoned")?;
+                        db.move_track_record(&old_path, &new_path_str, &folder_root)?;
+                    }
+                    let _ = state.audio.send(AudioCommand::RenamePath {
+                        old_path: old_path.clone(),
+                        new_path: new_path_str.clone(),
+                    });
+                    updated = metadata::read_track_metadata(
+                        &renamed_path,
+                        &folder_root,
+                        &state.covers_dir,
+                        is_fav,
+                    )?;
+                }
+            }
+        }
+    }
 
     {
         let mut db = state.db.lock().map_err(|_| "DB lock poisoned")?;
@@ -309,6 +336,7 @@ async fn batch_save_tags(
             title: None,
             artist: update.artist.clone(),
             album: update.album.clone(),
+            genre: update.genre.clone(),
             lyrics: None,
             lyric_entries: None,
             cover_image_path: None,
@@ -469,6 +497,7 @@ async fn batch_fetch_lyrics(
                     title: None,
                     artist: None,
                     album: None,
+                    genre: None,
                     lyrics: None,
                     lyric_entries: Some(entries),
                     cover_image_path: None,

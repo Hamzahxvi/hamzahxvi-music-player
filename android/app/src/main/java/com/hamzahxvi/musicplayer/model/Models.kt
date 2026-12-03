@@ -17,6 +17,7 @@ data class Track(
     val title: String,
     val artist: String,
     val album: String,
+    val genre: String = "",
     val durationMs: Long,
     val dateAddedSec: Long,
     val sizeBytes: Long = 0L,
@@ -31,6 +32,7 @@ data class TrackDetailsOverride(
     val title: String? = null,
     val artist: String? = null,
     val album: String? = null,
+    val genre: String? = null,
     val coverFileName: String? = null,
 )
 

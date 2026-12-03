@@ -890,21 +890,29 @@ fn run_single_download<F>(
                 }
             }
 
+            // Auto-enrich downloaded MP3 with accurate Spotify/Apple Music-grade metadata
+            // (clean Title, official Artist, Album, Genre, 600x600 square cover art, and "<Title>.mp3" filename)
+            if let Some(ref mp3_str) = final_output_path {
+                update_job(app, jobs, &task.job_id, |j| {
+                    j.status = DownloadJobStatus::Converting;
+                    j.progress = 98.0;
+                    j.detail = "Matching accurate song metadata & cover art...".to_string();
+                });
+                let enriched_path = enrich_downloaded_mp3(Path::new(mp3_str));
+                final_output_path = Some(enriched_path.to_string_lossy().to_string());
+            }
+
             on_download_complete(app, &task.download_folder);
             update_job(app, jobs, &task.job_id, |j| {
                 j.status = DownloadJobStatus::Completed;
                 j.progress = 100.0;
-                j.detail = "Saved MP3 to Downloads folder".to_string();
-                if j.output_path.is_none() {
-                    j.output_path = final_output_path.clone();
-                }
-                if j.title.is_none() {
-                    if let Some(ref p) = j.output_path {
-                        j.title = Path::new(p)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .map(|s| s.to_string());
-                    }
+                j.detail = "Saved MP3 with clean metadata".to_string();
+                j.output_path = final_output_path.clone();
+                if let Some(ref p) = j.output_path {
+                    j.title = Path::new(p)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_string());
                 }
             });
         }
@@ -929,4 +937,381 @@ fn run_single_download<F>(
             });
         }
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct EnrichedSongMeta {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub genre: String,
+    pub artwork_url: Option<String>,
+}
+
+/// Cleans typical YouTube video titles & uploader channel names into a clean (title, artist) pair.
+pub fn clean_youtube_title_and_artist(raw_title: &str, raw_uploader: &str) -> (String, String) {
+    let mut t = raw_title.trim().to_string();
+
+    // Strip pipe-separated trailing channel/junk segments (e.g. "Song Name | Official MV | Channel")
+    if let Some((left, _)) = t.split_once('|') {
+        if left.trim().len() >= 3 {
+            t = left.trim().to_string();
+        }
+    }
+
+    // Remove bracketed/parenthesized YouTube tags like (Official Music Video), [HD], (Lyrics), etc.
+    let junk_markers = [
+        "official music video",
+        "official video",
+        "official audio",
+        "official lyric video",
+        "official lyrics",
+        "official mv",
+        "music video",
+        "lyric video",
+        "lyrics video",
+        "audio only",
+        "full audio",
+        "full song",
+        "high quality",
+        "hq audio",
+        "hd",
+        "hq",
+        "4k",
+        "mv",
+        "m/v",
+        "lyrics",
+        "lirik",
+        "audio",
+        "visualizer",
+        "remastered",
+        "topic",
+    ];
+
+    for (open, close) in [('(', ')'), ('[', ']'), ('【', '】')] {
+        let mut out = String::new();
+        let mut rest = t.as_str();
+        while let Some(start) = rest.find(open) {
+            out.push_str(&rest[..start]);
+            let after = &rest[start + open.len_utf8()..];
+            if let Some(end) = after.find(close) {
+                let inside = after[..end].trim();
+                let lower = inside.to_ascii_lowercase();
+                let is_junk = junk_markers.iter().any(|m| lower.contains(m));
+                if !is_junk && !inside.is_empty() {
+                    out.push(open);
+                    out.push_str(inside);
+                    out.push(close);
+                }
+                rest = &after[end + close.len_utf8()..];
+            } else {
+                out.push_str(&rest[start..]);
+                rest = "";
+                break;
+            }
+        }
+        out.push_str(rest);
+        t = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+
+    // Clean uploader name
+    let mut artist = raw_uploader.trim().to_string();
+    for suffix in [" - Topic", " - topic", "VEVO", "Vevo", " Official", " OFFICIAL", " Music", " Channel"] {
+        if let Some(stripped) = artist.strip_suffix(suffix) {
+            artist = stripped.trim().to_string();
+        }
+    }
+
+    // Split "Artist - Song Title" if present
+    for sep in [" - ", " – ", " — "] {
+        if let Some((left, right)) = t.split_once(sep) {
+            let l = left.trim();
+            let r = right.trim();
+            if l.len() >= 2 && r.len() >= 2 {
+                // Usually YouTube format is "Artist - Title"
+                artist = l.to_string();
+                t = r.to_string();
+                break;
+            }
+        }
+    }
+
+    // Strip surrounding quotes or Japanese brackets 「...」
+    t = t
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '「' || c == '」' || c == '『' || c == '』' || c == '-' || c.is_whitespace())
+        .to_string();
+    artist = artist.trim().to_string();
+    if artist.is_empty() {
+        artist = "Unknown Artist".to_string();
+    }
+    if t.is_empty() {
+        t = raw_title.trim().to_string();
+    }
+
+    (t, artist)
+}
+
+fn word_overlap_score(a: &str, b: &str) -> f32 {
+    let norm = |s: &str| -> HashSet<String> {
+        s.to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+            .collect::<String>()
+            .split_whitespace()
+            .filter(|w| w.len() >= 2)
+            .map(|w| w.to_string())
+            .collect()
+    };
+    let wa = norm(a);
+    let wb = norm(b);
+    if wa.is_empty() || wb.is_empty() {
+        return 0.0;
+    }
+    let inter = wa.intersection(&wb).count() as f32;
+    inter / (wa.len().max(wb.len()) as f32)
+}
+
+fn lookup_itunes_metadata(
+    clean_title: &str,
+    clean_artist: &str,
+    duration_ms: u64,
+) -> Option<EnrichedSongMeta> {
+    let queries: Vec<String> = if clean_artist != "Unknown Artist" && !clean_artist.is_empty() {
+        vec![
+            format!("{clean_title} {clean_artist}"),
+            clean_title.to_string(),
+        ]
+    } else {
+        vec![clean_title.to_string()]
+    };
+
+    let mut best: Option<(f32, EnrichedSongMeta)> = None;
+
+    for q in queries {
+        let encoded = urlencoding::encode(&q);
+        let url = format!(
+            "https://itunes.apple.com/search?term={encoded}&media=music&entity=song&limit=8"
+        );
+        let resp = match ureq::get(&url)
+            .timeout(Duration::from_secs(6))
+            .set("User-Agent", "hamzahxvi-music-player/0.4")
+            .call()
+        {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        let json: serde_json::Value = match resp.into_json() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let results = match json.get("results").and_then(|v| v.as_array()) {
+            Some(arr) => arr,
+            None => continue,
+        };
+
+        for item in results {
+            let track_name = item
+                .get("trackName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let artist_name = item
+                .get("artistName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if track_name.is_empty() || artist_name.is_empty() {
+                continue;
+            }
+
+            let title_score = word_overlap_score(clean_title, track_name);
+            let artist_score = if clean_artist != "Unknown Artist" {
+                word_overlap_score(clean_artist, artist_name)
+            } else {
+                0.25
+            };
+
+            let item_dur = item
+                .get("trackTimeMillis")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let dur_bonus = if duration_ms > 0 && item_dur > 0 {
+                let diff = duration_ms.abs_diff(item_dur);
+                if diff <= 8_000 {
+                    0.25
+                } else if diff <= 20_000 {
+                    0.12
+                } else if diff >= 60_000 {
+                    -0.25
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
+
+            // Avoid remix/karaoke/instrumental matches unless requested
+            let tl = track_name.to_ascii_lowercase();
+            let ql = clean_title.to_ascii_lowercase();
+            let junk_penalty = if (tl.contains("karaoke") && !ql.contains("karaoke"))
+                || (tl.contains("instrumental") && !ql.contains("instrumental"))
+                || (tl.contains("sped up") && !ql.contains("sped up"))
+            {
+                -0.5
+            } else {
+                0.0
+            };
+
+            let score = title_score * 0.65 + artist_score * 0.35 + dur_bonus + junk_penalty;
+            if score >= 0.42 && best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                let album_name = item
+                    .get("collectionName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let genre_name = item
+                    .get("primaryGenreName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let art_url = item
+                    .get("artworkUrl100")
+                    .and_then(|v| v.as_str())
+                    .map(|u| u.replace("100x100bb", "600x600bb"));
+
+                best = Some((
+                    score,
+                    EnrichedSongMeta {
+                        title: track_name.to_string(),
+                        artist: artist_name.to_string(),
+                        album: album_name,
+                        genre: genre_name,
+                        artwork_url: art_url,
+                    },
+                ));
+            }
+        }
+
+        if best.as_ref().map(|(s, _)| *s >= 0.72).unwrap_or(false) {
+            break;
+        }
+    }
+
+    best.map(|(_, m)| m)
+}
+
+fn enrich_downloaded_mp3(mp3_path: &Path) -> PathBuf {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::prelude::{Accessor, TagExt};
+    use lofty::tag::Tag;
+
+    if !mp3_path.is_file() {
+        return mp3_path.to_path_buf();
+    }
+
+    let (raw_title, raw_artist, duration_ms) = match lofty::read_from_path(mp3_path) {
+        Ok(file) => {
+            let dur = file.properties().duration().as_millis() as u64;
+            let tag = file.primary_tag().or_else(|| file.first_tag());
+            let t = tag
+                .and_then(|tg| tg.title().map(|s| s.to_string()))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| {
+                    mp3_path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_string()
+                });
+            let a = tag
+                .and_then(|tg| tg.artist().map(|s| s.to_string()))
+                .unwrap_or_default();
+            (t, a, dur)
+        }
+        Err(_) => (
+            mp3_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string(),
+            String::new(),
+            0,
+        ),
+    };
+
+    let (clean_title, clean_artist) = clean_youtube_title_and_artist(&raw_title, &raw_artist);
+    let matched = lookup_itunes_metadata(&clean_title, &clean_artist, duration_ms);
+
+    let final_title = matched
+        .as_ref()
+        .map(|m| m.title.clone())
+        .unwrap_or_else(|| clean_title.clone());
+    let final_artist = matched
+        .as_ref()
+        .map(|m| m.artist.clone())
+        .unwrap_or_else(|| clean_artist.clone());
+    let final_album = matched.as_ref().map(|m| m.album.clone()).unwrap_or_default();
+    let final_genre = matched.as_ref().map(|m| m.genre.clone()).unwrap_or_default();
+
+    // Optionally download 600x600 studio album cover
+    let cover_bytes: Option<Vec<u8>> = matched
+        .as_ref()
+        .and_then(|m| m.artwork_url.as_deref())
+        .and_then(|url| {
+            let resp = ureq::get(url)
+                .timeout(Duration::from_secs(6))
+                .set("User-Agent", "hamzahxvi-music-player/0.4")
+                .call()
+                .ok()?;
+            let mut bytes = Vec::new();
+            resp.into_reader().read_to_end(&mut bytes).ok()?;
+            if bytes.len() > 200 {
+                Some(bytes)
+            } else {
+                None
+            }
+        });
+
+    if let Ok(mut tagged_file) = lofty::read_from_path(mp3_path) {
+        let tag_type = tagged_file.primary_tag_type();
+        if tagged_file.primary_tag_mut().is_none() && tagged_file.first_tag_mut().is_none() {
+            tagged_file.insert_tag(Tag::new(tag_type));
+        }
+        if let Some(tag) = if tagged_file.primary_tag().is_some() {
+            tagged_file.primary_tag_mut()
+        } else {
+            tagged_file.first_tag_mut()
+        } {
+            if !final_title.trim().is_empty() {
+                tag.set_title(final_title.clone());
+            }
+            if !final_artist.trim().is_empty() {
+                tag.set_artist(final_artist.clone());
+            }
+            if !final_album.trim().is_empty() {
+                tag.set_album(final_album.clone());
+            }
+            if !final_genre.trim().is_empty() {
+                tag.set_genre(final_genre.clone());
+            }
+            if let Some(bytes) = cover_bytes {
+                let mime = if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+                    MimeType::Png
+                } else {
+                    MimeType::Jpeg
+                };
+                let pic = Picture::new_unchecked(PictureType::CoverFront, Some(mime), None, bytes);
+                tag.set_picture(0, pic);
+            }
+            let _ = tag.save_to_path(mp3_path, WriteOptions::default());
+        }
+    }
+
+    // Rename file cleanly to "<Title>.mp3"
+    crate::metadata::rename_file_for_title(mp3_path, &final_title)
+        .unwrap_or_else(|_| mp3_path.to_path_buf())
 }

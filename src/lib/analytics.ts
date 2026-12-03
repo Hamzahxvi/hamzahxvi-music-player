@@ -21,13 +21,26 @@ export interface RankedTrackStat {
   plays: number;
 }
 
+export interface RankedArtistStat {
+  artist: string;
+  minutes: number;
+  seconds: number;
+  plays: number;
+  coverHash: string | null;
+}
+
 export interface ListeningSummary {
   totalMinutes: number;
   percentDelta: number;
   buckets: ChartBucket[];
   peakIndex: number;
   topTracks: RankedTrackStat[];
+  topArtists: RankedArtistStat[];
+  topGenre: string;
 }
+
+export const RECAP_SHARE_CAPTION =
+  "My Listening Recap in Hamzahxvi Music Player. Download https://github.com/Hamzahxvi/hamzahxvi-music-player";
 
 const STORAGE_KEY = "hamzahxvi_listening_log_v1";
 
@@ -232,11 +245,103 @@ export function computeListeningSummary(
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, 10);
 
+  // Aggregate Top Artists & Top Genre from listened tracks (falling back to library distribution)
+  const artistMap = new Map<
+    string,
+    { seconds: number; plays: number; bestTrackSec: number; coverHash: string | null }
+  >();
+  const genreSecs = new Map<string, number>();
+
+  for (const [path, stat] of trackSecs.entries()) {
+    const track = trackMap.get(path);
+    if (!track) continue;
+    const artistName =
+      track.artist && track.artist.trim() && track.artist !== "Unknown Artist"
+        ? track.artist.trim()
+        : "Unknown Artist";
+    const cur = artistMap.get(artistName);
+    if (!cur) {
+      artistMap.set(artistName, {
+        seconds: stat.seconds,
+        plays: stat.plays,
+        bestTrackSec: stat.seconds,
+        coverHash: track.coverHash,
+      });
+    } else {
+      cur.seconds += stat.seconds;
+      cur.plays += stat.plays;
+      if (stat.seconds > cur.bestTrackSec && track.coverHash) {
+        cur.bestTrackSec = stat.seconds;
+        cur.coverHash = track.coverHash;
+      } else if (!cur.coverHash && track.coverHash) {
+        cur.coverHash = track.coverHash;
+      }
+    }
+
+    const g = (track.genre || "").trim();
+    if (g) {
+      genreSecs.set(g, (genreSecs.get(g) ?? 0) + stat.seconds);
+    }
+  }
+
+  let topArtists: RankedArtistStat[] = Array.from(artistMap.entries())
+    .map(([artist, st]) => ({
+      artist,
+      minutes: Math.max(1, Math.round(st.seconds / 60)),
+      seconds: st.seconds,
+      plays: st.plays,
+      coverHash: st.coverHash,
+    }))
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 5);
+
+  if (topArtists.length === 0) {
+    const fallbackArtists = new Map<string, { count: number; coverHash: string | null }>();
+    for (const t of tracks) {
+      const a = (t.artist || "").trim();
+      if (!a || a === "Unknown Artist") continue;
+      const cur = fallbackArtists.get(a);
+      if (!cur) fallbackArtists.set(a, { count: 1, coverHash: t.coverHash });
+      else {
+        cur.count += 1;
+        if (!cur.coverHash && t.coverHash) cur.coverHash = t.coverHash;
+      }
+    }
+    topArtists = Array.from(fallbackArtists.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 5)
+      .map(([artist, st]) => ({
+        artist,
+        minutes: 0,
+        seconds: 0,
+        plays: 0,
+        coverHash: st.coverHash,
+      }));
+  }
+
+  let topGenre = "";
+  if (genreSecs.size > 0) {
+    topGenre = Array.from(genreSecs.entries()).sort((a, b) => b[1] - a[1])[0][0];
+  } else {
+    const libGenres = new Map<string, number>();
+    for (const t of tracks) {
+      const g = (t.genre || "").trim();
+      if (g) libGenres.set(g, (libGenres.get(g) ?? 0) + 1);
+    }
+    if (libGenres.size > 0) {
+      topGenre = Array.from(libGenres.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    } else {
+      topGenre = "Eclectic";
+    }
+  }
+
   return {
     totalMinutes,
     percentDelta,
     buckets,
     peakIndex,
     topTracks,
+    topArtists,
+    topGenre,
   };
 }

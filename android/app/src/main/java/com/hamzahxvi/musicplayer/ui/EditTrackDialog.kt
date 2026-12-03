@@ -63,6 +63,7 @@ fun EditTrackDetailsDialog(
         title: String,
         artist: String,
         album: String,
+        genre: String,
         newCoverUri: Uri?,
         removeCover: Boolean,
         lyrics: List<LyricEntry>,
@@ -71,6 +72,7 @@ fun EditTrackDetailsDialog(
     var title by remember(track.relativeKey) { mutableStateOf(track.title) }
     var artist by remember(track.relativeKey) { mutableStateOf(track.artist) }
     var album by remember(track.relativeKey) { mutableStateOf(track.album) }
+    var genre by remember(track.relativeKey) { mutableStateOf(track.genre) }
     var pickedCoverUri by remember(track.relativeKey) { mutableStateOf<Uri?>(null) }
     var removeCover by remember(track.relativeKey) { mutableStateOf(false) }
 
@@ -186,10 +188,11 @@ fun EditTrackDetailsDialog(
                     }
                 }
 
-                // Title / Artist / Album fields
+                // Title / Artist / Album / Genre fields
                 DetailField(label = "Title", value = title, onValueChange = { title = it })
                 DetailField(label = "Artist", value = artist, onValueChange = { artist = it })
                 DetailField(label = "Album", value = album, onValueChange = { album = it })
+                DetailField(label = "Genre (for Recap analytics)", value = genre, onValueChange = { genre = it })
 
                 Spacer(modifier = Modifier.height(2.dp))
 
@@ -335,6 +338,7 @@ fun EditTrackDetailsDialog(
                         title.trim().ifEmpty { track.title },
                         artist.trim().ifEmpty { "Unknown Artist" },
                         album.trim().ifEmpty { "Unknown Album" },
+                        genre.trim(),
                         pickedCoverUri,
                         removeCover,
                         cleanedLyrics,

@@ -37,6 +37,7 @@ import { LyricsSidebar } from "./components/LyricsSidebar";
 import { TitleBar } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
 import { HomeView } from "./components/HomeView";
+import { NowPlayingModal } from "./components/NowPlayingModal";
 import {
   loadListeningLog,
   recordListeningProgress,
@@ -142,6 +143,7 @@ export const App: React.FC = () => {
   // Centered popup modal for editing track details (single or batch)
   const [editorTrackPaths, setEditorTrackPaths] = useState<string[] | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [nowPlayingModalOpen, setNowPlayingModalOpen] = useState(false);
 
   const [isScanning, setIsScanning] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -738,11 +740,36 @@ export const App: React.FC = () => {
   );
 
   const handleSaveTrackTags = useCallback(async (update: TagUpdate) => {
+    const oldNorm = normalizePath(update.path);
     const updated = await api.saveTrackTags(update);
-    const normUpdated = normalizePath(updated.path);
+    const newNorm = normalizePath(updated.path);
     setTracks((prev) =>
-      prev.map((t) => (normalizePath(t.path) === normUpdated ? updated : t))
+      prev.map((t) =>
+        normalizePath(t.path) === oldNorm || normalizePath(t.path) === newNorm
+          ? updated
+          : t
+      )
     );
+    if (oldNorm !== newNorm) {
+      setPlaylists((prev) =>
+        prev.map((pl) => ({
+          ...pl,
+          trackPaths: pl.trackPaths.map((p) =>
+            normalizePath(p) === oldNorm ? updated.path : p
+          ),
+        }))
+      );
+      setSelectedPaths((prev) => {
+        if (!prev.has(update.path)) return prev;
+        const next = new Set(prev);
+        next.delete(update.path);
+        next.add(updated.path);
+        return next;
+      });
+      setEditorTrackPaths((prev) =>
+        prev ? prev.map((p) => (normalizePath(p) === oldNorm ? updated.path : p)) : prev
+      );
+    }
   }, []);
 
   const handleBatchSaveTags = useCallback(async (update: BatchTagUpdate) => {
@@ -942,11 +969,6 @@ export const App: React.FC = () => {
     setSelectedPaths(new Set(paths));
     setEditorTrackPaths(paths);
   }, []);
-
-  const handleFocusCurrentLyrics = useCallback(() => {
-    if (!currentPlayingTrack) return;
-    setLyricsPanelOpen(true);
-  }, [currentPlayingTrack]);
 
   const handleOpenTrackLyrics = useCallback(
     (path: string) => {
@@ -1160,6 +1182,27 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Now Playing Popup (Cover Image + Title + Lyrics Beside Image) */}
+      {nowPlayingModalOpen && currentPlayingTrack && (
+        <NowPlayingModal
+          track={currentPlayingTrack}
+          playback={playback}
+          onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
+          onNext={() => api.nextTrack().catch(console.error)}
+          onPrevious={() => api.previousTrack().catch(console.error)}
+          onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
+          onToggleShuffle={() => api.setShuffle(!playback.shuffle).catch(console.error)}
+          onCycleRepeat={handleCycleRepeat}
+          onToggleFavourite={handleToggleFavourite}
+          onOpenLyricsStudio={(track) => {
+            setNowPlayingModalOpen(false);
+            setLyricsStudio({ trackPath: track.path, layout: "side-by-side" });
+          }}
+          onQuickFetchLyrics={handleQuickFetchLyrics}
+          onClose={() => setNowPlayingModalOpen(false)}
+        />
+      )}
+
       {/* Fixed Bottom Playback Bar */}
       <PlaybackBar
         currentTrack={currentPlayingTrack}
@@ -1172,7 +1215,9 @@ export const App: React.FC = () => {
         onToggleShuffle={() => api.setShuffle(!playback.shuffle).catch(console.error)}
         onCycleRepeat={handleCycleRepeat}
         onToggleFavourite={handleToggleFavourite}
-        onInspectCurrent={handleFocusCurrentLyrics}
+        onInspectCurrent={() => {
+          if (currentPlayingTrack) setNowPlayingModalOpen(true);
+        }}
         onOpenLyrics={handleOpenLyricsForCurrent}
       />
     </div>

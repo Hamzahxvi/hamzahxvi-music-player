@@ -15,6 +15,7 @@ pub struct Track {
     pub title: String,
     pub artist: String,
     pub album: String,
+    pub genre: String,
     pub duration_ms: u64,
     pub lyrics: String,
     pub lyric_entries: Vec<LyricEntry>,
@@ -94,6 +95,7 @@ pub struct TagUpdate {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub genre: Option<String>,
     pub lyrics: Option<String>,
     pub lyric_entries: Option<Vec<LyricEntry>>,
     pub cover_image_path: Option<String>,
@@ -107,6 +109,7 @@ pub struct BatchTagUpdate {
     pub paths: Vec<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub genre: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

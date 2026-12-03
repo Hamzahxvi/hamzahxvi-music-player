@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -23,21 +24,20 @@ import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.NumberFormat
+import java.util.Locale
+
+enum class RecapCardKind(val label: String, val slug: String) {
+    TOP_SONGS("My Top Songs", "top-songs"),
+    TOP_ARTISTS("My Top Artists", "top-artists"),
+    SUMMARY("Summary", "summary"),
+}
 
 object RecapShareHelper {
-    private val SPARKLINE_HEX = intArrayOf(
-        0xFF6B2737.toInt(),
-        0xFF263B59.toInt(),
-        0xFF2F5947.toInt(),
-        0xFF9E9173.toInt(),
-        0xFFD6C7AE.toInt(),
-        0xFFC4C4BE.toInt(),
-        0xFFF5F5F2.toInt(),
-    )
+    const val RECAP_SHARE_CAPTION =
+        "My Listening Recap in Hamzahxvi Music Player. Download https://github.com/Hamzahxvi/hamzahxvi-music-player"
 
-    private val MIX_BAR_HEX = intArrayOf(
-        0xFFF5F5F2.toInt(),
-        0xFFC4C4BE.toInt(),
+    private val CARD_ACCENTS = intArrayOf(
         0xFFD6C7AE.toInt(),
         0xFF9E9173.toInt(),
         0xFF2F5947.toInt(),
@@ -45,15 +45,16 @@ object RecapShareHelper {
         0xFF6B2737.toInt(),
     )
 
-    suspend fun renderRecapImage(
+    suspend fun renderRecapBitmap(
         context: Context,
+        kind: RecapCardKind,
         summary: AnalyticsSummary,
         displayTracks: List<RankedTrack>,
         period: AnalyticsPeriod,
         palette: OldMoneyPalette,
-    ): File = withContext(Dispatchers.IO) {
+    ): Bitmap = withContext(Dispatchers.IO) {
         val w = 1080
-        val h = 1690
+        val h = 1920
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
@@ -61,306 +62,493 @@ object RecapShareHelper {
         val cardArgb = palette.analyticsSurface.toArgb()
         val borderArgb = palette.analyticsBorder.toArgb()
         val text1Argb = palette.slate100.toArgb()
-        val text3Argb = palette.slate300.toArgb()
         val text4Argb = palette.slate400.toArgb()
-        val text5Argb = palette.slate500.toArgb()
         val accentArgb = palette.teal400.toArgb()
 
         val serifRegular = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         val serifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD)
 
-        // 1. Background
+        // Background + subtle Old Money editorial top aura
         canvas.drawColor(bgArgb)
+        drawTopEditorialAura(canvas, w.toFloat())
 
-        val pad = 64f
-        val contentW = w - pad * 2
+        val periodLabel = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP"
 
-        // 2. Editorial Recap Header
+        when (kind) {
+            RecapCardKind.TOP_SONGS -> drawTopSongsCard(
+                context = context,
+                canvas = canvas,
+                w = w.toFloat(),
+                periodLabel = periodLabel,
+                displayTracks = displayTracks,
+                bgArgb = bgArgb,
+                cardArgb = cardArgb,
+                borderArgb = borderArgb,
+                text1Argb = text1Argb,
+                text4Argb = text4Argb,
+                accentArgb = accentArgb,
+                serifRegular = serifRegular,
+                serifBold = serifBold,
+            )
+
+            RecapCardKind.TOP_ARTISTS -> drawTopArtistsCard(
+                context = context,
+                canvas = canvas,
+                w = w.toFloat(),
+                periodLabel = periodLabel,
+                artists = summary.topArtists,
+                bgArgb = bgArgb,
+                cardArgb = cardArgb,
+                borderArgb = borderArgb,
+                text1Argb = text1Argb,
+                text4Argb = text4Argb,
+                accentArgb = accentArgb,
+                serifRegular = serifRegular,
+                serifBold = serifBold,
+            )
+
+            RecapCardKind.SUMMARY -> drawSummaryCard(
+                context = context,
+                canvas = canvas,
+                w = w.toFloat(),
+                periodLabel = periodLabel,
+                summary = summary,
+                displayTracks = displayTracks,
+                bgArgb = bgArgb,
+                cardArgb = cardArgb,
+                borderArgb = borderArgb,
+                text1Argb = text1Argb,
+                text4Argb = text4Argb,
+                accentArgb = accentArgb,
+                serifRegular = serifRegular,
+                serifBold = serifBold,
+            )
+        }
+
+        // Divider + Small App Logo Watermark Footer
+        val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderArgb
+            strokeWidth = 2f
+        }
+        canvas.drawLine(72f, h - 148f, w - 72f, h - 148f, divPaint)
+        drawWatermarkFooter(context, canvas, w.toFloat(), h.toFloat(), bgArgb, borderArgb, accentArgb, serifBold)
+
+        bmp
+    }
+
+    suspend fun saveBitmapForShare(
+        context: Context,
+        bitmap: Bitmap,
+        kind: RecapCardKind,
+    ): File = withContext(Dispatchers.IO) {
+        val sharesDir = File(context.cacheDir, "shares").apply { mkdirs() }
+        val outFile = File(sharesDir, "hamzahxvi-recap-${kind.slug}.png")
+        outFile.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        outFile
+    }
+
+    private fun drawTopEditorialAura(canvas: Canvas, w: Float) {
+        val p1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                w * 0.22f, 50f, 480f,
+                intArrayOf(0x38D6C7AE, 0x222F5947, 0x00000000),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w, 520f, p1)
+
+        val p2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                w * 0.82f, 80f, 420f,
+                intArrayOf(0x336B2737, 0x22263B59, 0x00000000),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w, 520f, p2)
+    }
+
+    private fun drawTopSongsCard(
+        context: Context,
+        canvas: Canvas,
+        w: Float,
+        periodLabel: String,
+        displayTracks: List<RankedTrack>,
+        bgArgb: Int,
+        cardArgb: Int,
+        borderArgb: Int,
+        text1Argb: Int,
+        text4Argb: Int,
+        accentArgb: Int,
+        serifRegular: Typeface,
+        serifBold: Typeface,
+    ) {
         val kickerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentArgb
             textSize = 26f
             typeface = serifBold
             letterSpacing = 0.16f
+            textAlign = Paint.Align.CENTER
         }
-        val periodText = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP"
-        canvas.drawText("LISTENING RECAP  ·  $periodText", pad, 108f, kickerPaint)
+        canvas.drawText(periodLabel, w / 2f, 165f, kickerPaint)
 
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val headingPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = text1Argb
-            textSize = 62f
-            typeface = serifRegular
+            textSize = 68f
+            typeface = serifBold
+            textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("My Listening Journal", pad, 182f, titlePaint)
+        canvas.drawText("My Top Songs", w / 2f, 250f, headingPaint)
 
-        // 3. Elevated Minutes Listened Card
-        val cardTop = 224f
-        val cardBottom = 694f
-        val cardRect = RectF(pad, cardTop, w - pad, cardBottom)
         val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardArgb }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = borderArgb
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-        }
-        canvas.drawRoundRect(cardRect, 34f, 34f, cardPaint)
-        canvas.drawRoundRect(cardRect, 34f, 34f, borderPaint)
+        val top5 = displayTracks.take(5)
+        val padX = 76f
+        var y = 335f
 
-        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = text4Argb
-            textSize = 30f
-            typeface = serifRegular
-        }
-        canvas.drawText("Minutes Listened", pad + 40f, cardTop + 62f, subPaint)
+        top5.forEachIndexed { idx, item ->
+            val artSize = if (idx == 0) 224f else 192f
+            val rowH = artSize + 36f
+            val rect = RectF(padX, y, w - padX, y + rowH)
+            canvas.drawRoundRect(rect, 24f, 24f, cardPaint)
+            canvas.drawRoundRect(
+                rect, 24f, 24f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (idx == 0) accentArgb else borderArgb
+                    style = Paint.Style.STROKE
+                    strokeWidth = if (idx == 0) 2.5f else 1.8f
+                },
+            )
 
-        val metricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = text1Argb
-            textSize = 76f
-            typeface = serifBold
-        }
-        val metricStr = "${summary.totalMinutes} min"
-        canvas.drawText(metricStr, pad + 40f, cardTop + 148f, metricPaint)
-
-        val deltaStr = if (summary.percentDelta >= 0) "+${summary.percentDelta}%" else "${summary.percentDelta}%"
-        val metricWidth = metricPaint.measureText(metricStr)
-        val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF4F8A6E.toInt()
-            textSize = 26f
-            typeface = serifBold
-        }
-        val badgeW = badgePaint.measureText(deltaStr) + 32f
-        val badgeRect = RectF(pad + 60f + metricWidth, cardTop + 104f, pad + 60f + metricWidth + badgeW, cardTop + 146f)
-        canvas.drawRoundRect(badgeRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgArgb })
-        canvas.drawRoundRect(badgeRect, 12f, 12f, borderPaint)
-        canvas.drawText(deltaStr, badgeRect.left + 16f, badgeRect.bottom - 12f, badgePaint)
-
-        // Sparkline inside the card
-        val chartLeft = pad + 56f
-        val chartRight = w - pad - 56f
-        val chartTop = cardTop + 218f
-        val chartBottom = cardBottom - 90f
-        val maxVal = maxOf(10, summary.buckets.maxOfOrNull { it.minutes } ?: 10)
-        val buckets = summary.buckets
-        if (buckets.isNotEmpty()) {
-            val pts = buckets.mapIndexed { i, b ->
-                val x = chartLeft + (i.toFloat() / (buckets.size - 1).coerceAtLeast(1)) * (chartRight - chartLeft)
-                val ratio = (b.minutes.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
-                val y = chartTop + (1f - ratio) * (chartBottom - chartTop)
-                x to y
-            }
-            val linePath = Path().apply {
-                moveTo(pts.first().first, pts.first().second)
-                for (i in 0 until pts.size - 1) {
-                    val p0 = pts[maxOf(0, i - 1)]
-                    val p1 = pts[i]
-                    val p2 = pts[i + 1]
-                    val p3 = pts[minOf(pts.lastIndex, i + 2)]
-                    val cp1x = p1.first + (p2.first - p0.first) / 6f
-                    val cp1y = (p1.second + (p2.second - p0.second) / 6f).coerceIn(chartTop, chartBottom)
-                    val cp2x = p2.first - (p3.first - p1.first) / 6f
-                    val cp2y = (p2.second - (p3.second - p1.second) / 6f).coerceIn(chartTop, chartBottom)
-                    cubicTo(cp1x, cp1y, cp2x, cp2y, p2.first, p2.second)
-                }
-            }
-            val areaPath = Path(linePath).apply {
-                lineTo(pts.last().first, chartBottom + 16f)
-                lineTo(pts.first().first, chartBottom + 16f)
-                close()
-            }
-            val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, chartTop, 0f, chartBottom + 16f,
-                    intArrayOf(0x40D6C7AE, 0x142F5947, 0x00000000),
-                    null,
-                    Shader.TileMode.CLAMP,
-                )
-            }
-            canvas.drawPath(areaPath, areaPaint)
-
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 6f
-                strokeCap = Paint.Cap.ROUND
-                shader = LinearGradient(chartLeft, 0f, chartRight, 0f, SPARKLINE_HEX, null, Shader.TileMode.CLAMP)
-            }
-            canvas.drawPath(linePath, strokePaint)
-
-            val lblPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = text5Argb
-                textSize = 24f
-                typeface = serifRegular
-                textAlign = Paint.Align.CENTER
-            }
-            val peakPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFD6C7AE.toInt()
-                textSize = 25f
-                typeface = serifBold
-                textAlign = Paint.Align.CENTER
-            }
-            pts.forEachIndexed { idx, (px, py) ->
-                val isPeak = idx == summary.peakIndex && buckets[idx].minutes > 0
-                if (isPeak) {
-                    canvas.drawText("${buckets[idx].minutes}m", px, py - 24f, peakPaint)
-                }
-                canvas.drawCircle(px, py, if (isPeak) 15f else 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardArgb })
-                canvas.drawCircle(px, py, if (isPeak) 10.5f else 8.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SPARKLINE_HEX[idx % SPARKLINE_HEX.size] })
-                canvas.drawText(buckets[idx].label, px, chartBottom + 48f, lblPaint)
-            }
-        }
-
-        // Flush 7-Segment Mix Bar at bottom of Analytics Card
-        canvas.save()
-        val clipCard = Path().apply { addRoundRect(cardRect, 34f, 34f, Path.Direction.CW) }
-        canvas.clipPath(clipCard)
-        val segW = contentW / 7f
-        for (i in 0 until 7) {
-            val sx = pad + i * segW
-            canvas.drawRect(sx, cardBottom - 16f, sx + segW + 1f, cardBottom, Paint().apply { color = MIX_BAR_HEX[i] })
-        }
-        canvas.restore()
-
-        // 4. Most Listened Tracks Heading
-        val sectionY = cardBottom + 80f
-        val sectionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = text1Argb
-            textSize = 44f
-            typeface = serifRegular
-        }
-        canvas.drawText("Most Listened Tracks", pad, sectionY, sectionPaint)
-
-        // 5. #1 Primary Featured Hero Track
-        val primary = displayTracks.firstOrNull()
-        val heroTop = sectionY + 28f
-        val heroBottom = heroTop + 290f
-        if (primary != null) {
-            val heroRect = RectF(pad, heroTop, w - pad, heroBottom)
-            canvas.drawRoundRect(heroRect, 28f, 28f, cardPaint)
-            canvas.drawRoundRect(heroRect, 28f, 28f, borderPaint)
-
-            val artSize = 226f
-            val artRect = RectF(pad + 32f, heroTop + 32f, pad + 32f + artSize, heroTop + 32f + artSize)
-            val artBmp = loadTrackBitmap(context, primary.track, 320)
-            drawRoundedArtwork(canvas, artBmp, artRect, 22f, bgArgb, borderArgb)
-
-            val textX = artRect.right + 34f
-            val maxTextW = (w - pad - 32f) - textX
+            canvas.save()
+            val clip = Path().apply { addRoundRect(rect, 24f, 24f, Path.Direction.CW) }
+            canvas.clipPath(clip)
 
             val rankPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accentArgb
-                textSize = 26f
+                color = if (idx == 0) accentArgb else text4Argb
+                textSize = if (idx == 0) 50f else 40f
                 typeface = serifBold
-                letterSpacing = 0.12f
+                textAlign = Paint.Align.CENTER
             }
-            canvas.drawText("#01  ·  TOP TRACK", textX, heroTop + 76f, rankPaint)
+            canvas.drawText("${idx + 1}", padX + 46f, y + rowH / 2f + 16f, rankPaint)
 
-            val heroTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val artX = padX + 94f
+            val artY = y + 18f
+            val artRect = RectF(artX, artY, artX + artSize, artY + artSize)
+            val artBmp = loadTrackBitmap(context, item.track, 320)
+            drawRoundedArtwork(canvas, artBmp, artRect, 16f, bgArgb, borderArgb)
+
+            val textX = artX + artSize + 32f
+            val maxTextW = (w - padX - 28f) - textX
+
+            val tPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = text1Argb
-                textSize = 42f
+                textSize = if (idx == 0) 40f else 34f
                 typeface = serifBold
             }
-            val heroTitle = TextUtils.ellipsize(primary.track.title, heroTitlePaint, maxTextW, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(heroTitle, textX, heroTop + 138f, heroTitlePaint)
+            val ellTitle = TextUtils.ellipsize(item.track.title, tPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellTitle, textX, y + rowH / 2f - 10f, tPaint)
 
-            val heroArtistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val aPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = text4Argb
-                textSize = 30f
+                textSize = 28f
                 typeface = serifRegular
             }
-            val heroArtist = TextUtils.ellipsize(primary.track.artist, heroArtistPaint, maxTextW, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(heroArtist, textX, heroTop + 186f, heroArtistPaint)
+            val ellArtist = TextUtils.ellipsize(item.track.artist, aPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellArtist, textX, y + rowH / 2f + 34f, aPaint)
 
-            if (primary.minutes > 0) {
-                val minsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = text3Argb
-                    textSize = 26f
-                    typeface = serifBold
-                }
-                canvas.drawText("${primary.minutes} min listened", textX, heroTop + 240f, minsPaint)
-            }
-        }
-
-        // 6. #2, #3, #4 Three Secondary Smaller Cards
-        val secondary = displayTracks.drop(1).take(3)
-        val secTop = heroBottom + 26f
-        val secBottom = secTop + 422f
-        if (secondary.isNotEmpty()) {
-            val gap = 22f
-            val colW = (contentW - gap * 2) / 3f
-            secondary.forEachIndexed { i, item ->
-                val left = pad + i * (colW + gap)
-                val rect = RectF(left, secTop, left + colW, secBottom)
-                canvas.drawRoundRect(rect, 24f, 24f, cardPaint)
-                canvas.drawRoundRect(rect, 24f, 24f, borderPaint)
-
-                canvas.save()
-                val cardClip = Path().apply { addRoundRect(rect, 24f, 24f, Path.Direction.CW) }
-                canvas.clipPath(cardClip)
-
-                val thumbPad = 18f
-                val thumbSize = colW - thumbPad * 2
-                val thumbRect = RectF(
-                    left + thumbPad,
-                    secTop + thumbPad,
-                    left + thumbPad + thumbSize,
-                    secTop + thumbPad + thumbSize,
-                )
-                val thumbBmp = loadTrackBitmap(context, item.track, 240)
-                drawRoundedArtwork(canvas, thumbBmp, thumbRect, 16f, bgArgb, borderArgb)
-
-                val rPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            if (item.minutes > 0) {
+                val mPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accentArgb
-                    textSize = 22f
+                    textSize = 23f
                     typeface = serifBold
                 }
-                canvas.drawText("#0${i + 2}", left + thumbPad, thumbRect.bottom + 36f, rPaint)
-
-                val tPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = text1Argb
-                    textSize = 25f
-                    typeface = serifBold
-                }
-                val ellTitle = TextUtils.ellipsize(item.track.title, tPaint, thumbSize, TextUtils.TruncateAt.END).toString()
-                canvas.drawText(ellTitle, left + thumbPad, thumbRect.bottom + 72f, tPaint)
-
-                val aPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = text4Argb
-                    textSize = 21f
-                    typeface = serifRegular
-                }
-                val ellArtist = TextUtils.ellipsize(item.track.artist, aPaint, thumbSize, TextUtils.TruncateAt.END).toString()
-                canvas.drawText(ellArtist, left + thumbPad, thumbRect.bottom + 104f, aPaint)
-
-                canvas.restore()
+                canvas.drawText("${item.minutes} min", textX, y + rowH / 2f + 72f, mPaint)
             }
+
+            canvas.restore()
+            y += rowH + 24f
+        }
+    }
+
+    private fun drawTopArtistsCard(
+        context: Context,
+        canvas: Canvas,
+        w: Float,
+        periodLabel: String,
+        artists: List<RankedArtist>,
+        bgArgb: Int,
+        cardArgb: Int,
+        borderArgb: Int,
+        text1Argb: Int,
+        text4Argb: Int,
+        accentArgb: Int,
+        serifRegular: Typeface,
+        serifBold: Typeface,
+    ) {
+        val kickerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentArgb
+            textSize = 26f
+            typeface = serifBold
+            letterSpacing = 0.16f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(periodLabel, w / 2f, 145f, kickerPaint)
+
+        val headingPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = text1Argb
+            textSize = 68f
+            typeface = serifBold
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("My Top Artists", w / 2f, 230f, headingPaint)
+
+        fun drawArtistTile(idx: Int, x: Float, y: Float, cw: Float, ch: Float) {
+            val item = artists.getOrNull(idx) ?: return
+            val rect = RectF(x, y, x + cw, y + ch)
+            val accentCol = CARD_ACCENTS[idx % CARD_ACCENTS.size]
+
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(x, y, x, y + ch, cardArgb, bgArgb, Shader.TileMode.CLAMP)
+            }
+            canvas.drawRoundRect(rect, 30f, 30f, bgPaint)
+            canvas.drawRoundRect(
+                rect, 30f, 30f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentCol
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.5f
+                },
+            )
+
+            canvas.save()
+            val clip = Path().apply { addRoundRect(rect, 30f, 30f, Path.Direction.CW) }
+            canvas.clipPath(clip)
+
+            // Top accent ribbon
+            canvas.drawRect(x, y, x + cw, y + 10f, Paint().apply { color = accentCol })
+
+            // Circular artist/track artwork
+            val diam = minOf(cw - 64f, ch * 0.50f)
+            val cx = x + cw / 2f
+            val cy = y + 36f + diam / 2f
+            val artBmp = item.sampleTrack?.let { loadTrackBitmap(context, it, 280) }
+            drawCircularArtwork(canvas, artBmp, cx, cy, diam / 2f, bgArgb, borderArgb)
+
+            val isWide = cw > 340f
+            val textTop = cy + diam / 2f + 42f
+            val rankPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentArgb
+                textSize = if (isWide) 22f else 18f
+                typeface = serifBold
+            }
+            canvas.drawText("#0${idx + 1} TOP ARTIST", x + 24f, textTop, rankPaint)
+
+            val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = text1Argb
+                textSize = if (isWide) 36f else 28f
+                typeface = serifBold
+            }
+            val ellName = TextUtils.ellipsize(item.artist, namePaint, cw - 48f, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellName, x + 24f, textTop + 44f, namePaint)
+
+            val minPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = text4Argb
+                textSize = if (isWide) 23f else 19f
+                typeface = serifRegular
+            }
+            val minLabel = if (item.minutes > 0) "${item.minutes} min listened" else "Featured Artist"
+            canvas.drawText(minLabel, x + 24f, y + ch - 26f, minPaint)
+
+            canvas.restore()
         }
 
-        // 7. Small App Logo Watermark Footer
-        val wmY = h - 68f
-        val logoSize = 48f
-        val logoBmp = BitmapFactory.decodeResource(context.resources, R.drawable.app_logo_mark)
-        val wmTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val padX = 72f
+        val row1Gap = 28f
+        val row1W = (w - padX * 2f - row1Gap) / 2f
+        val row1H = 470f
+        drawArtistTile(0, padX, 290f, row1W, row1H)
+        drawArtistTile(1, padX + row1W + row1Gap, 290f, row1W, row1H)
+
+        val row2Gap = 20f
+        val row2W = (w - padX * 2f - row2Gap * 2f) / 3f
+        val row2H = 400f
+        val row2Y = 290f + row1H + 26f
+        drawArtistTile(2, padX, row2Y, row2W, row2H)
+        drawArtistTile(3, padX + row2W + row2Gap, row2Y, row2W, row2H)
+        drawArtistTile(4, padX + (row2W + row2Gap) * 2f, row2Y, row2W, row2H)
+
+        // Ranked 1..5 list below cards
+        var listY = row2Y + row2H + 88f
+        val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = text4Argb
-            textSize = 26f
+            textSize = 34f
+            typeface = serifBold
+        }
+        artists.take(5).forEachIndexed { idx, a ->
+            canvas.drawText("${idx + 1}", 290f, listY, numPaint)
+            val aPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (idx == 0) accentArgb else text1Argb
+                textSize = 36f
+                typeface = serifBold
+            }
+            val ell = TextUtils.ellipsize(a.artist, aPaint, 520f, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ell, 348f, listY, aPaint)
+            listY += 66f
+        }
+    }
+
+    private fun drawSummaryCard(
+        context: Context,
+        canvas: Canvas,
+        w: Float,
+        periodLabel: String,
+        summary: AnalyticsSummary,
+        displayTracks: List<RankedTrack>,
+        bgArgb: Int,
+        cardArgb: Int,
+        borderArgb: Int,
+        text1Argb: Int,
+        text4Argb: Int,
+        accentArgb: Int,
+        serifRegular: Typeface,
+        serifBold: Typeface,
+    ) {
+        val padX = 80f
+        val heroSize = 680f
+        val heroX = (w - heroSize) / 2f
+        val heroY = 130f
+
+        val heroTrack = summary.topArtists.firstOrNull()?.sampleTrack ?: displayTracks.firstOrNull()?.track
+        val heroBmp = heroTrack?.let { loadTrackBitmap(context, it, 512) }
+        val heroRect = RectF(heroX, heroY, heroX + heroSize, heroY + heroSize)
+        drawRoundedArtwork(canvas, heroBmp, heroRect, 36f, cardArgb, accentArgb)
+
+        val periodPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentArgb
+            textSize = 24f
+            typeface = serifBold
+            letterSpacing = 0.14f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("LISTENING SUMMARY  ·  $periodLabel", w / 2f, heroY + heroSize + 64f, periodPaint)
+
+        val colTop = heroY + heroSize + 140f
+        val leftX = padX
+        val rightX = w / 2f + 24f
+        val colMaxW = w / 2f - padX - 36f
+
+        val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = text4Argb
+            textSize = 28f
             typeface = serifRegular
         }
-        val wmLabel = "hamzahxvi music player"
-        val wmLabelW = wmTextPaint.measureText(wmLabel)
-        val totalWmW = logoSize + 16f + wmLabelW
-        val wmStartX = (w - totalWmW) / 2f
+        canvas.drawText("Top Artists", leftX, colTop, labelPaint)
+        canvas.drawText("Top Songs", rightX, colTop, labelPaint)
 
+        val rankPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentArgb
+            textSize = 34f
+            typeface = serifBold
+        }
+        val itemPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = text1Argb
+            textSize = 34f
+            typeface = serifBold
+        }
+
+        val artists5 = summary.topArtists.take(5)
+        val songs5 = displayTracks.take(5)
+        for (i in 0 until 5) {
+            val rowY = colTop + 62f + i * 62f
+            artists5.getOrNull(i)?.let { a ->
+                canvas.drawText("${i + 1}", leftX, rowY, rankPaint)
+                val ell = TextUtils.ellipsize(a.artist, itemPaint, colMaxW - 44f, TextUtils.TruncateAt.END).toString()
+                canvas.drawText(ell, leftX + 42f, rowY, itemPaint)
+            }
+            songs5.getOrNull(i)?.let { s ->
+                canvas.drawText("${i + 1}", rightX, rowY, rankPaint)
+                val ell = TextUtils.ellipsize(s.track.title, itemPaint, colMaxW - 44f, TextUtils.TruncateAt.END).toString()
+                canvas.drawText(ell, rightX + 42f, rowY, itemPaint)
+            }
+        }
+
+        val metricsY = colTop + 430f
+        canvas.drawText("Minutes Listened", leftX, metricsY, labelPaint)
+        canvas.drawText("Top Genre", rightX, metricsY, labelPaint)
+
+        val bigNumPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = text1Argb
+            textSize = 74f
+            typeface = serifBold
+        }
+        val formattedMins = NumberFormat.getIntegerInstance(Locale.US).format(summary.totalMinutes)
+        canvas.drawText(formattedMins, leftX, metricsY + 86f, bigNumPaint)
+
+        val genrePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentArgb
+            textSize = 50f
+            typeface = serifBold
+        }
+        val genreLines = wrapTwoLines(summary.topGenre.ifBlank { "Eclectic" }, genrePaint, colMaxW)
+        genreLines.forEachIndexed { idx, line ->
+            canvas.drawText(line, rightX, metricsY + 68f + idx * 60f, genrePaint)
+        }
+    }
+
+    private fun wrapTwoLines(text: String, paint: TextPaint, maxW: Float): List<String> {
+        if (paint.measureText(text) <= maxW) return listOf(text)
+        val words = text.split(Regex("""\s+"""))
+        if (words.size <= 1) {
+            return listOf(TextUtils.ellipsize(text, paint, maxW, TextUtils.TruncateAt.END).toString())
+        }
+        var line1 = ""
+        var idx = 0
+        while (idx < words.size) {
+            val cand = if (line1.isEmpty()) words[idx] else "$line1 ${words[idx]}"
+            if (paint.measureText(cand) <= maxW) {
+                line1 = cand
+                idx++
+            } else {
+                break
+            }
+        }
+        if (line1.isEmpty()) {
+            return listOf(TextUtils.ellipsize(text, paint, maxW, TextUtils.TruncateAt.END).toString())
+        }
+        val rest = words.drop(idx).joinToString(" ")
+        return listOf(line1, TextUtils.ellipsize(rest, paint, maxW, TextUtils.TruncateAt.END).toString())
+    }
+
+    private fun drawWatermarkFooter(
+        context: Context,
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        bgArgb: Int,
+        borderArgb: Int,
+        accentArgb: Int,
+        serifBold: Typeface,
+    ) {
+        val pad = 72f
+        val footY = h - 78f
+        val logoSize = 56f
+        val logoBmp = BitmapFactory.decodeResource(context.resources, R.drawable.app_logo_mark)
         if (logoBmp != null) {
-            val logoRect = RectF(wmStartX, wmY - logoSize + 10f, wmStartX + logoSize, wmY + 10f)
-            drawRoundedArtwork(canvas, logoBmp, logoRect, 10f, bgArgb, borderArgb)
+            val logoRect = RectF(pad, footY - 46f, pad + logoSize, footY - 46f + logoSize)
+            drawRoundedArtwork(canvas, logoBmp, logoRect, 14f, bgArgb, borderArgb)
         }
-        canvas.drawText(wmLabel, wmStartX + logoSize + 16f, wmY - 4f, wmTextPaint)
 
-        // Save PNG into FileProvider-shared cache directory
-        val sharesDir = File(context.cacheDir, "shares").apply { mkdirs() }
-        val outFile = File(sharesDir, "hamzahxvi-recap.png")
-        outFile.outputStream().use { out ->
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val wmPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentArgb
+            textSize = 24f
+            typeface = serifBold
+            letterSpacing = 0.08f
+            textAlign = Paint.Align.RIGHT
         }
-        bmp.recycle()
-        outFile
+        canvas.drawText("HAMZAHXVI MUSIC PLAYER", w - pad, footY - 10f, wmPaint)
     }
 
     private fun loadTrackBitmap(context: Context, track: Track, maxPx: Int): Bitmap? {
@@ -389,7 +577,6 @@ object RecapShareHelper {
         canvas.clipPath(clip)
         canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fallbackBg })
         if (bmp != null && !bmp.isRecycled) {
-            // Center-crop source rect
             val srcW = bmp.width
             val srcH = bmp.height
             val side = minOf(srcW, srcH)
@@ -399,14 +586,48 @@ object RecapShareHelper {
             canvas.drawBitmap(bmp, srcRect, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }
         canvas.restore()
+
         canvas.drawRoundRect(
-            rect,
-            radius,
-            radius,
+            rect, radius, radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = borderColor
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
+            },
+        )
+    }
+
+    private fun drawCircularArtwork(
+        canvas: Canvas,
+        bmp: Bitmap?,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        fallbackBg: Int,
+        borderColor: Int,
+    ) {
+        val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.save()
+        val clip = Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
+        canvas.clipPath(clip)
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fallbackBg })
+        if (bmp != null && !bmp.isRecycled) {
+            val srcW = bmp.width
+            val srcH = bmp.height
+            val side = minOf(srcW, srcH)
+            val left = (srcW - side) / 2
+            val top = (srcH - side) / 2
+            val srcRect = Rect(left, top, left + side, top + side)
+            canvas.drawBitmap(bmp, srcRect, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        }
+        canvas.restore()
+
+        canvas.drawCircle(
+            cx, cy, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = borderColor
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
             },
         )
     }
@@ -420,22 +641,24 @@ object RecapShareHelper {
         val baseIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "My Listening Recap · hamzahxvi music player")
+            putExtra(Intent.EXTRA_TEXT, RECAP_SHARE_CAPTION)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-
         if (preferWhatsApp) {
-            for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
-                val waIntent = Intent(baseIntent).setPackage(pkg)
+            val waIntent = Intent(baseIntent).setPackage("com.whatsapp")
+            try {
+                context.startActivity(waIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                val waBiz = Intent(baseIntent).setPackage("com.whatsapp.w4b")
                 try {
-                    context.startActivity(waIntent)
+                    context.startActivity(waBiz)
                     return
                 } catch (_: ActivityNotFoundException) {
+                    // Fall through to system share sheet
                 }
             }
         }
-
-        val chooser = Intent.createChooser(baseIntent, "Share Listening Recap")
-        context.startActivity(chooser)
+        context.startActivity(Intent.createChooser(baseIntent, "Share Listening Recap"))
     }
 }

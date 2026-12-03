@@ -216,12 +216,13 @@ fun HamzahxviApp(
                         showNowPlaying = false
                     }
                 },
-                onSave = { title, artist, album, coverUri, removeCover, lyrics ->
+                onSave = { title, artist, album, genre, coverUri, removeCover, lyrics ->
                     viewModel.saveTrackDetails(
                         relativeKey = editT.relativeKey,
                         title = title,
                         artist = artist,
                         album = album,
+                        genre = genre,
                         newCoverUri = coverUri,
                         removeCover = removeCover,
                         lyrics = lyrics,
@@ -520,12 +521,13 @@ fun HamzahxviApp(
                 viewModel.deleteTrack(editT)
                 editingTrack = null
             },
-            onSave = { title, artist, album, coverUri, removeCover, lyrics ->
+            onSave = { title, artist, album, genre, coverUri, removeCover, lyrics ->
                 viewModel.saveTrackDetails(
                     relativeKey = editT.relativeKey,
                     title = title,
                     artist = artist,
                     album = album,
+                    genre = genre,
                     newCoverUri = coverUri,
                     removeCover = removeCover,
                     lyrics = lyrics,

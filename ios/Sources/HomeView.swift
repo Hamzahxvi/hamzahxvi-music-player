@@ -18,12 +18,33 @@ struct RankedTrackItem: Identifiable {
     let seconds: Double
 }
 
+struct RankedArtistItem: Identifiable {
+    var id: String { artist }
+    let artist: String
+    let minutes: Int
+    let seconds: Double
+    let sampleTrack: Track?
+}
+
+enum RecapCardKind: String, CaseIterable, Identifiable {
+    case topSongs = "My Top Songs"
+    case topArtists = "My Top Artists"
+    case summary = "Summary"
+
+    var id: String { rawValue }
+}
+
+let recapShareCaption =
+    "My Listening Recap in Hamzahxvi Music Player. Download https://github.com/Hamzahxvi/hamzahxvi-music-player"
+
 struct ListeningAnalyticsSummary {
     let totalMinutes: Int
     let percentDelta: Int
     let buckets: [ChartBucket]
     let peakIndex: Int
     let topTracks: [RankedTrackItem]
+    let topArtists: [RankedArtistItem]
+    let topGenre: String
 }
 
 private let sparklineDotColors: [Color] = [
@@ -145,12 +166,78 @@ func computeListeningSummary(
         }
         .prefix(10)
 
+    var artistTotals: [String: Double] = [:]
+    var artistBestTrack: [String: (Double, Track)] = [:]
+    var genreTotals: [String: Double] = [:]
+
+    for (key, sec) in trackSecs {
+        guard let t = trackMap[key] else { continue }
+        let name = t.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveName = name.isEmpty ? "Unknown Artist" : name
+        artistTotals[effectiveName, default: 0] += sec
+        if let prev = artistBestTrack[effectiveName] {
+            if sec > prev.0 { artistBestTrack[effectiveName] = (sec, t) }
+        } else {
+            artistBestTrack[effectiveName] = (sec, t)
+        }
+        let g = t.genre.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !g.isEmpty {
+            genreTotals[g, default: 0] += sec
+        }
+    }
+
+    let topArtists: [RankedArtistItem]
+    if !artistTotals.isEmpty {
+        topArtists = artistTotals
+            .sorted { $0.value > $1.value }
+            .prefix(5)
+            .map { name, sec in
+                RankedArtistItem(
+                    artist: name,
+                    minutes: max(1, Int((sec / 60.0).rounded())),
+                    seconds: sec,
+                    sampleTrack: artistBestTrack[name]?.1
+                )
+            }
+    } else {
+        var counts: [String: (Int, Track)] = [:]
+        for t in tracks {
+            let name = t.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name != "Unknown Artist" else { continue }
+            if let prev = counts[name] {
+                counts[name] = (prev.0 + 1, prev.1)
+            } else {
+                counts[name] = (1, t)
+            }
+        }
+        topArtists = counts
+            .sorted { $0.value.0 > $1.value.0 }
+            .prefix(5)
+            .map { name, pair in
+                RankedArtistItem(artist: name, minutes: 0, seconds: 0, sampleTrack: pair.1)
+            }
+    }
+
+    let topGenre: String
+    if let bestG = genreTotals.max(by: { $0.value < $1.value })?.key {
+        topGenre = bestG
+    } else {
+        var libGenres: [String: Int] = [:]
+        for t in tracks {
+            let g = t.genre.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !g.isEmpty { libGenres[g, default: 0] += 1 }
+        }
+        topGenre = libGenres.max(by: { $0.value < $1.value })?.key ?? "Eclectic"
+    }
+
     return ListeningAnalyticsSummary(
         totalMinutes: totalMin,
         percentDelta: delta,
         buckets: buckets,
         peakIndex: peakIdx,
-        topTracks: Array(topTracks)
+        topTracks: Array(topTracks),
+        topArtists: topArtists,
+        topGenre: topGenre
     )
 }
 
@@ -158,6 +245,8 @@ struct HomeOverviewView: View {
     @ObservedObject var vm: LibraryViewModel
     @Environment(\.openURL) private var openURL
     @State private var period: AnalyticsPeriod = .week
+    @State private var showSharePicker = false
+    @State private var selectedRecapCard: RecapCardKind = .summary
     @State private var renderingShare = false
     @State private var shareImage: UIImage? = nil
     @State private var showActivitySheet = false
@@ -165,7 +254,7 @@ struct HomeOverviewView: View {
     var body: some View {
         let summary = computeListeningSummary(log: vm.listeningLog, tracks: vm.visibleTracks, period: period)
         let displayTracks: [RankedTrackItem] = summary.topTracks.isEmpty
-            ? vm.visibleTracks.prefix(4).map { RankedTrackItem(track: $0, minutes: 0, seconds: 0) }
+            ? vm.visibleTracks.prefix(5).map { RankedTrackItem(track: $0, minutes: 0, seconds: 0) }
             : summary.topTracks
         let primaryTrack = displayTracks.first
         let secondaryTracks = Array(displayTracks.dropFirst().prefix(3))
@@ -231,12 +320,13 @@ struct HomeOverviewView: View {
                     }
                     Spacer()
                     Button {
-                        renderAndShareRecap(summary: summary, displayTracks: displayTracks)
+                        showSharePicker = true
+                        renderRecapPreview(kind: selectedRecapCard, summary: summary, displayTracks: displayTracks)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text(renderingShare ? "Preparing..." : "Share Recap")
+                            Text("Share Recap")
                                 .font(.system(size: 11, weight: .semibold))
                         }
                         .foregroundColor(AppTheme.slate100)
@@ -530,30 +620,116 @@ struct HomeOverviewView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .sheet(isPresented: $showSharePicker) {
+            NavigationStack {
+                VStack(spacing: 14) {
+                    // 3 Selectable Recap Card Pills
+                    HStack(spacing: 6) {
+                        ForEach(RecapCardKind.allCases) { kind in
+                            let selected = selectedRecapCard == kind
+                            Button {
+                                selectedRecapCard = kind
+                                renderRecapPreview(kind: kind, summary: summary, displayTracks: displayTracks)
+                            } label: {
+                                Text(kind.rawValue)
+                                    .font(.system(size: 11, weight: selected ? .bold : .medium))
+                                    .foregroundColor(selected ? AppTheme.slate950 : AppTheme.slate300)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(selected ? AppTheme.teal500 : AppTheme.slate900)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .stroke(selected ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
+                                    )
+                                    .cornerRadius(8)
+                            }
+                        }
+                    }
+
+                    // Visual Preview Image before sharing
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(AppTheme.slate900)
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.slate800, lineWidth: 1))
+                        if let img = shareImage {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFit()
+                                .cornerRadius(10)
+                                .padding(8)
+                        }
+                        if renderingShare {
+                            ProgressView()
+                                .tint(AppTheme.teal400)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: 420)
+
+                    Button {
+                        showSharePicker = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            if shareImage != nil { showActivitySheet = true }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text("Share to WhatsApp & Apps")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        .foregroundColor(Color(hex: 0x0A140D))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color(hex: 0x25D366))
+                        .cornerRadius(10)
+                    }
+                    .disabled(shareImage == nil || renderingShare)
+                }
+                .padding(16)
+                .background(AppTheme.slate950)
+                .navigationTitle("Share Listening Recap")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { showSharePicker = false }
+                            .foregroundColor(AppTheme.slate400)
+                    }
+                }
+            }
+            .editorialFontEverywhere()
+            .preferredColorScheme(AppTheme.isLight ? .light : .dark)
+        }
         .sheet(isPresented: $showActivitySheet) {
             if let img = shareImage {
-                ActivityShareSheet(items: [img, "My Listening Recap · hamzahxvi music player"])
+                ActivityShareSheet(items: [img, recapShareCaption])
             }
         }
     }
 
     @MainActor
-    private func renderAndShareRecap(summary: ListeningAnalyticsSummary, displayTracks: [RankedTrackItem]) {
-        guard !renderingShare else { return }
+    private func renderRecapPreview(
+        kind: RecapCardKind,
+        summary: ListeningAnalyticsSummary,
+        displayTracks: [RankedTrackItem]
+    ) {
         renderingShare = true
         Task {
-            let topFour = Array(displayTracks.prefix(4))
+            var tracksToLoad: [Track] = Array(displayTracks.prefix(5)).map(\.track)
+            for a in summary.topArtists.prefix(5) {
+                if let st = a.sampleTrack { tracksToLoad.append(st) }
+            }
             var artMap: [String: UIImage] = [:]
-            for item in topFour {
-                if let custom = item.track.customCoverURL, let img = UIImage(contentsOfFile: custom.path) {
-                    artMap[item.track.relativeKey] = img
-                } else if let img = await EmbeddedTagReader.shared.loadAlbumArt(for: item.track.fileURL, maxPixelSize: 256) {
-                    artMap[item.track.relativeKey] = img
+            for t in tracksToLoad {
+                if artMap[t.relativeKey] != nil { continue }
+                if let custom = t.customCoverURL, let img = UIImage(contentsOfFile: custom.path) {
+                    artMap[t.relativeKey] = img
+                } else if let img = await EmbeddedTagReader.shared.loadAlbumArt(for: t.fileURL, maxPixelSize: 320) {
+                    artMap[t.relativeKey] = img
                 }
             }
             let poster = RecapPosterView(
+                kind: kind,
                 summary: summary,
-                tracks: topFour,
+                tracks: Array(displayTracks.prefix(5)),
                 artMap: artMap,
                 period: period
             )
@@ -561,9 +737,6 @@ struct HomeOverviewView: View {
             renderer.scale = 3.0
             shareImage = renderer.uiImage
             renderingShare = false
-            if shareImage != nil {
-                showActivitySheet = true
-            }
         }
     }
 
@@ -581,137 +754,245 @@ struct HomeOverviewView: View {
 }
 
 struct RecapPosterView: View {
+    let kind: RecapCardKind
     let summary: ListeningAnalyticsSummary
     let tracks: [RankedTrackItem]
     let artMap: [String: UIImage]
     let period: AnalyticsPeriod
 
     var body: some View {
-        let primary = tracks.first
-        let secondary = Array(tracks.dropFirst().prefix(3))
+        let periodLabel = period == .week ? "WEEKLY RECAP" : "MONTHLY RECAP"
+        let accents: [Color] = [
+            Color(hex: 0xD6C7AE),
+            Color(hex: 0x9E9173),
+            Color(hex: 0x2F5947),
+            Color(hex: 0x263B59),
+            Color(hex: 0x6B2737),
+        ]
 
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("LISTENING RECAP · \(period == .week ? "WEEKLY" : "MONTHLY")")
-                    .font(.system(size: 10, weight: .bold, design: .serif))
-                    .tracking(1.6)
-                    .foregroundColor(AppTheme.teal400)
-                Text("My Listening Journal")
-                    .font(.system(size: 24, weight: .regular, design: .serif))
-                    .foregroundColor(AppTheme.slate100)
-            }
-
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Minutes Listened")
-                        .font(.system(size: 13, design: .serif))
-                        .foregroundColor(AppTheme.slate400)
-                    HStack(spacing: 8) {
-                        Text("\(summary.totalMinutes) min")
-                            .font(.system(size: 28, weight: .bold, design: .serif))
-                            .foregroundColor(AppTheme.slate100)
-                        let deltaStr = summary.percentDelta >= 0 ? "+\(summary.percentDelta)%" : "\(summary.percentDelta)%"
-                        Text(deltaStr)
-                            .font(.system(size: 11, weight: .semibold, design: .serif))
-                            .foregroundColor(Color(hex: 0x4F8A6E))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(AppTheme.slate950)
-                            .cornerRadius(6)
-                    }
-                    SmoothTrendSparklineView(buckets: summary.buckets, peakIndex: summary.peakIndex)
-                        .frame(height: 110)
+        VStack(spacing: 16) {
+            switch kind {
+            case .topSongs:
+                VStack(spacing: 4) {
+                    Text(periodLabel)
+                        .font(.system(size: 10, weight: .bold, design: .serif))
+                        .tracking(1.6)
+                        .foregroundColor(AppTheme.teal400)
+                    Text("My Top Songs")
+                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .foregroundColor(AppTheme.slate100)
                 }
-                .padding(14)
+                .padding(.top, 10)
 
-                HStack(spacing: 0) {
-                    ForEach(OLD_MONEY_7_PALETTE) { seg in
-                        Rectangle().fill(seg.color).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(height: 7)
-            }
-            .background(AppTheme.analyticsSurface)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.analyticsBorder, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-
-            Text("Most Listened Tracks")
-                .font(.system(size: 18, design: .serif))
-                .foregroundColor(AppTheme.slate100)
-
-            if let p = primary {
-                HStack(spacing: 12) {
-                    posterArt(for: p.track.relativeKey, size: 76, corner: 10)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("#01 · TOP TRACK")
-                            .font(.system(size: 9, weight: .bold, design: .serif))
-                            .tracking(1.1)
-                            .foregroundColor(AppTheme.teal400)
-                        Text(p.track.title)
-                            .font(.system(size: 16, weight: .bold, design: .serif))
-                            .foregroundColor(AppTheme.slate100)
-                            .lineLimit(2)
-                        Text(p.track.artist)
-                            .font(.system(size: 12, design: .serif))
-                            .foregroundColor(AppTheme.slate400)
-                            .lineLimit(1)
-                        if p.minutes > 0 {
-                            Text("\(p.minutes) min listened")
-                                .font(.system(size: 10, weight: .semibold, design: .serif))
-                                .foregroundColor(AppTheme.slate300)
+                VStack(spacing: 10) {
+                    ForEach(Array(tracks.prefix(5).enumerated()), id: \.element.id) { idx, item in
+                        HStack(spacing: 12) {
+                            Text("\(idx + 1)")
+                                .font(.system(size: idx == 0 ? 18 : 15, weight: .bold, design: .serif))
+                                .foregroundColor(idx == 0 ? AppTheme.teal400 : AppTheme.slate400)
+                                .frame(width: 22)
+                            posterArt(for: item.track.relativeKey, size: idx == 0 ? 66 : 56, corner: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.track.title)
+                                    .font(.system(size: idx == 0 ? 15 : 13, weight: .bold, design: .serif))
+                                    .foregroundColor(AppTheme.slate100)
+                                    .lineLimit(1)
+                                Text(item.track.artist)
+                                    .font(.system(size: 11, design: .serif))
+                                    .foregroundColor(AppTheme.slate400)
+                                    .lineLimit(1)
+                                if item.minutes > 0 {
+                                    Text("\(item.minutes) min")
+                                        .font(.system(size: 10, weight: .semibold, design: .serif))
+                                        .foregroundColor(AppTheme.teal400)
+                                }
+                            }
+                            Spacer()
                         }
-                    }
-                    Spacer()
-                }
-                .padding(12)
-                .background(AppTheme.analyticsSurface)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.teal400.opacity(0.45), lineWidth: 1))
-                .cornerRadius(14)
-            }
-
-            if !secondary.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(Array(secondary.enumerated()), id: \.element.id) { idx, item in
-                        VStack(alignment: .leading, spacing: 5) {
-                            posterArt(for: item.track.relativeKey, size: 84, corner: 8)
-                            Text("#0\(idx + 2)")
-                                .font(.system(size: 9, weight: .bold, design: .serif))
-                                .foregroundColor(AppTheme.teal400)
-                            Text(item.track.title)
-                                .font(.system(size: 11, weight: .semibold, design: .serif))
-                                .foregroundColor(AppTheme.slate100)
-                                .lineLimit(1)
-                            Text(item.track.artist)
-                                .font(.system(size: 9, design: .serif))
-                                .foregroundColor(AppTheme.slate400)
-                                .lineLimit(1)
-                        }
-                        .padding(8)
-                        .frame(maxWidth: .infinity)
+                        .padding(10)
                         .background(AppTheme.analyticsSurface)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.analyticsBorder, lineWidth: 1))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(idx == 0 ? AppTheme.teal400 : AppTheme.analyticsBorder, lineWidth: 1)
+                        )
                         .cornerRadius(12)
                     }
                 }
+
+            case .topArtists:
+                let artists5 = Array(summary.topArtists.prefix(5))
+                VStack(spacing: 4) {
+                    Text(periodLabel)
+                        .font(.system(size: 10, weight: .bold, design: .serif))
+                        .tracking(1.6)
+                        .foregroundColor(AppTheme.teal400)
+                    Text("My Top Artists")
+                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .foregroundColor(AppTheme.slate100)
+                }
+                .padding(.top, 8)
+
+                // Top 2 larger artist cards
+                if !artists5.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(Array(artists5.prefix(2).enumerated()), id: \.element.id) { idx, item in
+                            artistBadgeCard(idx: idx, item: item, accent: accents[idx % accents.count], avatarSize: 72)
+                        }
+                    }
+                }
+                // #3, #4, #5 artist cards
+                if artists5.count > 2 {
+                    HStack(spacing: 8) {
+                        ForEach(Array(artists5.dropFirst(2).prefix(3).enumerated()), id: \.element.id) { offset, item in
+                            let idx = offset + 2
+                            artistBadgeCard(idx: idx, item: item, accent: accents[idx % accents.count], avatarSize: 52)
+                        }
+                    }
+                }
+                // Ranked 1..5 list
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(artists5.enumerated()), id: \.element.id) { idx, a in
+                        HStack(spacing: 10) {
+                            Text("\(idx + 1)")
+                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                .foregroundColor(AppTheme.slate400)
+                                .frame(width: 18)
+                            Text(a.artist)
+                                .font(.system(size: 14, weight: .bold, design: .serif))
+                                .foregroundColor(idx == 0 ? AppTheme.teal400 : AppTheme.slate100)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+
+            case .summary:
+                let heroTrack = summary.topArtists.first?.sampleTrack ?? tracks.first?.track
+                if let ht = heroTrack {
+                    posterArt(for: ht.relativeKey, size: 220, corner: 16)
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.teal400, lineWidth: 1.5))
+                        .padding(.top, 8)
+                }
+
+                Text("LISTENING SUMMARY · \(periodLabel)")
+                    .font(.system(size: 9, weight: .bold, design: .serif))
+                    .tracking(1.4)
+                    .foregroundColor(AppTheme.teal400)
+
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Top Artists")
+                            .font(.system(size: 10, design: .serif))
+                            .foregroundColor(AppTheme.slate400)
+                        ForEach(Array(summary.topArtists.prefix(5).enumerated()), id: \.element.id) { idx, a in
+                            HStack(spacing: 5) {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .foregroundColor(AppTheme.teal400)
+                                Text(a.artist)
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .foregroundColor(AppTheme.slate100)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Top Songs")
+                            .font(.system(size: 10, design: .serif))
+                            .foregroundColor(AppTheme.slate400)
+                        ForEach(Array(tracks.prefix(5).enumerated()), id: \.element.id) { idx, s in
+                            HStack(spacing: 5) {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .foregroundColor(AppTheme.teal400)
+                                Text(s.track.title)
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .foregroundColor(AppTheme.slate100)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Minutes Listened")
+                            .font(.system(size: 10, design: .serif))
+                            .foregroundColor(AppTheme.slate400)
+                        Text("\(summary.totalMinutes)")
+                            .font(.system(size: 26, weight: .bold, design: .serif))
+                            .foregroundColor(AppTheme.slate100)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Top Genre")
+                            .font(.system(size: 10, design: .serif))
+                            .foregroundColor(AppTheme.slate400)
+                        Text(summary.topGenre)
+                            .font(.system(size: 18, weight: .bold, design: .serif))
+                            .foregroundColor(AppTheme.teal400)
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 4)
             }
 
-            HStack(spacing: 6) {
-                Spacer()
+            Spacer(minLength: 10)
+            Divider().background(AppTheme.slate800)
+
+            HStack {
                 Image("LogoMark")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 20, height: 20)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                Text("hamzahxvi music player")
-                    .font(.system(size: 11, design: .serif))
-                    .foregroundColor(AppTheme.slate400)
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
                 Spacer()
+                Text("HAMZAHXVI MUSIC PLAYER")
+                    .font(.system(size: 10, weight: .bold, design: .serif))
+                    .tracking(1.1)
+                    .foregroundColor(AppTheme.teal400)
             }
-            .padding(.top, 4)
         }
         .padding(22)
-        .frame(width: 360)
+        .frame(width: 360, height: 640)
         .background(AppTheme.slate950)
+    }
+
+    @ViewBuilder
+    private func artistBadgeCard(idx: Int, item: RankedArtistItem, accent: Color, avatarSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle().fill(accent).frame(height: 3)
+            HStack {
+                Spacer()
+                if let st = item.sampleTrack {
+                    posterArt(for: st.relativeKey, size: avatarSize, corner: avatarSize / 2)
+                } else {
+                    Circle().fill(AppTheme.slate950).frame(width: avatarSize, height: avatarSize)
+                }
+                Spacer()
+            }
+            Text("#0\(idx + 1)")
+                .font(.system(size: 9, weight: .bold, design: .serif))
+                .foregroundColor(AppTheme.teal400)
+            Text(item.artist)
+                .font(.system(size: avatarSize > 60 ? 13 : 11, weight: .bold, design: .serif))
+                .foregroundColor(AppTheme.slate100)
+                .lineLimit(1)
+            Text(item.minutes > 0 ? "\(item.minutes) min" : "Featured")
+                .font(.system(size: 9, design: .serif))
+                .foregroundColor(AppTheme.slate400)
+                .lineLimit(1)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .background(AppTheme.analyticsSurface)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent, lineWidth: 1))
+        .cornerRadius(12)
     }
 
     @ViewBuilder

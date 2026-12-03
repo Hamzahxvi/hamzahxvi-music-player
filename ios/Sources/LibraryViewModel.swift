@@ -173,6 +173,7 @@ final class LibraryViewModel: ObservableObject {
             let newTitle = (ov.title?.isEmpty == false) ? ov.title! : t.title
             let newArtist = (ov.artist?.isEmpty == false) ? ov.artist! : t.artist
             let newAlbum = (ov.album?.isEmpty == false) ? ov.album! : t.album
+            let newGenre = (ov.genre?.isEmpty == false) ? ov.genre! : t.genre
             return Track(
                 fileURL: t.fileURL,
                 relativeKey: t.relativeKey,
@@ -180,6 +181,7 @@ final class LibraryViewModel: ObservableObject {
                 title: newTitle,
                 artist: newArtist,
                 album: newAlbum,
+                genre: newGenre,
                 durationSec: t.durationSec,
                 dateAddedSec: t.dateAddedSec,
                 sizeBytes: t.sizeBytes,
@@ -572,6 +574,7 @@ final class LibraryViewModel: ObservableObject {
         title: String,
         artist: String,
         album: String,
+        genre: String = "",
         newCoverData: Data?,
         removeCover: Bool,
         lyrics: [LyricEntry]
@@ -589,31 +592,86 @@ final class LibraryViewModel: ObservableObject {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanGenre = genre.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        trackOverrides[relativeKey] = TrackDetailsOverride(
+        // Rename underlying audio file to "<Title>.<ext>" when title changed
+        var finalKey = relativeKey
+        var renamedURL: URL? = nil
+        if let curTrack = allTracks.first(where: { $0.relativeKey == relativeKey }),
+           !cleanTitle.isEmpty, cleanTitle != curTrack.title {
+            let safeStem = cleanTitle
+                .replacingOccurrences(of: #"[\\/:*?"<>|]"#, with: " ", options: .regularExpression)
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+            if !safeStem.isEmpty {
+                let ext = curTrack.fileURL.pathExtension.isEmpty ? "mp3" : curTrack.fileURL.pathExtension
+                let dir = curTrack.fileURL.deletingLastPathComponent()
+                var dest = dir.appendingPathComponent("\(safeStem).\(ext)")
+                let fm = FileManager.default
+                if dest.path != curTrack.fileURL.path {
+                    if fm.fileExists(atPath: dest.path) {
+                        var n = 2
+                        while fm.fileExists(atPath: dest.path) && n < 500 {
+                            dest = dir.appendingPathComponent("\(safeStem) (\(n)).\(ext)")
+                            n += 1
+                        }
+                    }
+                    if (try? fm.moveItem(at: curTrack.fileURL, to: dest)) != nil {
+                        renamedURL = dest
+                        finalKey = "\(curTrack.folderName)/\(dest.lastPathComponent)"
+                    }
+                }
+            }
+        }
+
+        if finalKey != relativeKey {
+            trackOverrides.removeValue(forKey: relativeKey)
+            localLyrics.removeValue(forKey: relativeKey)
+            if favourites.remove(relativeKey) != nil {
+                favourites.insert(finalKey)
+            }
+            playlists = playlists.map { pl in
+                var copy = pl
+                copy.trackKeys = copy.trackKeys.map { $0 == relativeKey ? finalKey : $0 }
+                return copy
+            }
+            customTrackOrder = customTrackOrder.map { $0 == relativeKey ? finalKey : $0 }
+            listeningLog = listeningLog.map { entry in
+                var copy = entry
+                if copy.trackKey == relativeKey { copy.trackKey = finalKey }
+                return copy
+            }
+            if savedLastTrackKey == relativeKey {
+                savedLastTrackKey = finalKey
+            }
+        }
+
+        trackOverrides[finalKey] = TrackDetailsOverride(
             title: cleanTitle,
             artist: cleanArtist,
             album: cleanAlbum,
+            genre: cleanGenre.isEmpty ? nil : cleanGenre,
             coverFileName: savedCoverName
         )
 
         let cleanedLyrics = lyrics.filter { !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if cleanedLyrics.isEmpty {
-            localLyrics.removeValue(forKey: relativeKey)
+            localLyrics.removeValue(forKey: finalKey)
         } else {
-            localLyrics[relativeKey] = cleanedLyrics
+            localLyrics[finalKey] = cleanedLyrics
         }
 
         let coverURL = savedCoverName.flatMap { store.coverURL(for: $0) }
         allTracks = allTracks.map { t in
             guard t.relativeKey == relativeKey else { return t }
             return Track(
-                fileURL: t.fileURL,
-                relativeKey: t.relativeKey,
+                fileURL: renamedURL ?? t.fileURL,
+                relativeKey: finalKey,
                 folderName: t.folderName,
                 title: cleanTitle.isEmpty ? t.title : cleanTitle,
                 artist: cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist,
                 album: cleanAlbum.isEmpty ? "Unknown Album" : cleanAlbum,
+                genre: cleanGenre,
                 durationSec: t.durationSec,
                 dateAddedSec: t.dateAddedSec,
                 sizeBytes: t.sizeBytes,
@@ -624,7 +682,7 @@ final class LibraryViewModel: ObservableObject {
             )
         }
 
-        if player.currentTrack?.relativeKey == relativeKey {
+        if player.currentTrack?.relativeKey == relativeKey || player.currentTrack?.relativeKey == finalKey {
             currentLyrics = cleanedLyrics
         }
         persistState()

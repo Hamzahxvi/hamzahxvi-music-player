@@ -62,6 +62,7 @@ impl Database {
                 title TEXT NOT NULL,
                 artist TEXT NOT NULL,
                 album TEXT NOT NULL,
+                genre TEXT NOT NULL DEFAULT '',
                 duration_ms INTEGER NOT NULL,
                 lyrics TEXT NOT NULL DEFAULT '',
                 cover_hash TEXT,
@@ -171,6 +172,14 @@ impl Database {
                 );",
             )
             .map_err(|e| e.to_string())?;
+        }
+
+        if !table_has_column(&conn, "tracks", "genre")? {
+            conn.execute(
+                "ALTER TABLE tracks ADD COLUMN genre TEXT NOT NULL DEFAULT ''",
+                [],
+            )
+            .map_err(|e| format!("Failed to migrate tracks.genre: {e}"))?;
         }
 
         Ok(Self { conn })
@@ -401,15 +410,16 @@ impl Database {
             let mut stmt = tx
                 .prepare(
                     "INSERT INTO tracks (
-                        path, folder_root, title, artist, album, duration_ms,
+                        path, folder_root, title, artist, album, genre, duration_ms,
                         lyrics, cover_hash, format, file_size, modified_ms,
                         added_at, custom_order
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
                     ON CONFLICT(path) DO UPDATE SET
                         folder_root = excluded.folder_root,
                         title = excluded.title,
                         artist = excluded.artist,
                         album = excluded.album,
+                        genre = excluded.genre,
                         duration_ms = excluded.duration_ms,
                         lyrics = excluded.lyrics,
                         cover_hash = excluded.cover_hash,
@@ -433,6 +443,7 @@ impl Database {
                     t.title,
                     t.artist,
                     t.album,
+                    t.genre,
                     t.duration_ms as i64,
                     t.lyrics,
                     t.cover_hash,
@@ -694,7 +705,7 @@ impl Database {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT t.path, t.folder_root, t.title, t.artist, t.album, t.duration_ms,
+                "SELECT t.path, t.folder_root, t.title, t.artist, t.album, t.genre, t.duration_ms,
                         t.lyrics, t.cover_hash, t.format, t.file_size, t.modified_ms,
                         t.added_at, t.custom_order,
                         CASE WHEN f.track_path IS NOT NULL THEN 1 ELSE 0 END as is_fav
@@ -706,7 +717,7 @@ impl Database {
 
         let tracks = stmt
             .query_map([], |row| {
-                let lyrics: String = row.get(6)?;
+                let lyrics: String = row.get(7)?;
                 let lyric_entries = crate::metadata::parse_lyrics(&lyrics);
                 Ok(Track {
                     path: row.get(0)?,
@@ -714,16 +725,17 @@ impl Database {
                     title: row.get(2)?,
                     artist: row.get(3)?,
                     album: row.get(4)?,
-                    duration_ms: row.get::<_, i64>(5)? as u64,
+                    genre: row.get(5)?,
+                    duration_ms: row.get::<_, i64>(6)? as u64,
                     lyrics,
                     lyric_entries,
-                    cover_hash: row.get(7)?,
-                    format: row.get(8)?,
-                    file_size: row.get::<_, i64>(9)? as u64,
-                    modified_ms: row.get::<_, i64>(10)? as u64,
-                    added_at: row.get::<_, i64>(11)? as u64,
-                    custom_order: row.get::<_, i64>(12)?,
-                    is_favourite: row.get::<_, i64>(13)? != 0,
+                    cover_hash: row.get(8)?,
+                    format: row.get(9)?,
+                    file_size: row.get::<_, i64>(10)? as u64,
+                    modified_ms: row.get::<_, i64>(11)? as u64,
+                    added_at: row.get::<_, i64>(12)? as u64,
+                    custom_order: row.get::<_, i64>(13)?,
+                    is_favourite: row.get::<_, i64>(14)? != 0,
                 })
             })
             .map_err(|e| e.to_string())?

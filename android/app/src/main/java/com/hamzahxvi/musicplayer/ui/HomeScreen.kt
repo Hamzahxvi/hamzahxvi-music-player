@@ -1,5 +1,6 @@
 package com.hamzahxvi.musicplayer.ui
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.hamzahxvi.musicplayer.BuildConfig
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.model.AppUpdateInfo
@@ -78,12 +84,21 @@ data class ChartBucket(val label: String, val minutes: Int)
 
 data class RankedTrack(val track: Track, val minutes: Int, val seconds: Long)
 
+data class RankedArtist(
+    val artist: String,
+    val minutes: Int,
+    val seconds: Long,
+    val sampleTrack: Track?,
+)
+
 data class AnalyticsSummary(
     val totalMinutes: Int,
     val percentDelta: Int,
     val buckets: List<ChartBucket>,
     val peakIndex: Int,
     val topTracks: List<RankedTrack>,
+    val topArtists: List<RankedArtist> = emptyList(),
+    val topGenre: String = "Eclectic",
 )
 
 // Ordered left-to-right across the sparkline nodes (Maroon -> Navy -> Dark Green -> Khaki -> Beige -> Light Grey -> White)
@@ -205,12 +220,73 @@ fun computeListeningSummary(
         }
         .take(10)
 
+    // Aggregate Top Artists & Top Genre from listened tracks (with library fallback)
+    val artistTotals = mutableMapOf<String, Long>()
+    val artistBestTrack = mutableMapOf<String, Pair<Long, Track>>()
+    val genreTotals = mutableMapOf<String, Long>()
+
+    for ((key, sec) in trackSecs) {
+        val t = trackMap[key] ?: continue
+        val artistName = t.artist.trim().ifEmpty { "Unknown Artist" }
+        artistTotals[artistName] = (artistTotals[artistName] ?: 0L) + sec
+        val prevBest = artistBestTrack[artistName]
+        if (prevBest == null || sec > prevBest.first) {
+            artistBestTrack[artistName] = sec to t
+        }
+        val g = t.genre.trim()
+        if (g.isNotEmpty()) {
+            genreTotals[g] = (genreTotals[g] ?: 0L) + sec
+        }
+    }
+
+    val topArtists = if (artistTotals.isNotEmpty()) {
+        artistTotals.entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { (name, sec) ->
+                RankedArtist(
+                    artist = name,
+                    minutes = maxOf(1, (sec / 60.0).roundToInt()),
+                    seconds = sec,
+                    sampleTrack = artistBestTrack[name]?.second,
+                )
+            }
+    } else {
+        tracks
+            .filter { it.artist.isNotBlank() && it.artist != "Unknown Artist" }
+            .groupBy { it.artist.trim() }
+            .entries
+            .sortedByDescending { it.value.size }
+            .take(5)
+            .map { (name, list) ->
+                RankedArtist(
+                    artist = name,
+                    minutes = 0,
+                    seconds = 0L,
+                    sampleTrack = list.firstOrNull(),
+                )
+            }
+    }
+
+    val topGenre = when {
+        genreTotals.isNotEmpty() -> genreTotals.entries.maxByOrNull { it.value }?.key ?: "Eclectic"
+        else -> tracks
+            .map { it.genre.trim() }
+            .filter { it.isNotEmpty() }
+            .groupingBy { it }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key ?: "Eclectic"
+    }
+
     return AnalyticsSummary(
         totalMinutes = totalMin,
         percentDelta = delta,
         buckets = buckets,
         peakIndex = peakIdx,
         topTracks = topTracks,
+        topArtists = topArtists,
+        topGenre = topGenre,
     )
 }
 
@@ -230,6 +306,9 @@ fun HomeOverviewPane(
     var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
     var sharingBusy by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var selectedRecapCard by remember { mutableStateOf(RecapCardKind.SUMMARY) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewRendering by remember { mutableStateOf(false) }
 
     val summary = remember(listeningLog, tracks, period) {
         computeListeningSummary(listeningLog, tracks, period)
@@ -239,7 +318,7 @@ fun HomeOverviewPane(
         if (summary.topTracks.isNotEmpty()) {
             summary.topTracks
         } else {
-            tracks.take(4).map { RankedTrack(it, 0, 0L) }
+            tracks.take(5).map { RankedTrack(it, 0, 0L) }
         }
     }
 
@@ -247,19 +326,41 @@ fun HomeOverviewPane(
     val secondaryTracks = displayTracks.drop(1).take(3)
     val extraTracks = displayTracks.drop(4)
 
+    // Render live preview whenever Share dialog is open or user taps another card style
+    val currentPalette = AppColors.activePalette
+    LaunchedEffect(showShareSheet, selectedRecapCard, period, summary, displayTracks, currentPalette) {
+        if (!showShareSheet) return@LaunchedEffect
+        previewRendering = true
+        try {
+            val bmp = RecapShareHelper.renderRecapBitmap(
+                context = context,
+                kind = selectedRecapCard,
+                summary = summary,
+                displayTracks = displayTracks,
+                period = period,
+                palette = currentPalette,
+            )
+            previewBitmap = bmp
+        } catch (_: Exception) {
+        } finally {
+            previewRendering = false
+        }
+    }
+
     fun triggerShare(preferWhatsApp: Boolean) {
         if (sharingBusy) return
         sharingBusy = true
-        val currentPalette = AppColors.activePalette
         scope.launch {
             try {
-                val file = RecapShareHelper.renderRecapImage(
+                val bmp = previewBitmap ?: RecapShareHelper.renderRecapBitmap(
                     context = context,
+                    kind = selectedRecapCard,
                     summary = summary,
                     displayTracks = displayTracks,
                     period = period,
                     palette = currentPalette,
                 )
+                val file = RecapShareHelper.saveBitmapForShare(context, bmp, selectedRecapCard)
                 RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)
             } catch (e: Exception) {
                 Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -735,31 +836,118 @@ fun HomeOverviewPane(
         }
     }
 
-    // Share Recap Confirmation & WhatsApp Dialog
+    // Share Recap Visual Preview Picker & WhatsApp Dialog
     if (showShareSheet) {
         AlertDialog(
             onDismissRequest = { if (!sharingBusy) showShareSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             containerColor = AppColors.Slate900,
             title = {
-                Text(
-                    text = "Share Listening Recap",
-                    color = AppColors.Slate100,
-                    fontSize = 17.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Share Listening Recap",
+                        color = AppColors.Slate100,
+                        fontSize = 17.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    IconButton(
+                        onClick = { if (!sharingBusy) showShareSheet = false },
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.Slate400)
+                    }
+                }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Generates a high-resolution Recap poster featuring your ${if (period == AnalyticsPeriod.WEEK) "weekly" else "monthly"} listening trend, #1 top track spotlight, #2–#4 highlights, and the app logo watermark.",
-                        color = AppColors.Slate300,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 3 Selectable Recap Card Pills
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RecapCardKind.entries.forEach { kind ->
+                            val selected = selectedRecapCard == kind
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) AppColors.Teal500 else AppColors.Slate950)
+                                    .border(
+                                        1.dp,
+                                        if (selected) AppColors.Teal400 else AppColors.Slate800,
+                                        RoundedCornerShape(8.dp),
+                                    )
+                                    .clickable { selectedRecapCard = kind }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = kind.label,
+                                    color = if (selected) AppColors.Slate950 else AppColors.Slate300,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    // Visual Image Preview before sharing
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 380.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Slate950)
+                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val bmp = previewBitmap
+                        if (previewRendering && bmp == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
+                                color = AppColors.Teal400,
+                            )
+                        } else if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = selectedRecapCard.label,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 370.dp)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(10.dp)),
+                            )
+                            if (previewRendering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = AppColors.Teal400,
+                                )
+                            }
+                        }
+                    }
+
                     Button(
                         onClick = { triggerShare(preferWhatsApp = true) },
-                        enabled = !sharingBusy,
+                        enabled = !sharingBusy && !previewRendering,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF25D366),
                             contentColor = Color(0xFF0A140D),
@@ -770,14 +958,14 @@ fun HomeOverviewPane(
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (sharingBusy) "Rendering Poster…" else "Share to WhatsApp",
+                            text = if (sharingBusy) "Sharing…" else "Share to WhatsApp",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                         )
                     }
                     OutlinedButton(
                         onClick = { triggerShare(preferWhatsApp = false) },
-                        enabled = !sharingBusy,
+                        enabled = !sharingBusy && !previewRendering,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -790,11 +978,7 @@ fun HomeOverviewPane(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { if (!sharingBusy) showShareSheet = false }) {
-                    Text("Close", color = AppColors.Slate400)
-                }
-            },
+            confirmButton = {},
         )
     }
 }

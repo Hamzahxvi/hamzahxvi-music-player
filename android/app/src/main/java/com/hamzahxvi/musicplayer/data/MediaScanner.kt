@@ -102,6 +102,7 @@ object MediaScanner {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             projection.add(MediaStore.Audio.Media.IS_TRASHED)
+            projection.add(MediaStore.Audio.Media.GENRE)
         }
 
         val selectionParts = mutableListOf(
@@ -137,6 +138,11 @@ object MediaScanner {
             } else {
                 -1
             }
+            val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+            } else {
+                -1
+            }
 
             while (cursor.moveToNext()) {
                 val displayName = cursor.getString(nameCol) ?: continue
@@ -167,6 +173,8 @@ object MediaScanner {
                 val artist = if (rawArtist.isEmpty() || rawArtist == "<unknown>") "Unknown Artist" else rawArtist
                 val rawAlbum = cursor.getString(albumCol)?.trim().orEmpty()
                 val album = if (rawAlbum.isEmpty() || rawAlbum == "<unknown>") "Unknown Album" else rawAlbum
+                val rawGenre = if (genreCol >= 0) cursor.getString(genreCol)?.trim().orEmpty() else ""
+                val genre = if (rawGenre == "<unknown>") "" else rawGenre
 
                 tracks.add(
                     Track(
@@ -178,6 +186,7 @@ object MediaScanner {
                         title = title,
                         artist = artist,
                         album = album,
+                        genre = genre,
                         durationMs = cursor.getLong(durCol).coerceAtLeast(0L),
                         dateAddedSec = cursor.getLong(addedCol),
                         sizeBytes = sizeBytes,
@@ -411,6 +420,81 @@ object MediaScanner {
 
     internal fun sanitizeFolderName(name: String): String {
         return name.replace(Regex("""[\\/:*?"<>|]"""), "_").trim().ifEmpty { "Music" }
+    }
+
+    fun sanitizeFileStem(title: String): String {
+        return title
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim(' ', '.')
+            .take(120)
+    }
+
+    /**
+     * Renames an audio file's filename to "<Title>.<ext>" via MediaStore DISPLAY_NAME
+     * (or direct File.renameTo fallback). Returns Pair(newRelativeKey, newFilePath) on success.
+     */
+    fun renameTrackFileOnDevice(
+        context: Context,
+        track: Track,
+        newTitle: String,
+    ): Pair<String, String>? {
+        val safeStem = sanitizeFileStem(newTitle)
+        if (safeStem.isEmpty()) return null
+        val ext = track.relativeKey.substringAfterLast('.', track.format.lowercase().ifBlank { "mp3" })
+        val currentDisplay = track.relativeKey.substringAfterLast('/')
+        val targetDisplay = "$safeStem.$ext"
+        if (currentDisplay == targetDisplay) return null
+
+        val uri = Uri.parse(track.contentUri)
+        // 1. Try MediaStore DISPLAY_NAME update (cleanest on Android 10+)
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, targetDisplay)
+                put(MediaStore.Audio.Media.TITLE, newTitle.trim())
+            }
+            val updatedRows = context.contentResolver.update(uri, values, null, null)
+            if (updatedRows > 0) {
+                val newRelKey = buildPortableKey(track.folderName, targetDisplay)
+                val newPath = if (track.filePath.contains('/')) {
+                    track.filePath.substringBeforeLast('/') + "/" + targetDisplay
+                } else {
+                    track.filePath
+                }
+                return newRelKey to newPath
+            }
+        } catch (_: Exception) {
+        }
+
+        // 2. Direct file rename fallback (works when app has direct filesystem access)
+        if (track.filePath.isNotBlank()) {
+            try {
+                val oldFile = File(track.filePath)
+                val parent = oldFile.parentFile
+                if (oldFile.isFile && parent != null) {
+                    var targetFile = File(parent, targetDisplay)
+                    if (targetFile.exists() && !targetFile.absolutePath.equals(oldFile.absolutePath, ignoreCase = true)) {
+                        var n = 2
+                        while (targetFile.exists() && n < 500) {
+                            targetFile = File(parent, "$safeStem ($n).$ext")
+                            n++
+                        }
+                    }
+                    if (oldFile.renameTo(targetFile)) {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(oldFile.absolutePath, targetFile.absolutePath),
+                            null,
+                            null,
+                        )
+                        val newRelKey = buildPortableKey(track.folderName, targetFile.name)
+                        return newRelKey to targetFile.absolutePath
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun guessAudioMime(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {

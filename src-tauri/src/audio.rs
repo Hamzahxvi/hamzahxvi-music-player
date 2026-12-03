@@ -36,6 +36,10 @@ pub enum AudioCommand {
     SetVolume(f32),
     SetShuffle(bool),
     SetRepeat(RepeatMode),
+    RenamePath {
+        old_path: String,
+        new_path: String,
+    },
     GetState(Sender<PlaybackState>),
     Shutdown,
 }
@@ -503,6 +507,22 @@ impl EngineState {
             AudioCommand::SetRepeat(mode) => {
                 if self.repeat_mode != mode {
                     self.repeat_mode = mode;
+                    self.emit_state(app);
+                }
+            }
+            AudioCommand::RenamePath { old_path, new_path } => {
+                let mut changed = false;
+                if self.current_path.as_deref() == Some(old_path.as_str()) {
+                    self.current_path = Some(new_path.clone());
+                    changed = true;
+                }
+                for item in &mut self.queue {
+                    if item == &old_path {
+                        *item = new_path.clone();
+                        changed = true;
+                    }
+                }
+                if changed {
                     self.emit_state(app);
                 }
             }

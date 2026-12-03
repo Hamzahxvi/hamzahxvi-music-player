@@ -329,6 +329,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 title = ov.title?.takeIf { it.isNotBlank() } ?: t.title,
                 artist = ov.artist?.takeIf { it.isNotBlank() } ?: t.artist,
                 album = ov.album?.takeIf { it.isNotBlank() } ?: t.album,
+                genre = ov.genre?.takeIf { it.isNotBlank() } ?: t.genre,
                 customCoverPath = coverPath,
             )
         }
@@ -1459,38 +1460,86 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         title: String,
         artist: String,
         album: String,
+        genre: String,
         newCoverUri: Uri?,
         removeCover: Boolean,
         lyrics: List<LyricEntry>,
     ) {
         viewModelScope.launch {
+            val existingTrack = _ui.value.allTracks.find { it.relativeKey == relativeKey }
             val existingOverride = _ui.value.trackOverrides[relativeKey]
             val savedCoverName = when {
                 removeCover -> null
                 newCoverUri != null -> withContext(Dispatchers.IO) { store.saveCoverFromUri(newCoverUri) }
                 else -> existingOverride?.coverFileName
             }
+
+            // Rename underlying audio file to "<Title>.<ext>" when title changed
+            val renamed = if (existingTrack != null && title.isNotBlank() && title != existingTrack.title) {
+                withContext(Dispatchers.IO) {
+                    MediaScanner.renameTrackFileOnDevice(getApplication(), existingTrack, title)
+                }
+            } else {
+                null
+            }
+            val finalKey = renamed?.first ?: relativeKey
+            val finalFilePath = renamed?.second
+
             val nextOverride = TrackDetailsOverride(
                 title = title,
                 artist = artist,
                 album = album,
+                genre = genre.ifBlank { null },
                 coverFileName = savedCoverName,
             )
             val coverPath = savedCoverName?.let { store.getPlaylistCoverFile(it)?.absolutePath }
 
             _ui.update { state ->
-                val nextOverrides = state.trackOverrides + (relativeKey to nextOverride)
+                val baseOverrides = if (finalKey != relativeKey) state.trackOverrides - relativeKey else state.trackOverrides
+                val nextOverrides = baseOverrides + (finalKey to nextOverride)
+
+                val baseLocalLyrics = if (finalKey != relativeKey) state.localLyrics - relativeKey else state.localLyrics
                 val nextLocalLyrics = if (lyrics.isEmpty()) {
-                    state.localLyrics - relativeKey
+                    baseLocalLyrics - finalKey
                 } else {
-                    state.localLyrics + (relativeKey to lyrics)
+                    baseLocalLyrics + (finalKey to lyrics)
                 }
+
+                val nextFavs = if (finalKey != relativeKey && relativeKey in state.favourites) {
+                    (state.favourites - relativeKey) + finalKey
+                } else {
+                    state.favourites
+                }
+                val nextPlaylists = if (finalKey != relativeKey) {
+                    state.playlists.map { pl ->
+                        pl.copy(trackKeys = pl.trackKeys.map { if (it == relativeKey) finalKey else it })
+                    }
+                } else {
+                    state.playlists
+                }
+                val nextOrder = if (finalKey != relativeKey) {
+                    state.customTrackOrder.map { if (it == relativeKey) finalKey else it }
+                } else {
+                    state.customTrackOrder
+                }
+                val nextOrderMap = nextOrder.withIndex().associate { (i, k) -> k to i }
+                val nextLog = if (finalKey != relativeKey) {
+                    state.listeningLog.map { entry ->
+                        if (entry.trackKey == relativeKey) entry.copy(trackKey = finalKey) else entry
+                    }
+                } else {
+                    state.listeningLog
+                }
+
                 val updatedTracks = state.allTracks.map { t ->
                     if (t.relativeKey == relativeKey) {
                         t.copy(
+                            relativeKey = finalKey,
+                            filePath = finalFilePath ?: t.filePath,
                             title = title,
                             artist = artist,
                             album = album,
+                            genre = genre,
                             customCoverPath = coverPath,
                             lyricsLoaded = true,
                             lyricEntries = lyrics,
@@ -1499,11 +1548,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         t
                     }
                 }
+                val wasCurrent = state.currentTrackKey == relativeKey
+                if (wasCurrent && finalKey != relativeKey) {
+                    savedLastTrackKey = finalKey
+                }
                 state.copy(
                     allTracks = updatedTracks,
+                    favourites = nextFavs,
+                    playlists = nextPlaylists,
+                    customTrackOrder = nextOrder,
+                    customOrderIndex = nextOrderMap,
+                    listeningLog = nextLog,
                     trackOverrides = nextOverrides,
                     localLyrics = nextLocalLyrics,
-                    currentLyrics = if (state.currentTrackKey == relativeKey) lyrics else state.currentLyrics,
+                    currentTrackKey = if (wasCurrent) finalKey else state.currentTrackKey,
+                    currentLyrics = if (wasCurrent) lyrics else state.currentLyrics,
                 )
             }
             persistCurrentState()
@@ -1536,12 +1595,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             try {
-                val relKey = Mp3Downloader.downloadMp3ToLibrary(
+                val dl = Mp3Downloader.downloadMp3ToLibrary(
                     context = getApplication(),
                     url = url,
                     qualityV0 = qualityV0,
                     onProgress = { pct, detail ->
-                        val st = if (detail.contains("Converting", ignoreCase = true)) {
+                        val st = if (detail.contains("Converting", ignoreCase = true) ||
+                            detail.contains("Matching", ignoreCase = true)
+                        ) {
                             DownloadStatus.CONVERTING
                         } else {
                             DownloadStatus.DOWNLOADING
@@ -1560,15 +1621,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     },
                 )
 
+                // Save accurate Spotify/iTunes metadata + 600x600 square cover art override immediately
+                val savedCoverName = dl.coverBytes?.let { bytes ->
+                    withContext(Dispatchers.IO) {
+                        val isPng = bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()
+                        store.saveCoverBytes(bytes, if (isPng) "image/png" else "image/jpeg")
+                    }
+                }
+                val enrichedOverride = TrackDetailsOverride(
+                    title = dl.title,
+                    artist = dl.artist,
+                    album = dl.album,
+                    genre = dl.genre.ifBlank { null },
+                    coverFileName = savedCoverName,
+                )
+
                 _ui.update { state ->
                     state.copy(
+                        trackOverrides = state.trackOverrides + (dl.relativeKey to enrichedOverride),
                         downloadJobs = state.downloadJobs.map { j ->
                             if (j.id == jobId) {
                                 j.copy(
+                                    title = dl.title,
                                     status = DownloadStatus.COMPLETED,
                                     progress = 1f,
-                                    detail = "Saved to Music/${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}",
-                                    savedRelativeKey = relKey,
+                                    detail = "Saved \"${dl.displayName}\" (${dl.artist})",
+                                    savedRelativeKey = dl.relativeKey,
                                 )
                             } else {
                                 j
@@ -1576,6 +1654,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     )
                 }
+                persistCurrentState()
                 // Auto-refresh library immediately just like Windows!
                 scanLibrary(triggerSystemScan = false)
             } catch (e: Exception) {

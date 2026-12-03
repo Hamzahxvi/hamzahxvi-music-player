@@ -80,6 +80,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const [album, setAlbum] = useState("");
+  const [genre, setGenre] = useState("");
   const [lyricEntries, setLyricEntries] = useState<LyricEntry[]>([]);
   const [activeLang, setActiveLang] = useState<string>("");
   const [addingLang, setAddingLang] = useState(false);
@@ -105,8 +106,10 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
   // Batch editor fields
   const [batchArtist, setBatchArtist] = useState("");
   const [batchAlbum, setBatchAlbum] = useState("");
+  const [batchGenre, setBatchGenre] = useState("");
   const [batchArtistDirty, setBatchArtistDirty] = useState(false);
   const [batchAlbumDirty, setBatchAlbumDirty] = useState(false);
+  const [batchGenreDirty, setBatchGenreDirty] = useState(false);
   const [batchTranslateCode, setBatchTranslateCode] = useState<string>("en");
   const [batchIncludeRomaji, setBatchIncludeRomaji] = useState<boolean>(true);
   const [batchOverwriteLyrics, setBatchOverwriteLyrics] = useState<boolean>(false);
@@ -119,14 +122,25 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
   } | null>(null);
 
   const batchCommon = useMemo(() => {
-    if (!isBatch) return { artist: "", album: "", mixedArtist: false, mixedAlbum: false };
+    if (!isBatch)
+      return {
+        artist: "",
+        album: "",
+        genre: "",
+        mixedArtist: false,
+        mixedAlbum: false,
+        mixedGenre: false,
+      };
     const artists = new Set(tracks.map((t) => t.artist));
     const albums = new Set(tracks.map((t) => t.album));
+    const genres = new Set(tracks.map((t) => t.genre || ""));
     return {
       artist: artists.size === 1 ? tracks[0].artist : "",
       album: albums.size === 1 ? tracks[0].album : "",
+      genre: genres.size === 1 ? tracks[0].genre || "" : "",
       mixedArtist: artists.size > 1,
       mixedAlbum: albums.size > 1,
+      mixedGenre: genres.size > 1,
     };
   }, [isBatch, tracks]);
 
@@ -141,6 +155,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
       setTitle(activeTrack.title);
       setArtist(activeTrack.artist);
       setAlbum(activeTrack.album);
+      setGenre(activeTrack.genre || "");
       setOnlineSearchTitle(activeTrack.title);
       setOnlineSearchArtist(
         activeTrack.artist === "Unknown Artist" ? "" : activeTrack.artist
@@ -170,6 +185,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
     activeTrack?.title,
     activeTrack?.artist,
     activeTrack?.album,
+    activeTrack?.genre,
     activeTrack?.lyrics,
     activeTrack?.coverHash,
   ]);
@@ -189,11 +205,13 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
     if (isBatch) {
       setBatchArtist(batchCommon.artist);
       setBatchAlbum(batchCommon.album);
+      setBatchGenre(batchCommon.genre);
       setBatchArtistDirty(false);
       setBatchAlbumDirty(false);
+      setBatchGenreDirty(false);
       setStatus(null);
     }
-  }, [batchKey, isBatch, batchCommon.artist, batchCommon.album]);
+  }, [batchKey, isBatch, batchCommon.artist, batchCommon.album, batchCommon.genre]);
 
   // Ctrl+V clipboard image paste support inside the modal
   useEffect(() => {
@@ -234,6 +252,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
     (title !== activeTrack.title ||
       artist !== activeTrack.artist ||
       album !== activeTrack.album ||
+      genre !== (activeTrack.genre || "") ||
       lyricsDirty ||
       pendingCoverPath !== null ||
       pastedCover !== null);
@@ -426,6 +445,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
         title,
         artist,
         album,
+        genre,
         lyricEntries,
         coverImagePath: pendingCoverPath ?? undefined,
         coverImageBytes: pastedCover?.bytes,
@@ -447,7 +467,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
 
   const handleBatchSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isBatch || (!batchArtistDirty && !batchAlbumDirty)) return;
+    if (!isBatch || (!batchArtistDirty && !batchAlbumDirty && !batchGenreDirty)) return;
     setSaving(true);
     setStatus(null);
     try {
@@ -455,9 +475,11 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
         paths: tracks.map((t) => t.path),
         artist: batchArtistDirty ? batchArtist : undefined,
         album: batchAlbumDirty ? batchAlbum : undefined,
+        genre: batchGenreDirty ? batchGenre : undefined,
       });
       setBatchArtistDirty(false);
       setBatchAlbumDirty(false);
+      setBatchGenreDirty(false);
       setStatus({
         type: "success",
         message: `Updated ${tracks.length} audio files`,
@@ -592,6 +614,27 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
                     className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-800 rounded-md text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500/60"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">
+                    Genre
+                  </label>
+                  <input
+                    type="text"
+                    value={batchGenre}
+                    onChange={(e) => {
+                      setBatchGenre(e.target.value);
+                      setBatchGenreDirty(true);
+                      setStatus(null);
+                    }}
+                    placeholder={
+                      batchCommon.mixedGenre
+                        ? "Multiple values (leave unchanged)"
+                        : "e.g. Malay Pop, J-Pop, Rock"
+                    }
+                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-800 rounded-md text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500/60"
+                  />
+                </div>
               </div>
 
               {/* Batch Auto-Fetch Online Lyrics Card */}
@@ -702,7 +745,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={saving || (!batchArtistDirty && !batchAlbumDirty)}
+                disabled={saving || (!batchArtistDirty && !batchAlbumDirty && !batchGenreDirty)}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
               >
                 {saving ? (
@@ -820,6 +863,22 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
                           setStatus(null);
                         }}
                         className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-800 rounded-md text-slate-100 focus:outline-none focus:border-teal-500/60"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">
+                        Genre
+                      </label>
+                      <input
+                        type="text"
+                        value={genre}
+                        onChange={(e) => {
+                          setGenre(e.target.value);
+                          setStatus(null);
+                        }}
+                        placeholder="e.g. Malay Pop, J-Pop, Rock"
+                        className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-800 rounded-md text-slate-100 placeholder-slate-600 focus:outline-none focus:border-teal-500/60"
                       />
                     </div>
                   </div>

@@ -9,6 +9,7 @@ export interface Track {
   title: string;
   artist: string;
   album: string;
+  genre: string;
   durationMs: number;
   lyrics: string;
   lyricEntries: LyricEntry[];
@@ -76,6 +77,7 @@ export interface TagUpdate {
   title?: string;
   artist?: string;
   album?: string;
+  genre?: string;
   lyrics?: string;
   lyricEntries?: LyricEntry[];
   coverImagePath?: string;
@@ -87,6 +89,7 @@ export interface BatchTagUpdate {
   paths: string[];
   artist?: string;
   album?: string;
+  genre?: string;
 }
 
 export interface DownloaderStatus {

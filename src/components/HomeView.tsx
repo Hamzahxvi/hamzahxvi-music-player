@@ -1,14 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
 import {
   computeListeningSummary,
+  RECAP_SHARE_CAPTION,
   type AnalyticsPeriod,
   type ListeningLogEntry,
-  type RankedTrackStat,
 } from "../lib/analytics";
+import {
+  RECAP_CARD_OPTIONS,
+  renderRecapCardBlob,
+  type RecapCardKind,
+} from "../lib/recapPoster";
 import { OLD_MONEY_7_PALETTE } from "../lib/theme";
 
 interface HomeViewProps {
@@ -46,352 +51,6 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
-async function loadImg(url: string): Promise<HTMLImageElement | null> {
-  // First fetch via CORS-enabled protocol and decode through an object URL
-  // so WebView2 never taints or blocks the <canvas> export.
-  try {
-    const resp = await fetch(url);
-    if (resp.ok) {
-      const blob = await resp.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const decoded = await new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          URL.revokeObjectURL(objUrl);
-          resolve(img);
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(objUrl);
-          resolve(null);
-        };
-        img.src = objUrl;
-      });
-      if (decoded) return decoded;
-    }
-  } catch {
-    // Fall back to direct image loading
-  }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-}
-
-function drawCoverImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number
-) {
-  const sw = img.naturalWidth || img.width;
-  const sh = img.naturalHeight || img.height;
-  if (!sw || !sh) return;
-  const side = Math.min(sw, sh);
-  const sx = (sw - side) / 2;
-  const sy = (sh - side) / 2;
-  ctx.drawImage(img, sx, sy, side, side, dx, dy, dw, dh);
-}
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function truncateText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let s = text;
-  while (s.length > 1 && ctx.measureText(s + "…").width > maxWidth) {
-    s = s.slice(0, -1);
-  }
-  return s + "…";
-}
-
-async function renderRecapPosterBlob(
-  summary: ReturnType<typeof computeListeningSummary>,
-  displayTracks: RankedTrackStat[],
-  period: AnalyticsPeriod
-): Promise<Blob> {
-  const cs = getComputedStyle(document.documentElement);
-  const bg = cs.getPropertyValue("--color-slate-950").trim() || "#000000";
-  const card = cs.getPropertyValue("--color-slate-900").trim() || "#121212";
-  const border = cs.getPropertyValue("--color-slate-800").trim() || "#242422";
-  const t1 = cs.getPropertyValue("--color-slate-100").trim() || "#f5f5f2";
-  const t3 = cs.getPropertyValue("--color-slate-300").trim() || "#c4c4be";
-  const t4 = cs.getPropertyValue("--color-slate-400").trim() || "#a8a49b";
-  const t5 = cs.getPropertyValue("--color-slate-500").trim() || "#7f7c73";
-  const accent = cs.getPropertyValue("--color-teal-400").trim() || "#d6c7ae";
-
-  const w = 1080;
-  const h = 1680;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  const pad = 64;
-  const contentW = w - pad * 2;
-
-  ctx.fillStyle = accent;
-  ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
-  ctx.fillText(
-    `LISTENING RECAP  ·  ${period === "week" ? "WEEKLY" : "MONTHLY"}`,
-    pad,
-    104
-  );
-
-  ctx.fillStyle = t1;
-  ctx.font = '60px Georgia, "Times New Roman", serif';
-  ctx.fillText("My Listening Journal", pad, 178);
-
-  // Analytics card
-  const cardTop = 220;
-  const cardH = 460;
-  drawRoundedRect(ctx, pad, cardTop, contentW, cardH, 32);
-  ctx.fillStyle = card;
-  ctx.fill();
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.fillStyle = t4;
-  ctx.font = '28px Georgia, "Times New Roman", serif';
-  ctx.fillText("Minutes Listened", pad + 40, cardTop + 60);
-
-  ctx.fillStyle = t1;
-  ctx.font = 'bold 72px Georgia, "Times New Roman", serif';
-  const metric = `${summary.totalMinutes} min`;
-  ctx.fillText(metric, pad + 40, cardTop + 144);
-
-  const delta =
-    summary.percentDelta >= 0
-      ? `+${summary.percentDelta}%`
-      : `${summary.percentDelta}%`;
-  const mW = ctx.measureText(metric).width;
-  ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
-  ctx.fillStyle = "#4F8A6E";
-  ctx.fillText(delta, pad + 64 + mW, cardTop + 138);
-
-  // Sparkline
-  const cLeft = pad + 56;
-  const cRight = w - pad - 56;
-  const cTop = cardTop + 210;
-  const cBottom = cardTop + cardH - 84;
-  const maxVal = Math.max(10, ...summary.buckets.map((b) => b.minutes));
-  const pts = summary.buckets.map((b, i) => ({
-    x:
-      cLeft +
-      (i / Math.max(1, summary.buckets.length - 1)) * (cRight - cLeft),
-    y: cTop + (1 - b.minutes / maxVal) * (cBottom - cTop),
-    b,
-  }));
-
-  if (pts.length > 1) {
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[Math.min(pts.length - 1, i + 2)];
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = Math.min(cBottom, Math.max(cTop, p1.y + (p2.y - p0.y) / 6));
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = Math.min(cBottom, Math.max(cTop, p2.y - (p3.y - p1.y) / 6));
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-    }
-    const lineGrad = ctx.createLinearGradient(cLeft, 0, cRight, 0);
-    SPARKLINE_NODE_COLORS.forEach((hex, idx) =>
-      lineGrad.addColorStop(idx / (SPARKLINE_NODE_COLORS.length - 1), hex)
-    );
-    ctx.strokeStyle = lineGrad;
-    ctx.lineWidth = 5;
-    ctx.stroke();
-
-    pts.forEach((pt, idx) => {
-      const isPeak = idx === summary.peakIndex && pt.b.minutes > 0;
-      if (isPeak) {
-        ctx.fillStyle = "#D6C7AE";
-        ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
-        ctx.textAlign = "center";
-        ctx.fillText(`${pt.b.minutes}m`, pt.x, pt.y - 22);
-      }
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, isPeak ? 13 : 10, 0, Math.PI * 2);
-      ctx.fillStyle = card;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, isPeak ? 9 : 7, 0, Math.PI * 2);
-      ctx.fillStyle = SPARKLINE_NODE_COLORS[idx % SPARKLINE_NODE_COLORS.length];
-      ctx.fill();
-
-      ctx.fillStyle = t5;
-      ctx.font = '24px Georgia, "Times New Roman", serif';
-      ctx.textAlign = "center";
-      ctx.fillText(pt.b.label, pt.x, cBottom + 44);
-    });
-    ctx.textAlign = "left";
-  }
-
-  // 7-Segment Mix Bar
-  ctx.save();
-  drawRoundedRect(ctx, pad, cardTop, contentW, cardH, 32);
-  ctx.clip();
-  const segW = contentW / 7;
-  OLD_MONEY_7_PALETTE.forEach((seg, i) => {
-    ctx.fillStyle = seg.hex;
-    ctx.fillRect(pad + i * segW, cardTop + cardH - 16, segW + 1, 16);
-  });
-  ctx.restore();
-
-  // Most Listened Tracks
-  const secY = cardTop + cardH + 74;
-  ctx.fillStyle = t1;
-  ctx.font = '42px Georgia, "Times New Roman", serif';
-  ctx.fillText("Most Listened Tracks", pad, secY);
-
-  const primary = displayTracks[0];
-  const heroTop = secY + 26;
-  const heroH = 276;
-  if (primary) {
-    drawRoundedRect(ctx, pad, heroTop, contentW, heroH, 26);
-    ctx.fillStyle = card;
-    ctx.fill();
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    const coverUrl = getCoverUrl(primary.track.coverHash);
-    const img = coverUrl ? await loadImg(coverUrl) : null;
-    ctx.save();
-    drawRoundedRect(ctx, pad + 30, heroTop + 30, 216, 216, 20);
-    ctx.clip();
-    ctx.fillStyle = bg;
-    ctx.fillRect(pad + 30, heroTop + 30, 216, 216);
-    if (img) drawCoverImage(ctx, img, pad + 30, heroTop + 30, 216, 216);
-    ctx.restore();
-
-    const tx = pad + 276;
-    const maxW = w - pad - 32 - tx;
-    ctx.fillStyle = accent;
-    ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
-    ctx.fillText("#01  ·  TOP TRACK", tx, heroTop + 74);
-
-    ctx.fillStyle = t1;
-    ctx.font = 'bold 40px Georgia, "Times New Roman", serif';
-    ctx.fillText(truncateText(ctx, primary.track.title, maxW), tx, heroTop + 132);
-
-    ctx.fillStyle = t4;
-    ctx.font = '28px Georgia, "Times New Roman", serif';
-    ctx.fillText(truncateText(ctx, primary.track.artist, maxW), tx, heroTop + 178);
-
-    if (primary.minutes > 0) {
-      ctx.fillStyle = t3;
-      ctx.font = 'bold 25px Georgia, "Times New Roman", serif';
-      ctx.fillText(`${primary.minutes} min listened`, tx, heroTop + 228);
-    }
-  }
-
-  // Secondary 3 cards
-  const secondary = displayTracks.slice(1, 4);
-  const subTop = heroTop + heroH + 26;
-  const subH = 418;
-  if (secondary.length > 0) {
-    const gap = 22;
-    const colW = (contentW - gap * 2) / 3;
-    for (let i = 0; i < secondary.length; i++) {
-      const item = secondary[i];
-      const lx = pad + i * (colW + gap);
-      drawRoundedRect(ctx, lx, subTop, colW, subH, 22);
-      ctx.fillStyle = card;
-      ctx.fill();
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.save();
-      drawRoundedRect(ctx, lx, subTop, colW, subH, 22);
-      ctx.clip();
-
-      const thumbPad = 18;
-      const thumbSize = colW - thumbPad * 2;
-      const cUrl = getCoverUrl(item.track.coverHash);
-      const img = cUrl ? await loadImg(cUrl) : null;
-      ctx.save();
-      drawRoundedRect(ctx, lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize, 14);
-      ctx.clip();
-      ctx.fillStyle = bg;
-      ctx.fillRect(lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize);
-      if (img) drawCoverImage(ctx, img, lx + thumbPad, subTop + thumbPad, thumbSize, thumbSize);
-      ctx.restore();
-
-      const ty = subTop + thumbPad + thumbSize + 36;
-      ctx.fillStyle = accent;
-      ctx.font = 'bold 21px Georgia, "Times New Roman", serif';
-      ctx.fillText(`#0${i + 2}`, lx + thumbPad, ty);
-
-      ctx.fillStyle = t1;
-      ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
-      ctx.fillText(truncateText(ctx, item.track.title, thumbSize), lx + thumbPad, ty + 34);
-
-      ctx.fillStyle = t4;
-      ctx.font = '20px Georgia, "Times New Roman", serif';
-      ctx.fillText(truncateText(ctx, item.track.artist, thumbSize), lx + thumbPad, ty + 66);
-
-      ctx.restore();
-    }
-  }
-
-  // Small App Logo Watermark Footer
-  const logoImg = await loadImg("/logo.png");
-  const wmY = h - 70;
-  ctx.font = '24px Georgia, "Times New Roman", serif';
-  const wmText = "hamzahxvi music player";
-  const wmW = ctx.measureText(wmText).width;
-  const totalW = 44 + 14 + wmW;
-  const startX = (w - totalW) / 2;
-  if (logoImg) {
-    ctx.save();
-    drawRoundedRect(ctx, startX, wmY - 34, 44, 44, 10);
-    ctx.clip();
-    ctx.drawImage(logoImg, startX, wmY - 34, 44, 44);
-    ctx.restore();
-  }
-  ctx.fillStyle = t4;
-  ctx.fillText(wmText, startX + 58, wmY - 4);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Failed to render recap PNG"))),
-      "image/png"
-    );
-  });
-}
-
 export const HomeView: React.FC<HomeViewProps> = ({
   tracks,
   listeningLog,
@@ -400,9 +59,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const [period, setPeriod] = useState<AnalyticsPeriod>("week");
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [selectedCard, setSelectedCard] = useState<RecapCardKind>("summary");
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
   const [rendering, setRendering] = useState(false);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [chartW, setChartW] = useState(540);
@@ -468,12 +129,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const secondaryTracks = displayTracks.slice(1, 4);
   const extraTracks = displayTracks.slice(4);
 
-  const handleOpenShareRecap = async () => {
-    setShareModalOpen(true);
+  const renderCardPreview = async (kind: RecapCardKind) => {
+    setSelectedCard(kind);
     setRendering(true);
     setCopiedNotice(false);
     try {
-      const blob = await renderRecapPosterBlob(summary, displayTracks, period);
+      const blob = await renderRecapCardBlob(kind, summary, displayTracks, period);
       if (sharePreviewUrl) URL.revokeObjectURL(sharePreviewUrl);
       setShareBlob(blob);
       setSharePreviewUrl(URL.createObjectURL(blob));
@@ -482,6 +143,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     } finally {
       setRendering(false);
     }
+  };
+
+  const handleOpenShareRecap = () => {
+    setShareModalOpen(true);
+    void renderCardPreview(selectedCard);
   };
 
   const handleCopyRecap = async () => {
@@ -497,11 +163,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
+  const handleCopyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(RECAP_SHARE_CAPTION);
+      setCopiedCaption(true);
+      window.setTimeout(() => setCopiedCaption(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleDownloadRecap = () => {
     if (!sharePreviewUrl) return;
     const a = document.createElement("a");
     a.href = sharePreviewUrl;
-    a.download = `hamzahxvi-recap-${period}.png`;
+    a.download = `hamzahxvi-recap-${selectedCard}-${period}.png`;
     a.click();
   };
 
@@ -664,7 +340,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Most Listened Tracks — #1 Primary Bigger Display + #2–#4 Three Secondary Smaller Cards */}
+      {/* Most Listened Tracks â€” #1 Primary Bigger Display + #2â€“#4 Three Secondary Smaller Cards */}
       <div className="space-y-3.5 pb-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-editorial text-xl font-normal text-slate-100">
@@ -713,7 +389,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-400">
-                      #01 · Top Track
+                      #01 Â· Top Track
                     </span>
                     <p
                       className={`text-xl font-semibold truncate ${
@@ -843,7 +519,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Share Recap Poster Preview Modal */}
+      {/* Share Recap Poster Preview Modal (My Top Songs Â· My Top Artists Â· Summary) */}
       {shareModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
@@ -851,7 +527,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
           >
             <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-100">Share Listening Recap</h3>
@@ -863,17 +539,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* 3 Recap Card Tabs */}
+            <div className="px-4 pt-3 pb-2 border-b border-slate-800/70 flex items-center gap-1.5 bg-slate-950/40">
+              {RECAP_CARD_OPTIONS.map((opt) => {
+                const active = selectedCard === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => void renderCardPreview(opt.id)}
+                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-teal-500 text-slate-950 font-semibold"
+                        : "bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="p-4 flex-1 overflow-y-auto flex items-center justify-center bg-slate-950/60">
               {rendering || !sharePreviewUrl ? (
-                <p className="text-xs text-slate-400 py-12">Rendering recap poster...</p>
+                <p className="text-xs text-slate-400 py-16">Rendering recap poster...</p>
               ) : (
                 <img
                   src={sharePreviewUrl}
                   alt="Listening Recap"
-                  className="max-h-[58vh] rounded-xl border border-slate-800 shadow-xl"
+                  className="max-h-[54vh] rounded-xl border border-slate-800 shadow-xl"
                 />
               )}
             </div>
+
+            {/* Caption preview & copy */}
+            <div className="px-4 py-2.5 border-t border-slate-800/70 bg-slate-950/40 flex items-center gap-2">
+              <p className="flex-1 text-[11px] text-slate-400 truncate" title={RECAP_SHARE_CAPTION}>
+                {RECAP_SHARE_CAPTION}
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyCaption}
+                className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 border border-slate-800 text-teal-300 shrink-0 cursor-pointer"
+              >
+                {copiedCaption ? "Copied Caption" : "Copy Caption"}
+              </button>
+            </div>
+
             <div className="px-4 py-3 border-t border-slate-800 flex items-center gap-2">
               <button
                 type="button"
@@ -882,7 +595,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#25D366] hover:bg-[#22c55e] text-[#08120c] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {copiedNotice ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedNotice ? "Copied! Paste into WhatsApp" : "Copy for WhatsApp"}</span>
+                <span>{copiedNotice ? "Copied! Paste into WhatsApp" : "Copy Image for WhatsApp"}</span>
               </button>
               <button
                 type="button"

@@ -14,6 +14,7 @@ struct Track: Identifiable, Hashable {
     let title: String
     let artist: String
     let album: String
+    var genre: String = ""
     let durationSec: Double
     let dateAddedSec: Double
     let sizeBytes: Int64
@@ -27,6 +28,7 @@ struct TrackDetailsOverride: Codable, Equatable {
     var title: String?
     var artist: String?
     var album: String?
+    var genre: String? = nil
     var coverFileName: String?
 }
 

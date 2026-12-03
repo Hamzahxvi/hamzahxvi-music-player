@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use lofty::config::WriteOptions;
@@ -211,7 +211,7 @@ pub fn read_track_metadata(
 
     let tagged_file = lofty::read_from_path(path);
 
-    let (title, artist, album, duration_ms, lyrics, cover_hash) = match tagged_file {
+    let (title, artist, album, genre, duration_ms, lyrics, cover_hash) = match tagged_file {
         Ok(file) => {
             let duration_ms = file.properties().duration().as_millis() as u64;
             let tag = file.primary_tag().or_else(|| file.first_tag());
@@ -232,6 +232,10 @@ pub fn read_track_metadata(
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| "Unknown Album".to_string());
+                let genre = tag
+                    .genre()
+                    .map(|s| s.trim().to_string())
+                    .unwrap_or_default();
                 let lyrics = tag
                     .get_string(&ItemKey::Lyrics)
                     .map(|s| s.to_string())
@@ -244,12 +248,13 @@ pub fn read_track_metadata(
                     .or_else(|| tag.pictures().first())
                     .and_then(|pic| cache_picture(pic, covers_dir));
 
-                (title, artist, album, duration_ms, lyrics, cover_hash)
+                (title, artist, album, genre, duration_ms, lyrics, cover_hash)
             } else {
                 (
                     fallback_title,
                     "Unknown Artist".to_string(),
                     "Unknown Album".to_string(),
+                    String::new(),
                     duration_ms,
                     String::new(),
                     None,
@@ -260,6 +265,7 @@ pub fn read_track_metadata(
             fallback_title,
             "Unknown Artist".to_string(),
             "Unknown Album".to_string(),
+            String::new(),
             0,
             String::new(),
             None,
@@ -274,6 +280,7 @@ pub fn read_track_metadata(
         title,
         artist,
         album,
+        genre,
         duration_ms,
         lyrics,
         lyric_entries,
@@ -336,6 +343,15 @@ pub fn write_track_tags(
         }
     }
 
+    if let Some(ref genre) = update.genre {
+        let trimmed = genre.trim();
+        if trimmed.is_empty() {
+            tag.remove_genre();
+        } else {
+            tag.set_genre(trimmed.to_string());
+        }
+    }
+
     if let Some(ref entries) = update.lyric_entries {
         let serialized = serialize_lyrics(entries);
         if serialized.trim().is_empty() {
@@ -370,4 +386,76 @@ pub fn write_track_tags(
         .map_err(|e| format!("Failed to write tags to file: {e}"))?;
 
     read_track_metadata(path, folder_root, covers_dir, is_favourite)
+}
+
+pub fn sanitize_filename_for_title(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    for ch in title.chars() {
+        if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch.is_control() {
+            out.push(' ');
+        } else {
+            out.push(ch);
+        }
+    }
+    let collapsed: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    // Cap length safely for Windows MAX_PATH
+    trimmed.chars().take(120).collect()
+}
+
+/// Renames an audio file in the same directory so its filename matches `<Title>.<ext>`.
+/// Returns the new path (or the original path if unchanged / invalid title).
+pub fn rename_file_for_title(old_path: &Path, new_title: &str) -> Result<PathBuf, String> {
+    let safe_stem = sanitize_filename_for_title(new_title);
+    if safe_stem.is_empty() {
+        return Ok(old_path.to_path_buf());
+    }
+
+    let parent = match old_path.parent() {
+        Some(p) => p,
+        None => return Ok(old_path.to_path_buf()),
+    };
+    let ext = old_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp3");
+
+    let current_stem = old_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if current_stem == safe_stem {
+        return Ok(old_path.to_path_buf());
+    }
+
+    let mut candidate = parent.join(format!("{safe_stem}.{ext}"));
+
+    // Handle case-only rename on Windows (e.g. "song.mp3" -> "Song.mp3")
+    let same_ci = candidate
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&old_path.to_string_lossy());
+    if same_ci {
+        fs::rename(old_path, &candidate)
+            .map_err(|e| format!("Failed to rename file to match title: {e}"))?;
+        return Ok(candidate);
+    }
+
+    if candidate.exists() {
+        let mut idx = 2u32;
+        loop {
+            let alt = parent.join(format!("{safe_stem} ({idx}).{ext}"));
+            if !alt.exists() {
+                candidate = alt;
+                break;
+            }
+            idx += 1;
+            if idx > 999 {
+                return Ok(old_path.to_path_buf());
+            }
+        }
+    }
+
+    fs::rename(old_path, &candidate)
+        .map_err(|e| format!("Failed to rename file to match title: {e}"))?;
+    Ok(candidate)
 }

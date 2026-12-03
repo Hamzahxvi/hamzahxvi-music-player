@@ -1,0 +1,369 @@
+import React, { useEffect, useState } from "react";
+import {
+  Columns2,
+  Heart,
+  Loader2,
+  Music2,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  X,
+} from "lucide-react";
+
+import type { PlaybackState, RepeatMode, Track } from "../types/music";
+import { api, getCoverUrl } from "../lib/api";
+import { formatDuration } from "../lib/format";
+
+interface NowPlayingModalProps {
+  track: Track;
+  playback: PlaybackState;
+  onTogglePlayPause: () => void;
+  onNext: () => void;
+  onPrevious: () => void;
+  onSeek: (positionMs: number) => void;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => void;
+  onToggleFavourite: (path: string) => void;
+  onOpenLyricsStudio: (track: Track) => void;
+  onQuickFetchLyrics: (track: Track) => Promise<boolean>;
+  onClose: () => void;
+}
+
+export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
+  track,
+  playback,
+  onTogglePlayPause,
+  onNext,
+  onPrevious,
+  onSeek,
+  onToggleShuffle,
+  onCycleRepeat,
+  onToggleFavourite,
+  onOpenLyricsStudio,
+  onQuickFetchLyrics,
+  onClose,
+}) => {
+  const [livePosMs, setLivePosMs] = useState(playback.positionMs);
+  const [liveDurationMs, setLiveDurationMs] = useState(playback.durationMs);
+  const [draggingSeek, setDraggingSeek] = useState<number | null>(null);
+  const [selectedLang, setSelectedLang] = useState<string>(
+    track.lyricEntries[0]?.language ?? ""
+  );
+  const [fetchingLyrics, setFetchingLyrics] = useState(false);
+
+  useEffect(() => {
+    setLivePosMs(playback.positionMs);
+    setLiveDurationMs(playback.durationMs);
+  }, [playback.currentPath, playback.positionMs, playback.durationMs]);
+
+  useEffect(() => {
+    setSelectedLang((prev) =>
+      track.lyricEntries.some((e) => e.language === prev)
+        ? prev
+        : track.lyricEntries[0]?.language ?? ""
+    );
+  }, [track.path, track.lyricEntries]);
+
+  useEffect(() => {
+    let mounted = true;
+    let unlisten: (() => void) | null = null;
+    api
+      .onPlaybackPosition((pos) => {
+        if (!mounted) return;
+        setLivePosMs(pos.positionMs);
+        if (pos.durationMs > 0) setLiveDurationMs(pos.durationMs);
+      })
+      .then((fn) => {
+        if (mounted) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const coverUrl = getCoverUrl(track.coverHash);
+  const durationMs = liveDurationMs > 0 ? liveDurationMs : track.durationMs;
+  const displayedPos = draggingSeek !== null ? draggingSeek : livePosMs;
+  const seekPercent =
+    durationMs > 0 ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100)) : 0;
+
+  const activeEntry =
+    track.lyricEntries.find((e) => e.language === selectedLang) ??
+    track.lyricEntries[0] ??
+    null;
+
+  const repeatTitle: Record<RepeatMode, string> = {
+    off: "Repeat: Off",
+    all: "Repeat: All",
+    one: "Repeat: One",
+  };
+
+  const handleFindLyrics = async () => {
+    if (fetchingLyrics) return;
+    setFetchingLyrics(true);
+    try {
+      await onQuickFetchLyrics(track);
+    } finally {
+      setFetchingLyrics(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-6"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-4xl h-[min(640px,86vh)] rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/80 flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-400">
+              Now Playing
+            </span>
+            {track.genre && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-950 border border-slate-800 text-slate-300">
+                {track.genre}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+            title="Close (Esc)"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body: Left Cover + Info + Controls | Right Lyrics Beside Image */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[340px_1fr] divide-y md:divide-y-0 md:divide-x divide-slate-800">
+          {/* Left Column: Song Image, Title, Controls */}
+          <div className="p-6 flex flex-col items-center justify-between gap-4 bg-slate-950/40">
+            <div className="w-full flex flex-col items-center">
+              <div className="w-64 h-64 rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-2xl shadow-black/60 flex items-center justify-center">
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt={track.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Music2 className="w-16 h-16 text-slate-600" />
+                )}
+              </div>
+
+              <div className="w-full mt-5 text-center space-y-1">
+                <h2
+                  className="font-editorial text-xl font-semibold text-slate-100 truncate"
+                  title={track.title}
+                >
+                  {track.title}
+                </h2>
+                <p className="text-sm text-slate-300 truncate" title={track.artist}>
+                  {track.artist}
+                </p>
+                {track.album && track.album !== "Unknown Album" && (
+                  <p className="text-xs text-slate-500 truncate" title={track.album}>
+                    {track.album}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Seek bar + Controls */}
+            <div className="w-full space-y-3">
+              <div className="space-y-1">
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(durationMs, 1)}
+                  value={displayedPos}
+                  onChange={(e) => setDraggingSeek(Number(e.target.value))}
+                  onMouseUp={(e) => {
+                    const val = Number((e.target as HTMLInputElement).value);
+                    setDraggingSeek(null);
+                    onSeek(val);
+                  }}
+                  onTouchEnd={(e) => {
+                    const val = Number((e.target as HTMLInputElement).value);
+                    setDraggingSeek(null);
+                    onSeek(val);
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, var(--color-teal-400) ${seekPercent}%, var(--color-slate-800) ${seekPercent}%)`,
+                  }}
+                  className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-teal-400"
+                />
+                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                  <span>{formatDuration(displayedPos)}</span>
+                  <span>{formatDuration(durationMs)}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={onToggleShuffle}
+                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                    playback.shuffle
+                      ? "text-teal-400 bg-teal-500/15"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                  }`}
+                  title="Shuffle"
+                >
+                  <Shuffle className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onPrevious}
+                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Previous"
+                >
+                  <SkipBack className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onTogglePlayPause}
+                  className="w-11 h-11 rounded-full bg-teal-500 hover:bg-teal-400 text-slate-950 flex items-center justify-center shadow-lg transition-colors cursor-pointer"
+                  title={playback.isPlaying ? "Pause" : "Play"}
+                >
+                  {playback.isPlaying ? (
+                    <Pause className="w-5 h-5 fill-current" />
+                  ) : (
+                    <Play className="w-5 h-5 fill-current ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Next"
+                >
+                  <SkipForward className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onCycleRepeat}
+                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                    playback.repeatMode !== "off"
+                      ? "text-teal-400 bg-teal-500/15"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                  }`}
+                  title={repeatTitle[playback.repeatMode]}
+                >
+                  {playback.repeatMode === "one" ? (
+                    <Repeat1 className="w-4 h-4" />
+                  ) : (
+                    <Repeat className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleFavourite(track.path)}
+                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                    track.isFavourite
+                      ? "text-teal-400 bg-teal-500/15"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                  }`}
+                  title={track.isFavourite ? "Remove Favourite" : "Add Favourite"}
+                >
+                  <Heart
+                    className={`w-4 h-4 ${track.isFavourite ? "fill-teal-400" : ""}`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Lyrics Beside Image */}
+          <div className="flex flex-col min-h-0">
+            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {track.lyricEntries.length > 0 ? (
+                  track.lyricEntries.map((entry) => {
+                    const active = entry.language === activeEntry?.language;
+                    return (
+                      <button
+                        key={entry.language}
+                        type="button"
+                        onClick={() => setSelectedLang(entry.language)}
+                        className={`px-2.5 py-1 rounded-full text-xs transition-colors shrink-0 cursor-pointer ${
+                          active
+                            ? "bg-teal-500 text-slate-950 font-semibold"
+                            : "bg-slate-950 border border-slate-800 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        {entry.language}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <span className="text-xs font-medium text-slate-400">Lyrics</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenLyricsStudio(track)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-teal-300 shrink-0 transition-colors cursor-pointer"
+                title="Open Side-by-Side Lyrics Studio"
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                <span>Side-by-Side</span>
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              {activeEntry && activeEntry.content.trim() ? (
+                <p className="whitespace-pre-wrap text-[15px] leading-8 text-slate-200 font-editorial">
+                  {activeEntry.content}
+                </p>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-center gap-3 py-10">
+                  <Music2 className="w-9 h-9 text-slate-700" />
+                  <p className="text-sm text-slate-400">
+                    No lyrics saved for this song yet.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={fetchingLyrics}
+                    onClick={handleFindLyrics}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {fetchingLyrics ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {fetchingLyrics ? "Finding Lyrics..." : "Auto-Fetch Lyrics Online"}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

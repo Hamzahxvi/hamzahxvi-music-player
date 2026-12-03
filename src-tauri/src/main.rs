@@ -153,6 +153,7 @@ mod tests {
             title: "Test Song".to_string(),
             artist: "Test Artist".to_string(),
             album: "Test Album".to_string(),
+            genre: "Pop".to_string(),
             duration_ms: 185_000,
             lyrics: "=== [Japanese] ===\nテスト\n\n=== [English] ===\nTest".to_string(),
             lyric_entries: vec![],
@@ -235,6 +236,7 @@ mod tests {
             title: Some("Hikari no Senritsu".to_string()),
             artist: Some("Kalafina".to_string()),
             album: Some("Red Moon".to_string()),
+            genre: Some("J-Pop".to_string()),
             lyrics: None,
             lyric_entries: Some(vec![
                 LyricEntry {
@@ -325,6 +327,7 @@ mod tests {
             title: "Never Ending".to_string(),
             artist: "Kalafina".to_string(),
             album: "After Eden".to_string(),
+            genre: "J-Pop".to_string(),
             duration_ms: 263_000,
             lyrics: String::new(),
             lyric_entries: vec![],

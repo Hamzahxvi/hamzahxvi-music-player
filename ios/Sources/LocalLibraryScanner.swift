@@ -101,6 +101,7 @@ enum LocalLibraryScanner {
                     title: meta.title,
                     artist: meta.artist,
                     album: meta.album,
+                    genre: meta.genre,
                     durationSec: meta.durationSec,
                     dateAddedSec: addedDate.timeIntervalSince1970,
                     sizeBytes: sizeBytes,
@@ -115,11 +116,12 @@ enum LocalLibraryScanner {
     private static func readBasicMetadata(
         for url: URL,
         fallbackTitle: String
-    ) async -> (title: String, artist: String, album: String, durationSec: Double) {
+    ) async -> (title: String, artist: String, album: String, genre: String, durationSec: Double) {
         let asset = AVURLAsset(url: url)
         var title = fallbackTitle
         var artist = "Unknown Artist"
         var album = "Unknown Album"
+        var genre = ""
         var durationSec: Double = 0
 
         if let dur = try? await asset.load(.duration) {
@@ -141,6 +143,8 @@ enum LocalLibraryScanner {
                         artist = str
                     case .commonKeyAlbumName:
                         album = str
+                    case .commonKeyType:
+                        genre = str
                     default:
                         break
                     }
@@ -148,6 +152,6 @@ enum LocalLibraryScanner {
             }
         }
 
-        return (title, artist, album, durationSec)
+        return (title, artist, album, genre, durationSec)
     }
 }

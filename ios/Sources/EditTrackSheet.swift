@@ -13,6 +13,7 @@ struct EditTrackSheet: View {
     @State private var title = ""
     @State private var artist = ""
     @State private var album = ""
+    @State private var genre = ""
     @State private var pickedItem: PhotosPickerItem? = nil
     @State private var pickedCoverData: Data? = nil
     @State private var removeCover = false
@@ -74,6 +75,7 @@ struct EditTrackSheet: View {
                     fieldBox(label: "Title", text: $title)
                     fieldBox(label: "Artist", text: $artist)
                     fieldBox(label: "Album", text: $album)
+                    fieldBox(label: "Genre (for Recap analytics)", text: $genre)
 
                     // Multi-Language Lyrics Header
                     HStack {
@@ -210,6 +212,7 @@ struct EditTrackSheet: View {
                             title: title,
                             artist: artist,
                             album: album,
+                            genre: genre,
                             newCoverData: pickedCoverData,
                             removeCover: removeCover,
                             lyrics: entries
@@ -224,6 +227,7 @@ struct EditTrackSheet: View {
                 title = track.title
                 artist = track.artist
                 album = track.album
+                genre = track.genre
                 let merged = await vm.loadMergedLyricsForEditor(track: track)
                 entries = merged
                 activeLang = merged.first?.language ?? ""
