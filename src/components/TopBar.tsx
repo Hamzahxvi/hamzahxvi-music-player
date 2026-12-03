@@ -4,7 +4,7 @@ import { Check, Download, PanelRight, Search, Settings, X } from "lucide-react";
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.4.1";
 
 function isRemoteNewer(remote: string, current: string): boolean {
   const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
@@ -182,57 +182,80 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {settingsOpen && (
-            <div className="absolute right-0 mt-2 w-60 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/70 p-2.5 z-50 space-y-2">
-              <div className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Background Color
-              </div>
-              <div className="space-y-0.5">
-                {OLD_MONEY_THEMES.map((opt) => {
-                  const active = opt.id === themeId;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onSelectTheme(opt.id)}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                        active
-                          ? "bg-teal-500/15 text-slate-100 font-semibold"
-                          : "text-slate-300 hover:bg-slate-800"
-                      }`}
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-slate-500/60 shrink-0"
-                        style={{ backgroundColor: opt.swatch }}
-                      />
-                      <span className="flex-1 text-left">{opt.label}</span>
-                      {active && <Check className="w-3.5 h-3.5 text-teal-400" />}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="absolute right-0 mt-2 w-68 max-h-[78vh] overflow-y-auto rounded-2xl bg-[#0D1016]/95 backdrop-blur-xl border border-white/14 shadow-2xl shadow-black/80 p-3 z-50 space-y-2.5 text-white">
+              {(
+                [
+                  { key: "dynamic", label: "Dynamic Background" },
+                  { key: "gradient", label: "Smooth Gradient" },
+                  { key: "solid", label: "Background Color" },
+                ] as const
+              ).map((group, groupIdx) => {
+                const items = OLD_MONEY_THEMES.filter((t) => t.category === group.key);
+                return (
+                  <div
+                    key={group.key}
+                    className={groupIdx > 0 ? "border-t border-white/10 pt-2 space-y-1" : "space-y-1"}
+                  >
+                    <div className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/60">
+                      {group.label}
+                    </div>
+                    <div className="space-y-0.5">
+                      {items.map((opt) => {
+                        const active = opt.id === themeId;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onSelectTheme(opt.id)}
+                            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                              active
+                                ? "bg-white/15 text-white font-semibold border border-white/20"
+                                : "text-white/85 hover:bg-white/8 border border-transparent"
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full border border-white/35 shrink-0 shadow-sm"
+                              style={{ background: opt.swatch }}
+                            />
+                            <span className="flex-1 text-left min-w-0">
+                              <span className="block truncate">{opt.label}</span>
+                              {opt.subtitle && (
+                                <span className="block text-[10px] text-white/55 font-normal truncate">
+                                  {opt.subtitle}
+                                </span>
+                              )}
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-[#EDE2CF] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
 
-              <div className="border-t border-slate-800 pt-2 space-y-1.5">
-                <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="border-t border-white/10 pt-2.5 space-y-1.5">
+                <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-white/60">
                   App Updates (v{APP_VERSION})
                 </div>
                 <button
                   type="button"
                   disabled={checkingUpdate}
                   onClick={handleCheckForUpdates}
-                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-slate-950 hover:bg-slate-800 text-teal-300 border border-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs bg-white/8 hover:bg-white/14 text-[#EDE2CF] border border-white/12 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{checkingUpdate ? "Checking..." : "Check for Updates"}</span>
                 </button>
                 {updateMsg && (
-                  <p className="px-2 text-[11px] text-slate-300">{updateMsg}</p>
+                  <p className="px-2 text-[11px] text-white/80">{updateMsg}</p>
                 )}
                 {updateDownloadUrl && (
                   <button
                     type="button"
                     disabled={downloadingUpdate}
                     onClick={handleDownloadAndInstall}
-                    className="w-full text-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-500 text-slate-950 hover:bg-teal-400 transition-colors cursor-pointer disabled:opacity-60"
+                    className="w-full text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#EDE2CF] text-[#0A0C10] no-text-shadow hover:bg-white transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {downloadingUpdate ? "Downloading Installer..." : "Download & Install Update"}
                   </button>

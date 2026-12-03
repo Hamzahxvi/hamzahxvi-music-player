@@ -1,22 +1,57 @@
 package com.hamzahxvi.musicplayer.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.hamzahxvi.musicplayer.R
+import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
+import com.hamzahxvi.musicplayer.model.Track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * Editorial Heritage serif typography used for display headings.
+ * Bundled Manrope font family applied across the entire app.
  */
-val EditorialSerif: FontFamily = FontFamily.Serif
+val ManropeFont: FontFamily = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+)
+
+/**
+ * Legacy alias kept so all existing screen references render in Manrope.
+ */
+val EditorialSerif: FontFamily = ManropeFont
 
 /**
  * Recommended 7-Color Old Money Sequence (Ordered by Luminance):
@@ -32,20 +67,68 @@ val OLD_MONEY_7_COLORS: List<Pair<String, Color>> = listOf(
     "Maroon" to Color(0xFF6B2737),
 )
 
+enum class ThemeCategory(val header: String) {
+    DYNAMIC("DYNAMIC BACKGROUND"),
+    GRADIENT("SMOOTH GRADIENT"),
+    SOLID("BACKGROUND COLOR"),
+}
+
 enum class OldMoneyThemeId(
     val id: String,
     val label: String,
+    val subtitle: String?,
+    val category: ThemeCategory,
     val swatch: Color,
+    val swatchGradient: List<Color>?,
     val isLight: Boolean,
 ) {
-    BLACK("black", "Pure Black", Color(0xFF000000), false),
-    WHITE("white", "White", Color(0xFFF5F5F2), true),
-    LIGHT_GREY("light-grey", "Light Grey", Color(0xFFC4C4BE), true),
-    BEIGE("beige", "Beige", Color(0xFFD6C7AE), true),
-    KHAKI("khaki", "Khaki", Color(0xFF9E9173), false),
-    DARK_GREEN("dark-green", "Dark Green", Color(0xFF2F5947), false),
-    NAVY_BLUE("navy-blue", "Navy Blue", Color(0xFF263B59), false),
-    MAROON("maroon", "Maroon", Color(0xFF6B2737), false);
+    FROSTED_GLASS(
+        id = "frosted-glass",
+        label = "Frosted Glass",
+        subtitle = "Lit by current cover",
+        category = ThemeCategory.DYNAMIC,
+        swatch = Color(0xFF6B5CE7),
+        swatchGradient = listOf(Color(0xFF3B82F6), Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFFF59E0B)),
+        isLight = false,
+    ),
+    GRADIENT_ONYX_CHARCOAL(
+        id = "gradient-onyx-charcoal",
+        label = "Onyx & Charcoal",
+        subtitle = "Option 1 · Smooth Gradient",
+        category = ThemeCategory.GRADIENT,
+        swatch = Color(0xFF1F242E),
+        swatchGradient = listOf(Color(0xFF06070A), Color(0xFF1B1F29), Color(0xFF343B4A)),
+        isLight = false,
+    ),
+    GRADIENT_YACHT_IVY(
+        id = "gradient-yacht-ivy",
+        label = "Yacht Club & Ivy",
+        subtitle = "Option 2 · Smooth Gradient",
+        category = ThemeCategory.GRADIENT,
+        swatch = Color(0xFF133A49),
+        swatchGradient = listOf(Color(0xFF0B1E38), Color(0xFF123B4F), Color(0xFF1D4D3E)),
+        isLight = false,
+    ),
+    GRADIENT_ESTATE_TWEED(
+        id = "gradient-estate-tweed",
+        label = "Estate & Tweed",
+        subtitle = "Option 3 · Smooth Gradient",
+        category = ThemeCategory.GRADIENT,
+        swatch = Color(0xFF372A1D),
+        swatchGradient = listOf(Color(0xFF1E160F), Color(0xFF3A2B1D), Color(0xFF3D3B26)),
+        isLight = false,
+    ),
+    BLACK("black", "Pure Black", null, ThemeCategory.SOLID, Color(0xFF000000), null, false),
+    WHITE("white", "White", null, ThemeCategory.SOLID, Color(0xFFF5F5F2), null, true),
+    LIGHT_GREY("light-grey", "Light Grey", null, ThemeCategory.SOLID, Color(0xFFC4C4BE), null, true),
+    BEIGE("beige", "Beige", null, ThemeCategory.SOLID, Color(0xFFD6C7AE), null, true),
+    KHAKI("khaki", "Khaki", null, ThemeCategory.SOLID, Color(0xFF9E9173), null, false),
+    DARK_GREEN("dark-green", "Dark Green", null, ThemeCategory.SOLID, Color(0xFF2F5947), null, false),
+    NAVY_BLUE("navy-blue", "Navy Blue", null, ThemeCategory.SOLID, Color(0xFF263B59), null, false),
+    MAROON("maroon", "Maroon", null, ThemeCategory.SOLID, Color(0xFF6B2737), null, false);
+
+    val isFrostedGlass: Boolean get() = this == FROSTED_GLASS
+    val isRichBackdrop: Boolean get() = category == ThemeCategory.DYNAMIC || category == ThemeCategory.GRADIENT
 
     companion object {
         fun fromId(id: String?): OldMoneyThemeId =
@@ -55,6 +138,9 @@ enum class OldMoneyThemeId(
 
 data class OldMoneyPalette(
     val isLight: Boolean,
+    val isFrostedGlass: Boolean = false,
+    val isRichBackdrop: Boolean = false,
+    val gradientStops: List<Color>? = null,
     val slate950: Color,
     val slate900: Color,
     val slate800: Color,
@@ -73,23 +159,111 @@ data class OldMoneyPalette(
 )
 
 private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
+    OldMoneyThemeId.FROSTED_GLASS -> OldMoneyPalette(
+        isLight = false,
+        isFrostedGlass = true,
+        isRichBackdrop = true,
+        gradientStops = listOf(Color(0xFF0E1424), Color(0xFF1B1930), Color(0xFF0B0D14)),
+        slate950 = Color(0xFF0A0C12),
+        slate900 = Color(0xA611141E),
+        slate800 = Color(0x30FFFFFF),
+        slate700 = Color(0x47FFFFFF),
+        slate500 = Color(0xFFB5BECD),
+        slate400 = Color(0xFFD5DCE8),
+        slate300 = Color(0xFFEAF0F7),
+        slate200 = Color(0xFFF6F9FC),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFF2E8D5),
+        teal400 = Color(0xFFF7EFE0),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFF292A4),
+        analyticsSurface = Color(0x9E10131C),
+        analyticsBorder = Color(0x2EFFFFFF),
+    )
+
+    OldMoneyThemeId.GRADIENT_ONYX_CHARCOAL -> OldMoneyPalette(
+        isLight = false,
+        isFrostedGlass = false,
+        isRichBackdrop = true,
+        gradientStops = listOf(Color(0xFF050608), Color(0xFF151922), Color(0xFF272D39), Color(0xFF0B0D12)),
+        slate950 = Color(0xFF0A0C10),
+        slate900 = Color(0xBF151821),
+        slate800 = Color(0x24FFFFFF),
+        slate700 = Color(0x38FFFFFF),
+        slate500 = Color(0xFFA2ABBC),
+        slate400 = Color(0xFFC8D0DE),
+        slate300 = Color(0xFFE3E8F0),
+        slate200 = Color(0xFFF3F6FA),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE7DBC5),
+        teal400 = Color(0xFFF0E6D4),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFEA889B),
+        analyticsSurface = Color(0xB8141821),
+        analyticsBorder = Color(0x26FFFFFF),
+    )
+
+    OldMoneyThemeId.GRADIENT_YACHT_IVY -> OldMoneyPalette(
+        isLight = false,
+        isFrostedGlass = false,
+        isRichBackdrop = true,
+        gradientStops = listOf(Color(0xFF071324), Color(0xFF0E2B45), Color(0xFF16433E), Color(0xFF0A1F1A)),
+        slate950 = Color(0xFF081524),
+        slate900 = Color(0xBA0D202D),
+        slate800 = Color(0x28D6EFEA),
+        slate700 = Color(0x3ED6EFEA),
+        slate500 = Color(0xFFA0BEC7),
+        slate400 = Color(0xFFC7DEE3),
+        slate300 = Color(0xFFE2EFF2),
+        slate200 = Color(0xFFF2F8F9),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE9DCC4),
+        teal400 = Color(0xFFF3E9D6),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFEA8B9D),
+        analyticsSurface = Color(0xB30E222E),
+        analyticsBorder = Color(0x2BD6EFEA),
+    )
+
+    OldMoneyThemeId.GRADIENT_ESTATE_TWEED -> OldMoneyPalette(
+        isLight = false,
+        isFrostedGlass = false,
+        isRichBackdrop = true,
+        gradientStops = listOf(Color(0xFF16100B), Color(0xFF2F2317), Color(0xFF363421), Color(0xFF15120D)),
+        slate950 = Color(0xFF17120C),
+        slate900 = Color(0xBA231B13),
+        slate800 = Color(0x29F0E2CA),
+        slate700 = Color(0x3EF0E2CA),
+        slate500 = Color(0xFFBDB29C),
+        slate400 = Color(0xFFD9D0BC),
+        slate300 = Color(0xFFEDE7D8),
+        slate200 = Color(0xFFF8F4EC),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFF0E2C7),
+        teal400 = Color(0xFFF8EED9),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFEC8E9E),
+        analyticsSurface = Color(0xB3241C14),
+        analyticsBorder = Color(0x2BF0E2CA),
+    )
+
     OldMoneyThemeId.BLACK -> OldMoneyPalette(
         isLight = false,
-        slate950 = Color(0xFF000000), // Minimalist pure black background
-        slate900 = Color(0xFF121212), // Deep Obsidian elevated card surface
-        slate800 = Color(0xFF222220),
-        slate700 = Color(0xFF33322D),
-        slate500 = Color(0xFF7F7C73),
-        slate400 = Color(0xFFA8A49B),
-        slate300 = Color(0xFFC4C4BE),
-        slate200 = Color(0xFFE5E2DA),
-        slate100 = Color(0xFFF5F5F2),
-        teal500 = Color(0xFFD6C7AE), // Champagne Beige accent
-        teal400 = Color(0xFFD6C7AE),
-        teal300 = Color(0xFFF5F5F2),
-        rose400 = Color(0xFFC96B7D),
-        analyticsSurface = Color(0xFF121212),
-        analyticsBorder = Color(0xFF242422),
+        slate950 = Color(0xFF000000),
+        slate900 = Color(0xFF121316),
+        slate800 = Color(0xFF23252A),
+        slate700 = Color(0xFF34373F),
+        slate500 = Color(0xFF969DA9),
+        slate400 = Color(0xFFBCC4D0),
+        slate300 = Color(0xFFDCE1E9),
+        slate200 = Color(0xFFF0F3F7),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE5D8C2),
+        teal400 = Color(0xFFEDE2CF),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFE07D90),
+        analyticsSurface = Color(0xFF121316),
+        analyticsBorder = Color(0xFF26282E),
     )
 
     OldMoneyThemeId.DARK_GREEN -> OldMoneyPalette(
@@ -98,17 +272,17 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         slate900 = Color(0xFF13251D),
         slate800 = Color(0xFF1F382C),
         slate700 = Color(0xFF2F4F40),
-        slate500 = Color(0xFF7B9688),
-        slate400 = Color(0xFFA4B8AD),
-        slate300 = Color(0xFFC9D4CE),
-        slate200 = Color(0xFFE6EBE8),
-        slate100 = Color(0xFFF5F5F2),
-        teal500 = Color(0xFFD6C7AE),
-        teal400 = Color(0xFFD6C7AE),
-        teal300 = Color(0xFFF5F5F2),
-        rose400 = Color(0xFFD17485),
+        slate500 = Color(0xFF96B3A4),
+        slate400 = Color(0xFFBED3C8),
+        slate300 = Color(0xFFDDE8E2),
+        slate200 = Color(0xFFF0F5F2),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE5D8C2),
+        teal400 = Color(0xFFEFE4D1),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFE38395),
         analyticsSurface = Color(0xFF13251D),
-        analyticsBorder = Color(0xFF243E32),
+        analyticsBorder = Color(0xFF274336),
     )
 
     OldMoneyThemeId.NAVY_BLUE -> OldMoneyPalette(
@@ -117,17 +291,17 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         slate900 = Color(0xFF121E31),
         slate800 = Color(0xFF1D2E49),
         slate700 = Color(0xFF2C4163),
-        slate500 = Color(0xFF7B8CA6),
-        slate400 = Color(0xFFA3B1C4),
-        slate300 = Color(0xFFC7D0DC),
-        slate200 = Color(0xFFE5E9F0),
-        slate100 = Color(0xFFF5F5F2),
-        teal500 = Color(0xFFD6C7AE),
-        teal400 = Color(0xFFD6C7AE),
-        teal300 = Color(0xFFF5F5F2),
-        rose400 = Color(0xFFD17485),
+        slate500 = Color(0xFF98ACC7),
+        slate400 = Color(0xFFBFCEE3),
+        slate300 = Color(0xFFDFE7F2),
+        slate200 = Color(0xFFF1F5FA),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE5D8C2),
+        teal400 = Color(0xFFEFE4D1),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFE38395),
         analyticsSurface = Color(0xFF121E31),
-        analyticsBorder = Color(0xFF23344F),
+        analyticsBorder = Color(0xFF263957),
     )
 
     OldMoneyThemeId.MAROON -> OldMoneyPalette(
@@ -136,17 +310,17 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         slate900 = Color(0xFF241016),
         slate800 = Color(0xFF361922),
         slate700 = Color(0xFF4F2533),
-        slate500 = Color(0xFF99717C),
-        slate400 = Color(0xFFBD9CA5),
-        slate300 = Color(0xFFD6C3C8),
-        slate200 = Color(0xFFEDE3E6),
-        slate100 = Color(0xFFF5F5F2),
-        teal500 = Color(0xFFD6C7AE),
-        teal400 = Color(0xFFD6C7AE),
-        teal300 = Color(0xFFF5F5F2),
-        rose400 = Color(0xFFE08295),
+        slate500 = Color(0xFFB58E99),
+        slate400 = Color(0xFFD4B7C0),
+        slate300 = Color(0xFFE9D8DD),
+        slate200 = Color(0xFFF6EEF0),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFE5D8C2),
+        teal400 = Color(0xFFEFE4D1),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFF091A4),
         analyticsSurface = Color(0xFF241016),
-        analyticsBorder = Color(0xFF3D1D27),
+        analyticsBorder = Color(0xFF42202B),
     )
 
     OldMoneyThemeId.KHAKI -> OldMoneyPalette(
@@ -155,17 +329,17 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         slate900 = Color(0xFF2A251A),
         slate800 = Color(0xFF3B3426),
         slate700 = Color(0xFF514835),
-        slate500 = Color(0xFF968C74),
-        slate400 = Color(0xFFB8AF99),
-        slate300 = Color(0xFFD4CDBD),
-        slate200 = Color(0xFFEAE5DA),
-        slate100 = Color(0xFFF5F5F2),
-        teal500 = Color(0xFFE5D8C0),
-        teal400 = Color(0xFFE5D8C0),
-        teal300 = Color(0xFFF5F5F2),
-        rose400 = Color(0xFFD67E8D),
+        slate500 = Color(0xFFB3A991),
+        slate400 = Color(0xFFD2C9B5),
+        slate300 = Color(0xFFE7E1D3),
+        slate200 = Color(0xFFF5F1E8),
+        slate100 = Color(0xFFFFFFFF),
+        teal500 = Color(0xFFF0E4CE),
+        teal400 = Color(0xFFF6ECDA),
+        teal300 = Color(0xFFFFFFFF),
+        rose400 = Color(0xFFE88D9C),
         analyticsSurface = Color(0xFF2A251A),
-        analyticsBorder = Color(0xFF423B2B),
+        analyticsBorder = Color(0xFF47402F),
     )
 
     OldMoneyThemeId.BEIGE -> OldMoneyPalette(
@@ -242,6 +416,9 @@ object AppColors {
     }
 
     val IsLight: Boolean get() = activePalette.isLight
+    val IsFrostedGlass: Boolean get() = activePalette.isFrostedGlass
+    val IsRichBackdrop: Boolean get() = activePalette.isRichBackdrop
+    val GradientStops: List<Color>? get() = activePalette.gradientStops
     val Slate950: Color get() = activePalette.slate950
     val Slate900: Color get() = activePalette.slate900
     val Slate800: Color get() = activePalette.slate800
@@ -260,23 +437,209 @@ object AppColors {
 }
 
 private val DefaultTypography = Typography()
-private val EditorialTypography = Typography(
-    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = EditorialSerif),
-    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = EditorialSerif),
-    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = EditorialSerif),
-    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = EditorialSerif),
-    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = EditorialSerif),
-    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = EditorialSerif),
-    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = EditorialSerif),
-    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = EditorialSerif),
-    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = EditorialSerif),
-    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = EditorialSerif),
-    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = EditorialSerif),
-    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = EditorialSerif),
-    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = EditorialSerif),
-    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = EditorialSerif),
-    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = EditorialSerif),
+private val DarkReadabilityShadow = Shadow(
+    color = Color(0xA6000000),
+    offset = Offset(0f, 1.6f),
+    blurRadius = 4.5f,
 )
+
+private fun manropeTypography(isLight: Boolean): Typography {
+    val textShadow = if (isLight) null else DarkReadabilityShadow
+    return Typography(
+        displayLarge = DefaultTypography.displayLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
+        displayMedium = DefaultTypography.displayMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
+        displaySmall = DefaultTypography.displaySmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+        headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
+        headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
+        headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+        titleLarge = DefaultTypography.titleLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
+        titleMedium = DefaultTypography.titleMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
+        titleSmall = DefaultTypography.titleSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+        bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
+        bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
+        bodySmall = DefaultTypography.bodySmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+        labelLarge = DefaultTypography.labelLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
+        labelMedium = DefaultTypography.labelMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
+        labelSmall = DefaultTypography.labelSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+    )
+}
+
+/**
+ * Full-screen atmospheric backdrop for Frosted Glass (lit by current album cover),
+ * Smooth Gradients (Onyx & Charcoal, Yacht Club & Ivy, Estate & Tweed), or Solid colors.
+ */
+@Composable
+fun AppBackdropLayer(
+    currentTrack: Track?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val isFrosted = AppColors.IsFrostedGlass
+    val gradientStops = AppColors.GradientStops
+    val artKey = if (isFrosted) {
+        currentTrack?.customCoverPath ?: currentTrack?.contentUri
+    } else {
+        null
+    }
+    var blurredCover by remember(artKey) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(artKey) {
+        if (!isFrosted || artKey == null) {
+            blurredCover = null
+            return@LaunchedEffect
+        }
+        blurredCover = withContext(Dispatchers.IO) {
+            val raw = if (!currentTrack?.customCoverPath.isNullOrBlank()) {
+                val f = File(currentTrack!!.customCoverPath!!)
+                if (f.isFile) BitmapFactory.decodeFile(f.absolutePath) else null
+            } else {
+                currentTrack?.contentUri?.let { EmbeddedTagReader.loadAlbumArt(context, it, 128) }
+            }
+            raw?.let { createAmbientBlurredBitmap(it) }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (gradientStops != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = gradientStops,
+                            start = Offset(0f, 0f),
+                            end = Offset(900f, 1900f),
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AppColors.Slate950),
+            )
+        }
+
+        if (isFrosted) {
+            val coverBmp = blurredCover
+            if (coverBmp != null) {
+                Image(
+                    bitmap = coverBmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                // Luminous fallback frosted-glass wash when no cover is loaded
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x555E7CE2), Color.Transparent),
+                            center = Offset(size.width * 0.2f, size.height * 0.18f),
+                            radius = size.width * 0.85f,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x4CB972A5), Color.Transparent),
+                            center = Offset(size.width * 0.82f, size.height * 0.78f),
+                            radius = size.width * 0.85f,
+                        ),
+                    )
+                }
+            }
+
+            // Frosted glass sheen + dark readability veil
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x7807090E),
+                                Color(0x66090C13),
+                                Color(0xA606080D),
+                            ),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * Fast, API-26+ compatible multi-pass blur for full-bleed album-art cover glow.
+ */
+private fun createAmbientBlurredBitmap(source: Bitmap): Bitmap {
+    val w = 36
+    val h = 36
+    val scaled = Bitmap.createScaledBitmap(source, w, h, true)
+    val argb = if (scaled.config == Bitmap.Config.ARGB_8888) {
+        scaled.copy(Bitmap.Config.ARGB_8888, true)
+    } else {
+        scaled.copy(Bitmap.Config.ARGB_8888, true)
+    }
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    argb.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    // 4 passes of 5x5 box blur produce a silky smooth Gaussian-like frosted glow
+    repeat(4) {
+        // Horizontal pass
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                var r = 0
+                var g = 0
+                var b = 0
+                var count = 0
+                for (dx in -2..2) {
+                    val nx = (x + dx).coerceIn(0, w - 1)
+                    val px = pixels[row + nx]
+                    r += (px shr 16) and 0xFF
+                    g += (px shr 8) and 0xFF
+                    b += px and 0xFF
+                    count++
+                }
+                temp[row + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+            }
+        }
+        // Vertical pass
+        for (x in 0 until w) {
+            for (y in 0 until h) {
+                var r = 0
+                var g = 0
+                var b = 0
+                var count = 0
+                for (dy in -2..2) {
+                    val ny = (y + dy).coerceIn(0, h - 1)
+                    val px = temp[ny * w + x]
+                    r += (px shr 16) and 0xFF
+                    g += (px shr 8) and 0xFF
+                    b += px and 0xFF
+                    count++
+                }
+                pixels[y * w + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+            }
+        }
+    }
+
+    // Gently boost saturation/luminance for vibrant glass glow
+    for (i in pixels.indices) {
+        val px = pixels[i]
+        val r = (px shr 16) and 0xFF
+        val g = (px shr 8) and 0xFF
+        val b = px and 0xFF
+        val avg = (r + g + b) / 3
+        val nr = (avg + ((r - avg) * 1.35f).toInt()).coerceIn(0, 255)
+        val ng = (avg + ((g - avg) * 1.35f).toInt()).coerceIn(0, 255)
+        val nb = (avg + ((b - avg) * 1.35f).toInt()).coerceIn(0, 255)
+        pixels[i] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
+    }
+
+    argb.setPixels(pixels, 0, w, 0, 0, w, h)
+    return argb
+}
 
 @Composable
 fun HamzahxviTheme(
@@ -301,7 +664,7 @@ fun HamzahxviTheme(
     } else {
         darkColorScheme(
             primary = p.teal500,
-            onPrimary = p.slate950,
+            onPrimary = Color(0xFF0A0C10),
             secondary = p.teal400,
             background = p.slate950,
             onBackground = p.slate100,
@@ -313,11 +676,14 @@ fun HamzahxviTheme(
         )
     }
 
+    val typography = remember(p.isLight) { manropeTypography(p.isLight) }
+    val baseShadow = if (p.isLight) null else DarkReadabilityShadow
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = EditorialTypography,
+        typography = typography,
     ) {
-        ProvideTextStyle(value = TextStyle(fontFamily = EditorialSerif)) {
+        ProvideTextStyle(value = TextStyle(fontFamily = ManropeFont, shadow = baseShadow)) {
             content()
         }
     }

@@ -39,52 +39,55 @@ struct ContentView: View {
     @State private var addingSongsToPlaylist: Playlist? = nil
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Top Editorial Heritage Header
-            HStack(spacing: 10) {
-                Image("LogoMark")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 34, height: 34)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(AppTheme.slate800, lineWidth: 1)
-                    )
+        ZStack {
+            AppBackdropView(track: vm.player.currentTrack)
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(activeTab.title)
-                        .font(AppTheme.editorialFont(size: 21))
-                        .foregroundColor(AppTheme.slate100)
-                    Text("\(vm.visibleTracks.count) TRACKS")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(1.1)
-                        .foregroundColor(AppTheme.teal400)
-                }
+            VStack(spacing: 0) {
+                // Top Header
+                HStack(spacing: 10) {
+                    Image("LogoMark")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(AppTheme.slate800, lineWidth: 1)
+                        )
 
-                Spacer()
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(activeTab.title)
+                            .font(AppTheme.editorialFont(size: 21, weight: .semibold))
+                            .foregroundColor(AppTheme.slate100)
+                        Text("\(vm.visibleTracks.count) TRACKS")
+                            .font(AppTheme.editorialFont(size: 10, weight: .semibold))
+                            .tracking(1.1)
+                            .foregroundColor(AppTheme.teal400)
+                    }
 
-                // Single Settings gear icon (Background Color + Check for Updates; refresh is automatic!)
-                Button {
-                    showSettingsSheet = true
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(vm.availableUpdate != nil ? AppTheme.teal400 : AppTheme.slate300)
-                            .frame(width: 34, height: 34)
-                        if vm.availableUpdate != nil {
-                            Circle()
-                                .fill(AppTheme.rose400)
-                                .frame(width: 8, height: 8)
-                                .offset(x: -2, y: 3)
+                    Spacer()
+
+                    // Single Settings gear icon (Background Color + Check for Updates; refresh is automatic!)
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "gearshape.fill")
+                                .font(AppTheme.editorialFont(size: 18))
+                                .foregroundColor(vm.availableUpdate != nil ? AppTheme.teal400 : AppTheme.slate300)
+                                .frame(width: 34, height: 34)
+                            if vm.availableUpdate != nil {
+                                Circle()
+                                    .fill(AppTheme.rose400)
+                                    .frame(width: 8, height: 8)
+                                    .offset(x: -2, y: 3)
+                            }
                         }
                     }
                 }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AppTheme.slate950)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(AppTheme.isRichBackdrop ? Color(hex: 0x090B10).opacity(0.35) : AppTheme.slate950)
 
             // Active Tab Content
             Group {
@@ -125,9 +128,9 @@ struct ContentView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 6)
-            .background(AppTheme.slate900)
+            .background(AppTheme.isRichBackdrop ? Color(hex: 0x0A0C10).opacity(0.84) : AppTheme.slate900)
         }
-        .background(AppTheme.slate950.ignoresSafeArea())
+        }
         .sheet(isPresented: $showNowPlaying) {
             if let current = vm.player.currentTrack {
                 let latest = vm.allTracks.first(where: { $0.relativeKey == current.relativeKey }) ?? current
@@ -195,9 +198,9 @@ struct ContentView: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 16))
+                    .font(AppTheme.editorialFont(size: 16))
                 Text(title)
-                    .font(.system(size: 9, weight: selected ? .semibold : .regular))
+                    .font(AppTheme.editorialFont(size: 9, weight: selected ? .semibold : .regular))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -218,7 +221,7 @@ struct ContentView: View {
                     .foregroundColor(AppTheme.slate500)
                 TextField("Search songs, artist, album...", text: $vm.searchQuery)
                     .foregroundColor(AppTheme.slate100)
-                    .font(.system(size: 14))
+                    .font(AppTheme.editorialFont(size: 14))
                 if !vm.searchQuery.isEmpty {
                     Button { vm.searchQuery = "" } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -255,10 +258,10 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Text("Sort: \(vm.sortMode.rawValue)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(AppTheme.editorialFont(size: 11, weight: .medium))
                             .foregroundColor(AppTheme.slate200)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(AppTheme.editorialFont(size: 10, weight: .semibold))
                             .foregroundColor(AppTheme.teal400)
                     }
                     .padding(.horizontal, 10)
@@ -279,9 +282,9 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: reorderSongs ? "checkmark" : "arrow.up.arrow.down")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
                         Text(reorderSongs ? "Done" : "Reorder")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                     }
                     .foregroundColor(reorderSongs ? AppTheme.accentForeground : AppTheme.teal300)
                     .padding(.horizontal, 10)
@@ -303,7 +306,7 @@ struct ContentView: View {
                             ? "Scanning music files..."
                             : "No songs on iPhone yet.\nOpen Download to import from Files, or Sync with Windows."
                     )
-                    .font(.system(size: 13))
+                    .font(AppTheme.editorialFont(size: 13))
                     .foregroundColor(AppTheme.slate400)
                     .multilineTextAlignment(.center)
                 }
@@ -345,7 +348,7 @@ struct ContentView: View {
                         .font(AppTheme.editorialFont(size: 18))
                         .foregroundColor(AppTheme.slate100)
                     Text("Import MP3, FLAC, M4A, or WAV files directly from Files or iCloud Drive, or pull your Windows MP3 downloads over Wi-Fi.")
-                        .font(.system(size: 12))
+                        .font(AppTheme.editorialFont(size: 12))
                         .foregroundColor(AppTheme.slate400)
                         .lineSpacing(3)
 
@@ -356,7 +359,7 @@ struct ContentView: View {
                             Image(systemName: "plus.circle.fill")
                             Text("Import Audio Files from iPhone / iCloud")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                         .foregroundColor(AppTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
@@ -371,7 +374,7 @@ struct ContentView: View {
                             Image(systemName: "wifi")
                             Text("Pull MP3 Downloads from Windows PC")
                         }
-                        .font(.system(size: 12, weight: .medium))
+                        .font(AppTheme.editorialFont(size: 12, weight: .medium))
                         .foregroundColor(AppTheme.teal300)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -392,13 +395,13 @@ struct ContentView: View {
                 .cornerRadius(16)
 
                 Text("RECENTLY ADDED (\(recentTracks.count))")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                     .tracking(1.0)
                     .foregroundColor(AppTheme.slate400)
 
                 if recentTracks.isEmpty {
                     Text("Imported and synced songs will appear here automatically.")
-                        .font(.system(size: 12))
+                        .font(AppTheme.editorialFont(size: 12))
                         .foregroundColor(AppTheme.slate400)
                         .frame(maxWidth: .infinity)
                         .padding(24)
@@ -441,7 +444,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("FOLDERS (\(folders.count))")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                         .tracking(1)
                         .foregroundColor(AppTheme.slate400)
                     Spacer()
@@ -449,7 +452,7 @@ struct ContentView: View {
                         Button(reorderFolders ? "Done" : "Reorder") {
                             reorderFolders.toggle()
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                         .foregroundColor(AppTheme.teal400)
                     }
                 }
@@ -458,7 +461,7 @@ struct ContentView: View {
 
                 if folders.isEmpty {
                     Text("No folders yet. Sync with Windows or import songs.")
-                        .font(.system(size: 13))
+                        .font(AppTheme.editorialFont(size: 13))
                         .foregroundColor(AppTheme.slate400)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -497,7 +500,7 @@ struct ContentView: View {
                                             vm.toggleFolderHidden(item.name)
                                         } label: {
                                             Image(systemName: hidden ? "eye.slash" : "eye")
-                                                .font(.system(size: 15))
+                                                .font(AppTheme.editorialFont(size: 15))
                                                 .foregroundColor(hidden ? AppTheme.rose400 : AppTheme.slate500)
                                                 .frame(width: 34, height: 34)
                                         }
@@ -529,10 +532,10 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(AppTheme.editorialFont(size: 14, weight: .medium))
                     .foregroundColor(hidden ? AppTheme.slate500 : AppTheme.slate100)
                 Text(hidden ? "\(count) songs · Hidden from Home" : "\(count) songs")
-                    .font(.system(size: 12))
+                    .font(AppTheme.editorialFont(size: 12))
                     .foregroundColor(AppTheme.slate400)
             }
         }
@@ -545,7 +548,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("PLAYLISTS (\(vm.playlists.count))")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                         .tracking(1)
                         .foregroundColor(AppTheme.slate400)
                     Spacer()
@@ -553,7 +556,7 @@ struct ContentView: View {
                         Button(reorderPlaylists ? "Done" : "Reorder") {
                             reorderPlaylists.toggle()
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                         .foregroundColor(AppTheme.slate300)
                         .padding(.trailing, 8)
                     }
@@ -564,7 +567,7 @@ struct ContentView: View {
                             Image(systemName: "plus")
                             Text("New")
                         }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                         .foregroundColor(AppTheme.teal300)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -576,7 +579,7 @@ struct ContentView: View {
 
                 if vm.playlists.isEmpty {
                     Text("No playlists yet.\nTap '+ New' above or Sync with your Windows PC.")
-                        .font(.system(size: 13))
+                        .font(AppTheme.editorialFont(size: 13))
                         .foregroundColor(AppTheme.slate400)
                         .multilineTextAlignment(.center)
                         .padding(32)
@@ -633,11 +636,11 @@ struct ContentView: View {
             PlaylistCoverView(url: vm.coverURL(for: pl.coverFileName), size: 50, cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(pl.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(AppTheme.editorialFont(size: 14, weight: .semibold))
                     .foregroundColor(AppTheme.slate100)
                     .lineLimit(1)
                 Text(pl.description.isEmpty ? "\(pl.trackKeys.count) songs" : "\(pl.trackKeys.count) songs · \(pl.description)")
-                    .font(.system(size: 12))
+                    .font(AppTheme.editorialFont(size: 12))
                     .foregroundColor(AppTheme.slate400)
                     .lineLimit(1)
             }
@@ -648,7 +651,7 @@ struct ContentView: View {
     private func chipButton(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .font(AppTheme.editorialFont(size: 11, weight: selected ? .semibold : .regular))
                 .foregroundColor(selected ? AppTheme.teal300 : AppTheme.slate400)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
@@ -690,11 +693,11 @@ struct TrackRowView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.system(size: 14, weight: isCurrent ? .semibold : .medium))
+                    .font(AppTheme.editorialFont(size: 14, weight: isCurrent ? .semibold : .medium))
                     .foregroundColor(isCurrent ? AppTheme.teal400 : AppTheme.slate100)
                     .lineLimit(1)
                 Text("\(track.artist) · \(formatDuration(track.durationSec))")
-                    .font(.system(size: 12))
+                    .font(AppTheme.editorialFont(size: 12))
                     .foregroundColor(AppTheme.slate400)
                     .lineLimit(1)
             }
@@ -718,21 +721,21 @@ struct TrackRowView: View {
                 if let onEditTrack {
                     Button(action: onEditTrack) {
                         Image(systemName: "pencil")
-                            .font(.system(size: 14))
+                            .font(AppTheme.editorialFont(size: 14))
                             .foregroundColor(AppTheme.slate500)
                             .frame(width: 30, height: 34)
                     }
                 }
                 Button(action: onToggleFavourite) {
                     Image(systemName: isFavourite ? "heart.fill" : "heart")
-                        .font(.system(size: 16))
+                        .font(AppTheme.editorialFont(size: 16))
                         .foregroundColor(isFavourite ? AppTheme.teal400 : AppTheme.slate500)
                         .frame(width: 34, height: 34)
                 }
                 if let onRemoveFromPlaylist {
                     Button(action: onRemoveFromPlaylist) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 13))
+                            .font(AppTheme.editorialFont(size: 13))
                             .foregroundColor(AppTheme.slate500)
                             .frame(width: 28, height: 34)
                     }
@@ -741,7 +744,7 @@ struct TrackRowView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(isCurrent ? AppTheme.teal500.opacity(0.12) : AppTheme.slate950)
+        .background(isCurrent ? AppTheme.teal500.opacity(0.14) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture {
             if !reorderMode { onPlay() }
@@ -756,57 +759,69 @@ struct MiniPlayerView: View {
 
     var body: some View {
         let total = vm.player.durationSec > 0 ? vm.player.durationSec : track.durationSec
-        let frac = total > 0 ? min(max(vm.player.positionSec / total, 0), 1) : 0
 
-        VStack(spacing: 0) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(AppTheme.slate800)
-                    Rectangle()
-                        .fill(AppTheme.teal400)
-                        .frame(width: geo.size.width * frac)
-                }
-            }
-            .frame(height: 2)
-
+        VStack(spacing: 8) {
             HStack(spacing: 10) {
                 AlbumArtView(
                     url: track.fileURL,
                     customCoverURL: track.customCoverURL,
-                    size: 40,
-                    cornerRadius: 6,
+                    size: 42,
+                    cornerRadius: 10,
                     maxDecodePx: 128
                 )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(AppTheme.slate100)
+                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
                         .lineLimit(1)
                     Text(track.artist)
-                        .font(.system(size: 11))
-                        .foregroundColor(AppTheme.slate400)
+                        .font(AppTheme.editorialFont(size: 11))
+                        .foregroundColor(Color.white.opacity(0.76))
                         .lineLimit(1)
                 }
                 Spacer()
                 Button { vm.player.togglePlayPause() } label: {
-                    Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(AppTheme.teal400)
-                        .frame(width: 36, height: 36)
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: 0xEDE2CF))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(AppTheme.editorialFont(size: 15))
+                            .foregroundColor(Color(hex: 0x0A0C10))
+                            .offset(x: vm.player.isPlaying ? 0 : 1)
+                    }
                 }
                 Button { vm.player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 16))
-                        .foregroundColor(AppTheme.slate200)
-                        .frame(width: 34, height: 36)
+                        .font(AppTheme.editorialFont(size: 16))
+                        .foregroundColor(.white)
+                        .frame(width: 32, height: 34)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(AppTheme.slate900)
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
+
+            WaveformSeekBar(
+                seedKey: "\(track.relativeKey)|\(track.title)|\(total)",
+                positionSec: vm.player.positionSec,
+                durationSec: total,
+                isPlaying: vm.player.isPlaying,
+                barCount: 38,
+                height: 16,
+                onSeek: { sec in vm.player.seek(to: sec) }
+            )
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color(hex: 0x0A0C10).opacity(0.92))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .cornerRadius(20)
+        .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 }
 
@@ -881,12 +896,12 @@ struct PlaylistDetailView: View {
                                 .foregroundColor(AppTheme.slate100)
                             if !pl.description.isEmpty {
                                 Text(pl.description)
-                                    .font(.system(size: 12))
+                                    .font(AppTheme.editorialFont(size: 12))
                                     .foregroundColor(AppTheme.slate400)
                                     .lineLimit(2)
                             }
                             Text("\(tracks.count) songs")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 11, weight: .medium))
                                 .foregroundColor(AppTheme.teal400)
                         }
                         Spacer()
@@ -902,7 +917,7 @@ struct PlaylistDetailView: View {
                                         Image(systemName: "play.fill")
                                         Text("Play")
                                     }
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                                     .foregroundColor(AppTheme.accentForeground)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
@@ -918,7 +933,7 @@ struct PlaylistDetailView: View {
                                     Image(systemName: "plus")
                                     Text("Add Music")
                                 }
-                                .font(.system(size: 12, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                 .foregroundColor(AppTheme.teal300)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
@@ -929,7 +944,7 @@ struct PlaylistDetailView: View {
                                 onEdit(pl)
                             } label: {
                                 Text("Edit")
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                     .foregroundColor(AppTheme.slate200)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 7)
@@ -941,7 +956,7 @@ struct PlaylistDetailView: View {
                                     reorderMode.toggle()
                                 } label: {
                                     Text(reorderMode ? "Done" : "Reorder")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                         .foregroundColor(AppTheme.teal300)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 7)
@@ -953,7 +968,7 @@ struct PlaylistDetailView: View {
                                 showDeletePlaylistConfirm = true
                             } label: {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 13))
+                                    .font(AppTheme.editorialFont(size: 13))
                                     .foregroundColor(AppTheme.rose400)
                                     .padding(8)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.slate700, lineWidth: 1))
@@ -966,7 +981,7 @@ struct PlaylistDetailView: View {
 
                 if tracks.isEmpty {
                     Text("This playlist is empty.\nTap '+ Add Music' above to pick songs.")
-                        .font(.system(size: 13))
+                        .font(AppTheme.editorialFont(size: 13))
                         .foregroundColor(AppTheme.slate400)
                         .multilineTextAlignment(.center)
                         .padding(32)
@@ -1043,7 +1058,7 @@ struct PlaylistEditorSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             PhotosPicker(selection: $pickedItem, matching: .images) {
                                 Text(pickedData != nil ? "Photo Selected ✓" : "Choose Cover Photo")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                                     .foregroundColor(AppTheme.teal400)
                             }
                             if (initialCoverURL != nil || pickedData != nil) && !removeCover {
@@ -1052,7 +1067,7 @@ struct PlaylistEditorSheet: View {
                                     pickedItem = nil
                                     removeCover = true
                                 }
-                                .font(.system(size: 12))
+                                .font(AppTheme.editorialFont(size: 12))
                                 .foregroundColor(AppTheme.rose400)
                             }
                         }
@@ -1130,7 +1145,7 @@ struct AddMusicSheet: View {
 
                 if available.isEmpty {
                     Text("No more songs available to add.")
-                        .font(.system(size: 13))
+                        .font(AppTheme.editorialFont(size: 13))
                         .foregroundColor(AppTheme.slate400)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -1145,11 +1160,11 @@ struct AddMusicSheet: View {
                                     .foregroundColor(checked ? AppTheme.teal400 : AppTheme.slate500)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(track.title)
-                                        .font(.system(size: 14))
+                                        .font(AppTheme.editorialFont(size: 14))
                                         .foregroundColor(AppTheme.slate100)
                                         .lineLimit(1)
                                     Text(track.artist)
-                                        .font(.system(size: 12))
+                                        .font(AppTheme.editorialFont(size: 12))
                                         .foregroundColor(AppTheme.slate400)
                                         .lineLimit(1)
                                 }

@@ -18,6 +18,7 @@ import {
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
+import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface NowPlayingModalProps {
   track: Track;
@@ -100,8 +101,6 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
   const coverUrl = getCoverUrl(track.coverHash);
   const durationMs = liveDurationMs > 0 ? liveDurationMs : track.durationMs;
   const displayedPos = draggingSeek !== null ? draggingSeek : livePosMs;
-  const seekPercent =
-    durationMs > 0 ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100)) : 0;
 
   const activeEntry =
     track.lyricEntries.find((e) => e.language === selectedLang) ??
@@ -189,44 +188,34 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
               </div>
             </div>
 
-            {/* Seek bar + Controls */}
-            <div className="w-full space-y-3">
-              <div className="space-y-1">
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(durationMs, 1)}
-                  value={displayedPos}
-                  onChange={(e) => setDraggingSeek(Number(e.target.value))}
-                  onMouseUp={(e) => {
-                    const val = Number((e.target as HTMLInputElement).value);
-                    setDraggingSeek(null);
-                    onSeek(val);
-                  }}
-                  onTouchEnd={(e) => {
-                    const val = Number((e.target as HTMLInputElement).value);
-                    setDraggingSeek(null);
-                    onSeek(val);
-                  }}
-                  style={{
-                    background: `linear-gradient(to right, var(--color-teal-400) ${seekPercent}%, var(--color-slate-800) ${seekPercent}%)`,
-                  }}
-                  className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-teal-400"
+            {/* Seek bar + Controls inside Dark Rounded Container */}
+            <div className="w-full rounded-2xl bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 p-3.5 shadow-xl shadow-black/50 space-y-3 text-white">
+              <div className="space-y-1.5">
+                <WaveformSeekBar
+                  seedKey={`${track.path}|${track.title}|${durationMs}`}
+                  positionMs={displayedPos}
+                  durationMs={durationMs}
+                  isPlaying={playback.isPlaying}
+                  disabled={durationMs <= 0}
+                  barCount={44}
+                  heightClass="h-9"
+                  onSeek={onSeek}
+                  onScrubPreview={setDraggingSeek}
                 />
-                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                <div className="flex items-center justify-between text-[11px] font-medium text-white/75 tabular-nums px-1">
                   <span>{formatDuration(displayedPos)}</span>
                   <span>{formatDuration(durationMs)}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-3">
+              <div className="flex items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={onToggleShuffle}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
                     playback.shuffle
-                      ? "text-teal-400 bg-teal-500/15"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                      ? "text-[#EDE2CF] bg-white/14"
+                      : "text-white/60 hover:text-white hover:bg-white/10"
                   }`}
                   title="Shuffle"
                 >
@@ -235,7 +224,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                 <button
                   type="button"
                   onClick={onPrevious}
-                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="p-2 rounded-xl text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                   title="Previous"
                 >
                   <SkipBack className="w-5 h-5" />
@@ -243,7 +232,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                 <button
                   type="button"
                   onClick={onTogglePlayPause}
-                  className="w-11 h-11 rounded-full bg-teal-500 hover:bg-teal-400 text-slate-950 flex items-center justify-center shadow-lg transition-colors cursor-pointer"
+                  className="w-11 h-11 rounded-full bg-[#EDE2CF] hover:bg-white text-[#0A0C10] no-text-shadow flex items-center justify-center shadow-lg transition-all active:scale-95 cursor-pointer"
                   title={playback.isPlaying ? "Pause" : "Play"}
                 >
                   {playback.isPlaying ? (
@@ -255,7 +244,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                 <button
                   type="button"
                   onClick={onNext}
-                  className="p-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="p-2 rounded-xl text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                   title="Next"
                 >
                   <SkipForward className="w-5 h-5" />
@@ -263,10 +252,10 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                 <button
                   type="button"
                   onClick={onCycleRepeat}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
                     playback.repeatMode !== "off"
-                      ? "text-teal-400 bg-teal-500/15"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                      ? "text-[#EDE2CF] bg-white/14"
+                      : "text-white/60 hover:text-white hover:bg-white/10"
                   }`}
                   title={repeatTitle[playback.repeatMode]}
                 >
@@ -279,15 +268,15 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleFavourite(track.path)}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
                     track.isFavourite
-                      ? "text-teal-400 bg-teal-500/15"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                      ? "text-[#EDE2CF] bg-white/14"
+                      : "text-white/60 hover:text-white hover:bg-white/10"
                   }`}
                   title={track.isFavourite ? "Remove Favourite" : "Add Favourite"}
                 >
                   <Heart
-                    className={`w-4 h-4 ${track.isFavourite ? "fill-teal-400" : ""}`}
+                    className={`w-4 h-4 ${track.isFavourite ? "fill-[#EDE2CF]" : ""}`}
                   />
                 </button>
               </div>

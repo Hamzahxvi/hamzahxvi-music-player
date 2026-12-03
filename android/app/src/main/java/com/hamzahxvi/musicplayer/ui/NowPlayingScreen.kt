@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -127,17 +128,19 @@ fun NowPlayingScreen(
     }
 
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
-    var draggingPos by remember { mutableFloatStateOf(-1f) }
-    val displayPos = if (draggingPos >= 0f) draggingPos.toLong() else positionMs
+    var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
+    val displayPos = scrubPreviewMs ?: positionMs
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppColors.Slate950)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppBackdropLayer(currentTrack = track)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
         // Top Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -297,86 +300,89 @@ fun NowPlayingScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Slider(
-            value = displayPos.toFloat().coerceIn(0f, totalMs.coerceAtLeast(1L).toFloat()),
-            onValueChange = { draggingPos = it },
-            onValueChangeFinished = {
-                if (draggingPos >= 0f) {
-                    onSeek(draggingPos.toLong())
-                    draggingPos = -1f
-                }
-            },
-            valueRange = 0f..totalMs.coerceAtLeast(1L).toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = AppColors.Teal400,
-                activeTrackColor = AppColors.Teal400,
-                inactiveTrackColor = AppColors.Slate800,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(formatDuration(displayPos), color = AppColors.Slate400, fontSize = 11.sp)
-            Text(formatDuration(totalMs), color = AppColors.Slate400, fontSize = 11.sp)
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
+        // Dark Rounded Media Control Dock with Waveform Seek Bar
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xE00A0C10))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = onToggleShuffle) {
-                Icon(
-                    imageVector = Icons.Default.Shuffle,
-                    contentDescription = "Shuffle",
-                    tint = if (shuffleEnabled) AppColors.Teal400 else AppColors.Slate500,
-                )
-            }
-            IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = "Previous",
-                    tint = AppColors.Slate100,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(AppColors.Teal500)
-                    .clickable(onClick = onTogglePlayPause),
-                contentAlignment = Alignment.Center,
+            WaveformSeekBar(
+                seedKey = "${track.relativeKey}|${track.title}|$totalMs",
+                positionMs = displayPos,
+                durationMs = totalMs,
+                isPlaying = isPlaying,
+                barCount = 44,
+                barHeight = 38.dp,
+                onSeek = onSeek,
+                onScrubPreview = { scrubPreviewMs = it },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = AppColors.Slate950,
-                    modifier = Modifier.size(34.dp),
-                )
+                Text(formatDuration(displayPos), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(formatDuration(totalMs), color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
-            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "Next",
-                    tint = AppColors.Slate100,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-            IconButton(onClick = onCycleRepeat) {
-                Icon(
-                    imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                    contentDescription = "Repeat",
-                    tint = if (repeatMode != RepeatMode.OFF) AppColors.Teal400 else AppColors.Slate500,
-                )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (shuffleEnabled) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.55f),
+                    )
+                }
+                IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "Previous",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFEDE2CF))
+                        .clickable(onClick = onTogglePlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color(0xFF0A0C10),
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = onCycleRepeat) {
+                    Icon(
+                        imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        contentDescription = "Repeat",
+                        tint = if (repeatMode != RepeatMode.OFF) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.55f),
+                    )
+                }
             }
         }
+    }
     }
 
     if (showOnlineLyricsDialog) {

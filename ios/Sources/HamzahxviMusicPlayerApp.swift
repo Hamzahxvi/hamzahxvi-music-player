@@ -5,6 +5,10 @@ struct HamzahxviMusicPlayerApp: App {
     @StateObject private var vm = LibraryViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        AppTheme.registerBundledFonts()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(vm: vm)

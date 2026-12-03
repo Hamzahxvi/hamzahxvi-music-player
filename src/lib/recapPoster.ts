@@ -142,7 +142,7 @@ async function drawWatermarkFooter(
   }
 
   ctx.fillStyle = accent;
-  ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+  ctx.font = 'bold 24px Manrope, "Segoe UI", sans-serif';
   ctx.textAlign = "right";
   ctx.fillText("HAMZAHXVI MUSIC PLAYER", w - pad, footY - 10);
   ctx.textAlign = "left";
@@ -196,12 +196,12 @@ export async function renderRecapCardBlob(
   if (kind === "top_songs") {
     // ── CARD 1: MY TOP SONGS ──
     ctx.fillStyle = accent;
-    ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 26px Manrope, "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.fillText(periodLabel, w / 2, 165);
 
     ctx.fillStyle = t1;
-    ctx.font = 'bold 68px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 68px Manrope, "Segoe UI", sans-serif';
     ctx.fillText("My Top Songs", w / 2, 250);
     ctx.textAlign = "left";
 
@@ -224,7 +224,7 @@ export async function renderRecapCardBlob(
 
       // Rank number
       ctx.fillStyle = i === 0 ? accent : t4;
-      ctx.font = `bold ${i === 0 ? 52 : 42}px Georgia, "Times New Roman", serif`;
+      ctx.font = `bold ${i === 0 ? 52 : 42}px Manrope, "Segoe UI", sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(`${i + 1}`, padX + 46, y + rowH / 2 + 16);
       ctx.textAlign = "left";
@@ -246,7 +246,7 @@ export async function renderRecapCardBlob(
       const textX = artX + artSize + 32;
       const maxTextW = w - padX - 28 - textX;
       ctx.fillStyle = t1;
-      ctx.font = `bold ${i === 0 ? 40 : 34}px Georgia, "Times New Roman", serif`;
+      ctx.font = `bold ${i === 0 ? 40 : 34}px Manrope, "Segoe UI", sans-serif`;
       ctx.fillText(
         truncateText(ctx, item.track.title, maxTextW),
         textX,
@@ -254,7 +254,7 @@ export async function renderRecapCardBlob(
       );
 
       ctx.fillStyle = t4;
-      ctx.font = '28px Georgia, "Times New Roman", serif';
+      ctx.font = '28px Manrope, "Segoe UI", sans-serif';
       ctx.fillText(
         truncateText(ctx, item.track.artist, maxTextW),
         textX,
@@ -263,7 +263,7 @@ export async function renderRecapCardBlob(
 
       if (item.minutes > 0) {
         ctx.fillStyle = accent;
-        ctx.font = 'bold 23px Georgia, "Times New Roman", serif';
+        ctx.font = 'bold 23px Manrope, "Segoe UI", sans-serif';
         ctx.fillText(`${item.minutes} min`, textX, y + rowH / 2 + 70);
       }
 
@@ -272,12 +272,12 @@ export async function renderRecapCardBlob(
   } else if (kind === "top_artists") {
     // ── CARD 2: MY TOP ARTISTS ──
     ctx.fillStyle = accent;
-    ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 26px Manrope, "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.fillText(periodLabel, w / 2, 145);
 
     ctx.fillStyle = t1;
-    ctx.font = 'bold 68px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 68px Manrope, "Segoe UI", sans-serif';
     ctx.fillText("My Top Artists", w / 2, 230);
     ctx.textAlign = "left";
 
@@ -336,17 +336,17 @@ export async function renderRecapCardBlob(
       // Rank pill
       const textTop = cy + diam / 2 + 40;
       ctx.fillStyle = accent;
-      ctx.font = `bold ${cw > 340 ? 22 : 19}px Georgia, "Times New Roman", serif`;
+      ctx.font = `bold ${cw > 340 ? 22 : 19}px Manrope, "Segoe UI", sans-serif`;
       ctx.fillText(`#0${idx + 1} TOP ARTIST`, x + 26, textTop);
 
       // Artist Name
       ctx.fillStyle = t1;
-      ctx.font = `bold ${cw > 340 ? 38 : 29}px Georgia, "Times New Roman", serif`;
+      ctx.font = `bold ${cw > 340 ? 38 : 29}px Manrope, "Segoe UI", sans-serif`;
       ctx.fillText(truncateText(ctx, a.artist, cw - 52), x + 26, textTop + 44);
 
       // Minutes stat
       ctx.fillStyle = t4;
-      ctx.font = `${cw > 340 ? 24 : 20}px Georgia, "Times New Roman", serif`;
+      ctx.font = `${cw > 340 ? 24 : 20}px Manrope, "Segoe UI", sans-serif`;
       ctx.fillText(
         a.minutes > 0 ? `${a.minutes} min listened` : "Featured Artist",
         x + 26,
@@ -377,11 +377,11 @@ export async function renderRecapCardBlob(
     let listY = row2Y + row2H + 86;
     for (let i = 0; i < artists.length; i++) {
       ctx.fillStyle = t4;
-      ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+      ctx.font = 'bold 34px Manrope, "Segoe UI", sans-serif';
       ctx.fillText(`${i + 1}`, 290, listY);
 
       ctx.fillStyle = i === 0 ? accent : t1;
-      ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
+      ctx.font = 'bold 36px Manrope, "Segoe UI", sans-serif';
       ctx.fillText(truncateText(ctx, artists[i].artist, 520), 348, listY);
       listY += 66;
     }
@@ -412,7 +412,7 @@ export async function renderRecapCardBlob(
 
     // Subtle period badge
     ctx.fillStyle = accent;
-    ctx.font = 'bold 24px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 24px Manrope, "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.fillText(`LISTENING SUMMARY  ·  ${periodLabel}`, w / 2, heroY + heroSize + 64);
     ctx.textAlign = "left";
@@ -424,7 +424,7 @@ export async function renderRecapCardBlob(
     const colMaxW = w / 2 - padX - 36;
 
     ctx.fillStyle = t4;
-    ctx.font = '28px Georgia, "Times New Roman", serif';
+    ctx.font = '28px Manrope, "Segoe UI", sans-serif';
     ctx.fillText("Top Artists", leftX, colTop);
     ctx.fillText("Top Songs", rightX, colTop);
 
@@ -435,7 +435,7 @@ export async function renderRecapCardBlob(
       const rowY = colTop + 62 + i * 62;
       if (artists5[i]) {
         ctx.fillStyle = accent;
-        ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+        ctx.font = 'bold 34px Manrope, "Segoe UI", sans-serif';
         ctx.fillText(`${i + 1}`, leftX, rowY);
         ctx.fillStyle = t1;
         ctx.fillText(
@@ -446,7 +446,7 @@ export async function renderRecapCardBlob(
       }
       if (songs5[i]) {
         ctx.fillStyle = accent;
-        ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+        ctx.font = 'bold 34px Manrope, "Segoe UI", sans-serif';
         ctx.fillText(`${i + 1}`, rightX, rowY);
         ctx.fillStyle = t1;
         ctx.fillText(
@@ -460,16 +460,16 @@ export async function renderRecapCardBlob(
     // Bottom Metrics: Minutes Listened & Top Genre
     const metricsY = colTop + 430;
     ctx.fillStyle = t4;
-    ctx.font = '28px Georgia, "Times New Roman", serif';
+    ctx.font = '28px Manrope, "Segoe UI", sans-serif';
     ctx.fillText("Minutes Listened", leftX, metricsY);
     ctx.fillText("Top Genre", rightX, metricsY);
 
     ctx.fillStyle = t1;
-    ctx.font = 'bold 74px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 74px Manrope, "Segoe UI", sans-serif';
     ctx.fillText(summary.totalMinutes.toLocaleString(), leftX, metricsY + 86);
 
     ctx.fillStyle = accent;
-    ctx.font = 'bold 52px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 52px Manrope, "Segoe UI", sans-serif';
     const genreLines = wrapTextTwoLines(ctx, summary.topGenre || "Eclectic", colMaxW);
     genreLines.forEach((line, idx) => {
       ctx.fillText(line, rightX, metricsY + 68 + idx * 60);

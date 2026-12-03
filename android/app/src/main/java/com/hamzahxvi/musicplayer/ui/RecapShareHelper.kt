@@ -18,6 +18,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
@@ -65,8 +66,10 @@ object RecapShareHelper {
         val text4Argb = palette.slate400.toArgb()
         val accentArgb = palette.teal400.toArgb()
 
-        val serifRegular = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-        val serifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        val serifRegular = ResourcesCompat.getFont(context, R.font.manrope_regular)
+            ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        val serifBold = ResourcesCompat.getFont(context, R.font.manrope_bold)
+            ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 
         // Background + subtle Old Money editorial top aura
         canvas.drawColor(bgArgb)

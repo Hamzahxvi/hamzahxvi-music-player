@@ -234,16 +234,19 @@ fun HamzahxviApp(
         return
     }
 
-    Scaffold(
-        containerColor = AppColors.Slate950,
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(AppColors.Slate950)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppBackdropLayer(currentTrack = currentTrack)
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (AppColors.IsRichBackdrop) Color(0x52090B10) else AppColors.Slate950)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -334,13 +337,14 @@ fun HamzahxviApp(
                         onClick = { showNowPlaying = true },
                         onTogglePlayPause = viewModel::togglePlayPause,
                         onNext = viewModel::nextTrack,
+                        onSeek = viewModel::seekTo,
                     )
                 }
                 HorizontalDivider(color = AppColors.Slate800, thickness = 1.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(AppColors.Slate900)
+                        .background(if (AppColors.IsRichBackdrop) Color(0xCC0A0C10) else AppColors.Slate900)
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -501,6 +505,7 @@ fun HamzahxviApp(
                 }
             }
         }
+    }
     }
     if (showSettingsDialog) {
         SettingsDialog(

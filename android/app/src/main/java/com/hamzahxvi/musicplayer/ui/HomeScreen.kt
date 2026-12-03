@@ -1244,52 +1244,73 @@ fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "BACKGROUND COLOR",
-                    color = AppColors.Slate400,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
+                for ((catIdx, category) in ThemeCategory.entries.withIndex()) {
+                    if (catIdx > 0) {
+                        HorizontalDivider(color = AppColors.Slate800)
+                    }
+                    Text(
+                        text = category.header,
+                        color = AppColors.Slate400,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
 
-                for (theme in OldMoneyThemeId.entries) {
-                    val selected = theme.id == currentThemeId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) AppColors.Teal500.copy(alpha = 0.18f) else AppColors.Slate950)
-                            .border(
-                                1.dp,
-                                if (selected) AppColors.Teal400 else AppColors.Slate800,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .clickable { onSelectTheme(theme.id) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
+                    val themesInGroup = OldMoneyThemeId.entries.filter { it.category == category }
+                    for (theme in themesInGroup) {
+                        val selected = theme.id == currentThemeId
+                        Row(
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(theme.swatch)
-                                .border(1.dp, AppColors.Slate500, CircleShape),
-                        )
-                        Text(
-                            text = theme.label,
-                            color = AppColors.Slate100,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = AppColors.Teal400,
-                                modifier = Modifier.size(16.dp),
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) AppColors.Teal500.copy(alpha = 0.18f) else AppColors.Slate950.copy(alpha = 0.72f))
+                                .border(
+                                    1.dp,
+                                    if (selected) AppColors.Teal400 else AppColors.Slate800,
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .clickable { onSelectTheme(theme.id) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val gradColors = theme.swatchGradient
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (gradColors != null) {
+                                            Modifier.background(Brush.linearGradient(gradColors))
+                                        } else {
+                                            Modifier.background(theme.swatch)
+                                        },
+                                    )
+                                    .border(1.dp, AppColors.Slate500, CircleShape),
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = theme.label,
+                                    color = AppColors.Slate100,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                                if (theme.subtitle != null) {
+                                    Text(
+                                        text = theme.subtitle,
+                                        color = AppColors.Slate400,
+                                        fontSize = 10.sp,
+                                    )
+                                }
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = AppColors.Teal400,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }

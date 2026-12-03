@@ -1,0 +1,177 @@
+import React, { useMemo, useRef, useState } from "react";
+
+interface WaveformSeekBarProps {
+  seedKey: string;
+  positionMs: number;
+  durationMs: number;
+  isPlaying: boolean;
+  disabled?: boolean;
+  barCount?: number;
+  heightClass?: string;
+  onSeek: (positionMs: number) => void;
+  onScrubPreview?: (positionMs: number | null) => void;
+}
+
+/**
+ * Generates deterministic, realistic musical waveform bar heights (0.18..1.0)
+ * seeded from the track identifier so each song has its own signature waveform.
+ */
+function buildWaveformBars(seedKey: string, count: number): number[] {
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const bars: number[] = [];
+  let state = hash || 0x9e3779b9;
+  for (let i = 0; i < count; i++) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    const rand = ((state >>> 0) % 1000) / 1000;
+    const t = i / Math.max(1, count - 1);
+    // Musical envelope: gentle intro, energetic verse/chorus swells, clean outro taper
+    const envelope =
+      0.52 +
+      0.26 * Math.sin(t * Math.PI) +
+      0.16 * Math.sin(t * Math.PI * 5.2 + (hash % 7)) +
+      0.1 * Math.cos(t * Math.PI * 11.4);
+    const val = Math.max(0.18, Math.min(1, envelope * (0.58 + rand * 0.56)));
+    bars.push(val);
+  }
+  return bars;
+}
+
+export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
+  seedKey,
+  positionMs,
+  durationMs,
+  isPlaying,
+  disabled = false,
+  barCount = 56,
+  heightClass = "h-7",
+  onSeek,
+  onScrubPreview,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [hoverFrac, setHoverFrac] = useState<number | null>(null);
+  const [dragFrac, setDragFrac] = useState<number | null>(null);
+
+  const bars = useMemo(() => buildWaveformBars(seedKey || "idle", barCount), [seedKey, barCount]);
+
+  const progressFrac =
+    dragFrac !== null
+      ? dragFrac
+      : durationMs > 0
+      ? Math.min(1, Math.max(0, positionMs / durationMs))
+      : 0;
+
+  const fractionFromClientX = (clientX: number): number => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 0;
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || durationMs <= 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const frac = fractionFromClientX(e.clientX);
+    setDragFrac(frac);
+    onScrubPreview?.(Math.round(frac * durationMs));
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || durationMs <= 0) return;
+    const frac = fractionFromClientX(e.clientX);
+    setHoverFrac(frac);
+    if (dragFrac !== null) {
+      setDragFrac(frac);
+      onScrubPreview?.(Math.round(frac * durationMs));
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragFrac === null) return;
+    const frac = fractionFromClientX(e.clientX);
+    setDragFrac(null);
+    onScrubPreview?.(null);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    onSeek(Math.round(frac * durationMs));
+  };
+
+  const handlePointerCancel = () => {
+    setDragFrac(null);
+    onScrubPreview?.(null);
+  };
+
+  const activeIdx = Math.min(bars.length - 1, Math.floor(progressFrac * bars.length));
+
+  return (
+    <div
+      ref={containerRef}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="Waveform seek bar"
+      aria-valuemin={0}
+      aria-valuemax={durationMs || 1}
+      aria-valuenow={Math.round(progressFrac * (durationMs || 0))}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerLeave={() => {
+        if (dragFrac === null) setHoverFrac(null);
+      }}
+      onKeyDown={(e) => {
+        if (disabled || durationMs <= 0) return;
+        const step = Math.max(5000, Math.round(durationMs * 0.03));
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          onSeek(Math.min(durationMs, positionMs + step));
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          onSeek(Math.max(0, positionMs - step));
+        }
+      }}
+      className={`relative flex-1 ${heightClass} flex items-center gap-[2.5px] px-1 select-none touch-none ${
+        disabled ? "opacity-40 cursor-default" : "cursor-pointer"
+      }`}
+    >
+      {bars.map((amp, idx) => {
+        const barFrac = (idx + 0.5) / bars.length;
+        const isPlayed = barFrac <= progressFrac;
+        const isHead = idx === activeIdx && durationMs > 0;
+        const isHoverBetween =
+          hoverFrac !== null &&
+          ((barFrac <= hoverFrac && barFrac > progressFrac) ||
+            (barFrac >= hoverFrac && barFrac <= progressFrac));
+
+        return (
+          <span
+            key={idx}
+            className="flex-1 rounded-full transition-[background-color,transform] duration-100"
+            style={{
+              height: `${Math.round(amp * 100)}%`,
+              backgroundColor: isHead
+                ? "#FFFFFF"
+                : isPlayed
+                ? "#E9DEC9"
+                : isHoverBetween
+                ? "rgba(233, 222, 201, 0.52)"
+                : "rgba(255, 255, 255, 0.22)",
+              transform:
+                isHead && isPlaying
+                  ? "scaleY(1.12)"
+                  : isHoverBetween
+                  ? "scaleY(1.06)"
+                  : "scaleY(1)",
+              boxShadow: isHead ? "0 0 8px rgba(255, 255, 255, 0.65)" : undefined,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+};

@@ -16,7 +16,7 @@ import type {
   TagUpdate,
   Track,
 } from "./types/music";
-import { api, pickMusicFolder } from "./lib/api";
+import { api, getCoverUrl, pickMusicFolder } from "./lib/api";
 import { reorderByInsertion } from "./lib/reorder";
 import {
   buildFolderTree,
@@ -43,7 +43,13 @@ import {
   recordListeningProgress,
   type ListeningLogEntry,
 } from "./lib/analytics";
-import { applyTheme, loadSavedTheme, type OldMoneyThemeId } from "./lib/theme";
+import {
+  applyTheme,
+  isFrostedGlassTheme,
+  isRichBackdropTheme,
+  loadSavedTheme,
+  type OldMoneyThemeId,
+} from "./lib/theme";
 
 const LAST_PLAYBACK_STORAGE_KEY = "hamzahxvi_last_playback_v1";
 
@@ -992,14 +998,44 @@ export const App: React.FC = () => {
   }, [currentPlayingTrack, selectedTracks]);
 
   const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
+  const frostedGlassActive = isFrostedGlassTheme(themeId);
+  const richBackdropActive = isRichBackdropTheme(themeId);
+  const currentCoverUrl = getCoverUrl(currentPlayingTrack?.coverHash);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden border border-slate-800/70">
+    <div
+      className={`relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden border border-slate-800/70 ${
+        richBackdropActive ? "bg-[var(--app-bg)]" : "bg-slate-950"
+      }`}
+    >
+      {/* Dynamic Frosted Glass (Current Cover Glow) / Smooth Gradient Full-Window Backdrop */}
+      {richBackdropActive && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="absolute inset-0"
+            style={{ background: "var(--app-bg-gradient)" }}
+          />
+          {frostedGlassActive && currentCoverUrl && (
+            <>
+              <img
+                key={currentCoverUrl}
+                src={currentCoverUrl}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover scale-125 blur-[64px] saturate-[1.55] brightness-[0.82] opacity-90 transition-opacity duration-700"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/42 via-black/38 to-black/62 backdrop-blur-2xl" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_15%,rgba(255,255,255,0.08),transparent_55%)]" />
+            </>
+          )}
+        </div>
+      )}
+
       {/* Custom Dark Window Title Bar */}
       <TitleBar />
 
       {/* Main Workspace */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden">
         {/* Left Collapsible Sidebar */}
         <Sidebar
           collapsed={sidebarCollapsed}

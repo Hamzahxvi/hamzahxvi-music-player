@@ -267,14 +267,14 @@ struct HomeOverviewView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "arrow.down.app.fill")
-                                .font(.system(size: 18))
+                                .font(AppTheme.editorialFont(size: 18))
                                 .foregroundColor(AppTheme.teal400)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Update Available · v\(update.versionName)")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                                     .foregroundColor(AppTheme.slate100)
                                 Text("A newer build is ready on GitHub Releases.")
-                                    .font(.system(size: 11))
+                                    .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate400)
                             }
                             Spacer()
@@ -282,7 +282,7 @@ struct HomeOverviewView: View {
                                 vm.dismissUpdateBanner()
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 12))
+                                    .font(AppTheme.editorialFont(size: 12))
                                     .foregroundColor(AppTheme.slate500)
                             }
                         }
@@ -290,7 +290,7 @@ struct HomeOverviewView: View {
                             openURL(update.downloadURL)
                         } label: {
                             Text("Download Latest IPA")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                                 .foregroundColor(AppTheme.accentForeground)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 9)
@@ -311,7 +311,7 @@ struct HomeOverviewView: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(period == .week ? "WEEKLY RECAP" : "MONTHLY RECAP")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
                             .tracking(1.5)
                             .foregroundColor(AppTheme.teal400)
                         Text("Listening Recap")
@@ -325,9 +325,9 @@ struct HomeOverviewView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                             Text("Share Recap")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                         }
                         .foregroundColor(AppTheme.slate100)
                         .padding(.horizontal, 12)
@@ -352,12 +352,12 @@ struct HomeOverviewView: View {
 
                                 HStack(alignment: .center, spacing: 8) {
                                     Text("\(summary.totalMinutes) min")
-                                        .font(.system(size: 30, weight: .bold))
+                                        .font(AppTheme.editorialFont(size: 30, weight: .bold))
                                         .foregroundColor(AppTheme.slate100)
 
                                     let deltaStr = summary.percentDelta >= 0 ? "+\(summary.percentDelta)%" : "\(summary.percentDelta)%"
                                     Text(deltaStr)
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                                         .foregroundColor(Color(hex: 0x4F8A6E))
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 3)
@@ -370,10 +370,10 @@ struct HomeOverviewView: View {
                                 }
 
                                 Text(period == .week ? "This Week" : "This Month")
-                                    .font(.system(size: 12))
+                                    .font(AppTheme.editorialFont(size: 12))
                                     .foregroundColor(AppTheme.slate400)
                                 Text(period == .week ? "Based on weekly trends" : "Based on 28-day monthly trends")
-                                    .font(.system(size: 11))
+                                    .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate500)
                             }
 
@@ -417,7 +417,7 @@ struct HomeOverviewView: View {
                         .foregroundColor(AppTheme.slate100)
                     Spacer()
                     Text(summary.topTracks.isEmpty ? "Play songs to track" : (period == .week ? "This week" : "This month"))
-                        .font(.system(size: 11))
+                        .font(AppTheme.editorialFont(size: 11))
                         .foregroundColor(AppTheme.slate500)
                 }
 
@@ -434,7 +434,7 @@ struct HomeOverviewView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("#01 · TOP TRACK")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(AppTheme.editorialFont(size: 10, weight: .bold))
                                 .tracking(1.2)
                                 .foregroundColor(AppTheme.teal400)
                             Text(primary.track.title)
@@ -442,12 +442,12 @@ struct HomeOverviewView: View {
                                 .foregroundColor(isPrimaryPlaying ? AppTheme.teal400 : AppTheme.slate100)
                                 .lineLimit(2)
                             Text(primary.track.artist)
-                                .font(.system(size: 13))
+                                .font(AppTheme.editorialFont(size: 13))
                                 .foregroundColor(AppTheme.slate400)
                                 .lineLimit(1)
                             if primary.minutes > 0 {
                                 Text("\(primary.minutes) min listened")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                                     .foregroundColor(AppTheme.slate300)
                             }
                         }
@@ -459,7 +459,7 @@ struct HomeOverviewView: View {
                                 .fill(AppTheme.teal500)
                                 .frame(width: 38, height: 38)
                             Image(systemName: "play.fill")
-                                .font(.system(size: 14))
+                                .font(AppTheme.editorialFont(size: 14))
                                 .foregroundColor(AppTheme.accentForeground)
                                 .offset(x: 1)
                         }
@@ -493,21 +493,21 @@ struct HomeOverviewView: View {
 
                                     HStack {
                                         Text("#0\(idx + 2)")
-                                            .font(.system(size: 10, weight: .bold))
+                                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
                                             .foregroundColor(AppTheme.teal400)
                                         Spacer()
                                         if item.minutes > 0 {
                                             Text("\(item.minutes)m")
-                                                .font(.system(size: 10))
+                                                .font(AppTheme.editorialFont(size: 10))
                                                 .foregroundColor(AppTheme.slate400)
                                         }
                                     }
                                     Text(item.track.title)
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                                         .foregroundColor(isCurrent ? AppTheme.teal400 : AppTheme.slate100)
                                         .lineLimit(1)
                                     Text(item.track.artist)
-                                        .font(.system(size: 10))
+                                        .font(AppTheme.editorialFont(size: 10))
                                         .foregroundColor(AppTheme.slate400)
                                         .lineLimit(1)
                                 }
@@ -540,7 +540,7 @@ struct HomeOverviewView: View {
                                 let isCurrent = vm.player.currentTrack?.relativeKey == item.track.relativeKey
                                 HStack(spacing: 10) {
                                     Text(String(format: "%02d", rank))
-                                        .font(.system(size: 12))
+                                        .font(AppTheme.editorialFont(size: 12))
                                         .foregroundColor(AppTheme.slate500)
                                         .frame(width: 24)
                                     AlbumArtView(
@@ -552,18 +552,18 @@ struct HomeOverviewView: View {
                                     )
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(item.track.title)
-                                            .font(.system(size: 13))
+                                            .font(AppTheme.editorialFont(size: 13))
                                             .foregroundColor(isCurrent ? AppTheme.teal400 : AppTheme.slate100)
                                             .lineLimit(1)
                                         Text(item.track.artist)
-                                            .font(.system(size: 11))
+                                            .font(AppTheme.editorialFont(size: 11))
                                             .foregroundColor(AppTheme.slate400)
                                             .lineLimit(1)
                                     }
                                     Spacer()
                                     if item.minutes > 0 {
                                         Text("\(item.minutes) min")
-                                            .font(.system(size: 11))
+                                            .font(AppTheme.editorialFont(size: 11))
                                             .foregroundColor(AppTheme.slate400)
                                     }
                                 }
@@ -587,7 +587,7 @@ struct HomeOverviewView: View {
                     }
                 } else {
                     Text("Sync with Windows or import songs to build your listening recap.")
-                        .font(.system(size: 12))
+                        .font(AppTheme.editorialFont(size: 12))
                         .foregroundColor(AppTheme.slate400)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -632,7 +632,7 @@ struct HomeOverviewView: View {
                                 renderRecapPreview(kind: kind, summary: summary, displayTracks: displayTracks)
                             } label: {
                                 Text(kind.rawValue)
-                                    .font(.system(size: 11, weight: selected ? .bold : .medium))
+                                    .font(AppTheme.editorialFont(size: 11, weight: selected ? .bold : .medium))
                                     .foregroundColor(selected ? AppTheme.slate950 : AppTheme.slate300)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
@@ -674,7 +674,7 @@ struct HomeOverviewView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "square.and.arrow.up")
                             Text("Share to WhatsApp & Apps")
-                                .font(.system(size: 14, weight: .bold))
+                                .font(AppTheme.editorialFont(size: 14, weight: .bold))
                         }
                         .foregroundColor(Color(hex: 0x0A140D))
                         .frame(maxWidth: .infinity)
@@ -743,7 +743,7 @@ struct HomeOverviewView: View {
     private func periodPill(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                 .foregroundColor(selected ? Color(hex: 0x111110) : AppTheme.slate400)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
@@ -775,11 +775,11 @@ struct RecapPosterView: View {
             case .topSongs:
                 VStack(spacing: 4) {
                     Text(periodLabel)
-                        .font(.system(size: 10, weight: .bold, design: .serif))
+                        .font(AppTheme.editorialFont(size: 10, weight: .bold))
                         .tracking(1.6)
                         .foregroundColor(AppTheme.teal400)
                     Text("My Top Songs")
-                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .font(AppTheme.editorialFont(size: 24, weight: .bold))
                         .foregroundColor(AppTheme.slate100)
                 }
                 .padding(.top, 10)
@@ -788,22 +788,22 @@ struct RecapPosterView: View {
                     ForEach(Array(tracks.prefix(5).enumerated()), id: \.element.id) { idx, item in
                         HStack(spacing: 12) {
                             Text("\(idx + 1)")
-                                .font(.system(size: idx == 0 ? 18 : 15, weight: .bold, design: .serif))
+                                .font(AppTheme.editorialFont(size: idx == 0 ? 18 : 15, weight: .bold))
                                 .foregroundColor(idx == 0 ? AppTheme.teal400 : AppTheme.slate400)
                                 .frame(width: 22)
                             posterArt(for: item.track.relativeKey, size: idx == 0 ? 66 : 56, corner: 8)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.track.title)
-                                    .font(.system(size: idx == 0 ? 15 : 13, weight: .bold, design: .serif))
+                                    .font(AppTheme.editorialFont(size: idx == 0 ? 15 : 13, weight: .bold))
                                     .foregroundColor(AppTheme.slate100)
                                     .lineLimit(1)
                                 Text(item.track.artist)
-                                    .font(.system(size: 11, design: .serif))
+                                    .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate400)
                                     .lineLimit(1)
                                 if item.minutes > 0 {
                                     Text("\(item.minutes) min")
-                                        .font(.system(size: 10, weight: .semibold, design: .serif))
+                                        .font(AppTheme.editorialFont(size: 10, weight: .semibold))
                                         .foregroundColor(AppTheme.teal400)
                                 }
                             }
@@ -823,11 +823,11 @@ struct RecapPosterView: View {
                 let artists5 = Array(summary.topArtists.prefix(5))
                 VStack(spacing: 4) {
                     Text(periodLabel)
-                        .font(.system(size: 10, weight: .bold, design: .serif))
+                        .font(AppTheme.editorialFont(size: 10, weight: .bold))
                         .tracking(1.6)
                         .foregroundColor(AppTheme.teal400)
                     Text("My Top Artists")
-                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .font(AppTheme.editorialFont(size: 24, weight: .bold))
                         .foregroundColor(AppTheme.slate100)
                 }
                 .padding(.top, 8)
@@ -854,11 +854,11 @@ struct RecapPosterView: View {
                     ForEach(Array(artists5.enumerated()), id: \.element.id) { idx, a in
                         HStack(spacing: 10) {
                             Text("\(idx + 1)")
-                                .font(.system(size: 13, weight: .bold, design: .serif))
+                                .font(AppTheme.editorialFont(size: 13, weight: .bold))
                                 .foregroundColor(AppTheme.slate400)
                                 .frame(width: 18)
                             Text(a.artist)
-                                .font(.system(size: 14, weight: .bold, design: .serif))
+                                .font(AppTheme.editorialFont(size: 14, weight: .bold))
                                 .foregroundColor(idx == 0 ? AppTheme.teal400 : AppTheme.slate100)
                                 .lineLimit(1)
                         }
@@ -875,22 +875,22 @@ struct RecapPosterView: View {
                 }
 
                 Text("LISTENING SUMMARY · \(periodLabel)")
-                    .font(.system(size: 9, weight: .bold, design: .serif))
+                    .font(AppTheme.editorialFont(size: 9, weight: .bold))
                     .tracking(1.4)
                     .foregroundColor(AppTheme.teal400)
 
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Top Artists")
-                            .font(.system(size: 10, design: .serif))
+                            .font(AppTheme.editorialFont(size: 10))
                             .foregroundColor(AppTheme.slate400)
                         ForEach(Array(summary.topArtists.prefix(5).enumerated()), id: \.element.id) { idx, a in
                             HStack(spacing: 5) {
                                 Text("\(idx + 1)")
-                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .bold))
                                     .foregroundColor(AppTheme.teal400)
                                 Text(a.artist)
-                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .bold))
                                     .foregroundColor(AppTheme.slate100)
                                     .lineLimit(1)
                             }
@@ -900,15 +900,15 @@ struct RecapPosterView: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Top Songs")
-                            .font(.system(size: 10, design: .serif))
+                            .font(AppTheme.editorialFont(size: 10))
                             .foregroundColor(AppTheme.slate400)
                         ForEach(Array(tracks.prefix(5).enumerated()), id: \.element.id) { idx, s in
                             HStack(spacing: 5) {
                                 Text("\(idx + 1)")
-                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .bold))
                                     .foregroundColor(AppTheme.teal400)
                                 Text(s.track.title)
-                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .font(AppTheme.editorialFont(size: 12, weight: .bold))
                                     .foregroundColor(AppTheme.slate100)
                                     .lineLimit(1)
                             }
@@ -920,20 +920,20 @@ struct RecapPosterView: View {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Minutes Listened")
-                            .font(.system(size: 10, design: .serif))
+                            .font(AppTheme.editorialFont(size: 10))
                             .foregroundColor(AppTheme.slate400)
                         Text("\(summary.totalMinutes)")
-                            .font(.system(size: 26, weight: .bold, design: .serif))
+                            .font(AppTheme.editorialFont(size: 26, weight: .bold))
                             .foregroundColor(AppTheme.slate100)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Top Genre")
-                            .font(.system(size: 10, design: .serif))
+                            .font(AppTheme.editorialFont(size: 10))
                             .foregroundColor(AppTheme.slate400)
                         Text(summary.topGenre)
-                            .font(.system(size: 18, weight: .bold, design: .serif))
+                            .font(AppTheme.editorialFont(size: 18, weight: .bold))
                             .foregroundColor(AppTheme.teal400)
                             .lineLimit(2)
                     }
@@ -953,7 +953,7 @@ struct RecapPosterView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                 Spacer()
                 Text("HAMZAHXVI MUSIC PLAYER")
-                    .font(.system(size: 10, weight: .bold, design: .serif))
+                    .font(AppTheme.editorialFont(size: 10, weight: .bold))
                     .tracking(1.1)
                     .foregroundColor(AppTheme.teal400)
             }
@@ -977,14 +977,14 @@ struct RecapPosterView: View {
                 Spacer()
             }
             Text("#0\(idx + 1)")
-                .font(.system(size: 9, weight: .bold, design: .serif))
+                .font(AppTheme.editorialFont(size: 9, weight: .bold))
                 .foregroundColor(AppTheme.teal400)
             Text(item.artist)
-                .font(.system(size: avatarSize > 60 ? 13 : 11, weight: .bold, design: .serif))
+                .font(AppTheme.editorialFont(size: avatarSize > 60 ? 13 : 11, weight: .bold))
                 .foregroundColor(AppTheme.slate100)
                 .lineLimit(1)
             Text(item.minutes > 0 ? "\(item.minutes) min" : "Featured")
-                .font(.system(size: 9, design: .serif))
+                .font(AppTheme.editorialFont(size: 9))
                 .foregroundColor(AppTheme.slate400)
                 .lineLimit(1)
         }
@@ -1039,10 +1039,10 @@ struct SmoothTrendSparklineView: View {
                     Group {
                         if idx == peakIndex && b.minutes > 0 {
                             Text("\(b.minutes)m")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                                 .foregroundColor(Color(hex: 0xD6C7AE))
                         } else {
-                            Text(" ").font(.system(size: 11))
+                            Text(" ").font(AppTheme.editorialFont(size: 11))
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -1122,7 +1122,7 @@ struct SmoothTrendSparklineView: View {
             HStack(spacing: 0) {
                 ForEach(Array(buckets.enumerated()), id: \.offset) { _, b in
                     Text(b.label)
-                        .font(.system(size: 11))
+                        .font(AppTheme.editorialFont(size: 11))
                         .foregroundColor(AppTheme.slate500)
                         .frame(maxWidth: .infinity)
                 }
@@ -1140,46 +1140,71 @@ struct SettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("BACKGROUND COLOR")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.1)
-                        .foregroundColor(AppTheme.slate400)
+                    ForEach(ThemeCategory.allCases) { category in
+                        if category != .dynamic {
+                            Divider().background(AppTheme.slate800).padding(.vertical, 2)
+                        }
+                        Text(category.rawValue)
+                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundColor(AppTheme.slate400)
 
-                    ForEach(OldMoneyThemeId.allCases) { option in
-                        let selected = option.rawValue == vm.themeId
-                        Button {
-                            vm.setThemeId(option.rawValue)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(option.swatch)
-                                    .frame(width: 22, height: 22)
-                                    .overlay(Circle().stroke(AppTheme.slate500, lineWidth: 1))
-                                Text(option.label)
-                                    .font(.system(size: 14, weight: selected ? .semibold : .regular))
-                                    .foregroundColor(AppTheme.slate100)
-                                Spacer()
-                                if selected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundColor(AppTheme.teal400)
+                        ForEach(OldMoneyThemeId.allCases.filter { $0.category == category }) { option in
+                            let selected = option.rawValue == vm.themeId
+                            Button {
+                                vm.setThemeId(option.rawValue)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if let grad = option.swatchGradient {
+                                        Circle()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: grad,
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                )
+                                            )
+                                            .frame(width: 24, height: 24)
+                                            .overlay(Circle().stroke(AppTheme.slate500, lineWidth: 1))
+                                    } else {
+                                        Circle()
+                                            .fill(option.swatch)
+                                            .frame(width: 24, height: 24)
+                                            .overlay(Circle().stroke(AppTheme.slate500, lineWidth: 1))
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.label)
+                                            .font(AppTheme.editorialFont(size: 14, weight: selected ? .semibold : .medium))
+                                            .foregroundColor(AppTheme.slate100)
+                                        if let sub = option.subtitle {
+                                            Text(sub)
+                                                .font(AppTheme.editorialFont(size: 11))
+                                                .foregroundColor(AppTheme.slate400)
+                                        }
+                                    }
+                                    Spacer()
+                                    if selected {
+                                        Image(systemName: "checkmark")
+                                            .font(AppTheme.editorialFont(size: 13, weight: .bold))
+                                            .foregroundColor(AppTheme.teal400)
+                                    }
                                 }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                                .background(selected ? AppTheme.teal500.opacity(0.18) : AppTheme.slate900)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(selected ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
+                                )
+                                .cornerRadius(12)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            .background(selected ? AppTheme.teal500.opacity(0.18) : AppTheme.slate900)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(selected ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
-                            )
-                            .cornerRadius(10)
                         }
                     }
 
                     Divider().background(AppTheme.slate800).padding(.vertical, 4)
 
                     Text("APP UPDATES (v\(appVersion))")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(AppTheme.editorialFont(size: 10, weight: .bold))
                         .tracking(1.1)
                         .foregroundColor(AppTheme.slate400)
 
@@ -1190,7 +1215,7 @@ struct SettingsSheet: View {
                             Image(systemName: "arrow.down.app")
                             Text(vm.checkingUpdate ? "Checking GitHub Releases..." : "Check for Updates")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                         .foregroundColor(AppTheme.teal300)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
@@ -1205,7 +1230,7 @@ struct SettingsSheet: View {
 
                     if let msg = vm.updateStatusMessage, !msg.isEmpty {
                         Text(msg)
-                            .font(.system(size: 12))
+                            .font(AppTheme.editorialFont(size: 12))
                             .foregroundColor(AppTheme.slate300)
                     }
                 }

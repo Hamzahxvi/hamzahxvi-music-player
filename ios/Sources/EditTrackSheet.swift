@@ -46,7 +46,7 @@ struct EditTrackSheet: View {
                                     Image(systemName: "photo")
                                     Text(pickedCoverData != nil ? "New Cover Selected ✓" : "Choose Album Art")
                                 }
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                                 .foregroundColor(AppTheme.teal300)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
@@ -64,7 +64,7 @@ struct EditTrackSheet: View {
                                     pickedItem = nil
                                     removeCover = true
                                 }
-                                .font(.system(size: 11))
+                                .font(AppTheme.editorialFont(size: 11))
                                 .foregroundColor(AppTheme.rose400)
                             }
                         }
@@ -80,7 +80,7 @@ struct EditTrackSheet: View {
                     // Multi-Language Lyrics Header
                     HStack {
                         Text("MULTI-LANGUAGE LYRICS (\(entries.count))")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
                             .tracking(1.0)
                             .foregroundColor(AppTheme.slate400)
                         Spacer()
@@ -92,7 +92,7 @@ struct EditTrackSheet: View {
                                 Image(systemName: "plus")
                                 Text("Custom Lang")
                             }
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                             .foregroundColor(AppTheme.teal400)
                         }
                     }
@@ -108,14 +108,14 @@ struct EditTrackSheet: View {
                                         activeLang = entry.language
                                     } label: {
                                         Text(entry.language)
-                                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                            .font(AppTheme.editorialFont(size: 11, weight: selected ? .semibold : .regular))
                                             .foregroundColor(selected ? AppTheme.teal300 : AppTheme.slate300)
                                     }
                                     Button {
                                         pendingDeleteLang = entry.language
                                     } label: {
                                         Image(systemName: "trash")
-                                            .font(.system(size: 10))
+                                            .font(AppTheme.editorialFont(size: 10))
                                             .foregroundColor(AppTheme.slate500)
                                     }
                                 }
@@ -135,7 +135,7 @@ struct EditTrackSheet: View {
                                         addOrSelectLanguage(lang)
                                     } label: {
                                         Text("+ \(lang)")
-                                            .font(.system(size: 11))
+                                            .font(AppTheme.editorialFont(size: 11))
                                             .foregroundColor(AppTheme.slate400)
                                             .padding(.horizontal, 9)
                                             .padding(.vertical, 6)
@@ -157,7 +157,7 @@ struct EditTrackSheet: View {
                             get: { entries[idx].content },
                             set: { entries[idx].content = $0 }
                         ))
-                        .font(.system(size: 13))
+                        .font(AppTheme.editorialFont(size: 13))
                         .foregroundColor(AppTheme.slate100)
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 140, maxHeight: 220)
@@ -170,7 +170,7 @@ struct EditTrackSheet: View {
                         .cornerRadius(10)
                     } else {
                         Text("Tap a language above (e.g. + Japanese, + English) to add or edit lyrics.")
-                            .font(.system(size: 12))
+                            .font(AppTheme.editorialFont(size: 12))
                             .foregroundColor(AppTheme.slate500)
                     }
 
@@ -182,7 +182,7 @@ struct EditTrackSheet: View {
                             Image(systemName: "trash")
                             Text("Delete Song from Device")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                         .foregroundColor(AppTheme.rose400)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
@@ -219,7 +219,7 @@ struct EditTrackSheet: View {
                         )
                         dismiss()
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(AppTheme.editorialFont(size: 14, weight: .semibold))
                     .foregroundColor(AppTheme.teal400)
                 }
             }
@@ -295,10 +295,10 @@ struct EditTrackSheet: View {
     private func fieldBox(label: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(AppTheme.editorialFont(size: 11, weight: .medium))
                 .foregroundColor(AppTheme.slate400)
             TextField(label, text: text)
-                .font(.system(size: 14))
+                .font(AppTheme.editorialFont(size: 14))
                 .foregroundColor(AppTheme.slate100)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)

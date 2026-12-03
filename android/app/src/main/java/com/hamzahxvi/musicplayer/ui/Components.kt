@@ -4,10 +4,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -277,7 +289,7 @@ fun TrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !reorderMode, onClick = onPlay)
-            .background(if (isCurrent) AppColors.Teal500.copy(alpha = 0.12f) else AppColors.Slate950)
+            .background(if (isCurrent) AppColors.Teal500.copy(alpha = 0.14f) else Color.Transparent)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -366,6 +378,126 @@ fun TrackRow(
     }
 }
 
+/**
+ * Deterministic organic waveform heights seeded from the track identifier.
+ */
+fun generateWaveformBars(seedKey: String, count: Int): List<Float> {
+    var hash = 2166136261L
+    for (ch in seedKey) {
+        hash = (hash xor ch.code.toLong()) * 16777619L
+        hash = hash and 0xFFFFFFFFL
+    }
+    var state = if (hash == 0L) 0x9E3779B9L else hash
+    val result = ArrayList<Float>(count)
+    val denom = (count - 1).coerceAtLeast(1).toDouble()
+    for (i in 0 until count) {
+        state = state xor ((state shl 13) and 0xFFFFFFFFL)
+        state = state xor (state ushr 17)
+        state = state xor ((state shl 5) and 0xFFFFFFFFL)
+        val rand = (state % 1000L).toDouble() / 1000.0
+        val t = i.toDouble() / denom
+        val envelope = 0.52 +
+            0.26 * sin(t * PI) +
+            0.16 * sin(t * PI * 5.2 + (hash % 7L)) +
+            0.10 * cos(t * PI * 11.4)
+        val value = (envelope * (0.58 + rand * 0.56)).toFloat().coerceIn(0.18f, 1.0f)
+        result.add(value)
+    }
+    return result
+}
+
+@Composable
+fun WaveformSeekBar(
+    seedKey: String,
+    positionMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    barCount: Int = 44,
+    barHeight: Dp = 34.dp,
+    onSeek: (Long) -> Unit,
+    onScrubPreview: ((Long?) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val bars = remember(seedKey, barCount) { generateWaveformBars(seedKey, barCount) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+
+    val progress = dragFraction ?: if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .pointerInput(durationMs, seedKey) {
+                if (durationMs <= 0L) return@pointerInput
+                detectTapGestures { offset ->
+                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onSeek((frac * durationMs).toLong())
+                }
+            }
+            .pointerInput(durationMs, seedKey) {
+                if (durationMs <= 0L) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrubPreview?.invoke((frac * durationMs).toLong())
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrubPreview?.invoke((frac * durationMs).toLong())
+                    },
+                    onDragEnd = {
+                        val finalFrac = dragFraction
+                        dragFraction = null
+                        onScrubPreview?.invoke(null)
+                        if (finalFrac != null) {
+                            onSeek((finalFrac * durationMs).toLong())
+                        }
+                    },
+                    onDragCancel = {
+                        dragFraction = null
+                        onScrubPreview?.invoke(null)
+                    },
+                )
+            },
+    ) {
+        val count = bars.size
+        if (count == 0) return@Canvas
+        val gapPx = 2.6.dp.toPx()
+        val barW = ((size.width - gapPx * (count - 1)) / count).coerceAtLeast(2.dp.toPx())
+        val activeIdx = (progress * count).toInt().coerceIn(0, count - 1)
+        val radius = CornerRadius(barW / 2f, barW / 2f)
+
+        for (i in 0 until count) {
+            val amp = bars[i]
+            val barFrac = (i + 0.5f) / count.toFloat()
+            val isHead = i == activeIdx && durationMs > 0L
+            val isPlayed = barFrac <= progress
+            val boost = if (isHead && isPlaying) 1.08f else 1f
+            val h = (size.height * amp * boost).coerceIn(4.dp.toPx(), size.height)
+            val x = i * (barW + gapPx)
+            val y = (size.height - h) / 2f
+
+            drawRoundRect(
+                color = when {
+                    isHead -> Color.White
+                    isPlayed -> Color(0xFFEDE2CF)
+                    else -> Color.White.copy(alpha = 0.24f)
+                },
+                topLeft = Offset(x, y),
+                size = Size(barW, h),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
 @Composable
 fun MiniPlayerBar(
     track: Track,
@@ -375,72 +507,88 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Long) -> Unit = {},
 ) {
-    val progress = if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val totalMs = if (durationMs > 0L) durationMs else track.durationMs
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(AppColors.Slate900)
-            .clickable(onClick = onClick),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        LinearProgressIndicator(
-            progress = { progress },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp),
-            color = AppColors.Teal400,
-            trackColor = AppColors.Slate800,
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xEB0A0C10))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            AlbumArtBox(
-                contentUri = track.contentUri,
-                customCoverPath = track.customCoverPath,
-                size = 40.dp,
-                cornerRadius = 6.dp,
-                maxDecodePx = 128,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AlbumArtBox(
+                    contentUri = track.contentUri,
+                    customCoverPath = track.customCoverPath,
+                    size = 42.dp,
+                    cornerRadius = 10.dp,
+                    maxDecodePx = 128,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        color = Color.White.copy(alpha = 0.76f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFEDE2CF))
+                        .clickable(onClick = onTogglePlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color(0xFF0A0C10),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            WaveformSeekBar(
+                seedKey = "${track.relativeKey}|${track.title}|$totalMs",
+                positionMs = positionMs,
+                durationMs = totalMs,
+                isPlaying = isPlaying,
+                barCount = 40,
+                barHeight = 16.dp,
+                onSeek = onSeek,
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    color = AppColors.Slate100,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = track.artist,
-                    color = AppColors.Slate400,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onTogglePlayPause) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = AppColors.Teal400,
-                )
-            }
-            IconButton(onClick = onNext) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "Next",
-                    tint = AppColors.Slate200,
-                )
-            }
         }
     }
 }

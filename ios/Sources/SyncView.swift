@@ -20,19 +20,19 @@ struct SyncView: View {
                         Image(systemName: "wifi")
                             .foregroundColor(AppTheme.teal400)
                         Text("Easy Wi-Fi Sync with PC")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 16, weight: .bold))
                             .foregroundColor(AppTheme.slate100)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("1. On your Windows PC, click Sync → Start Wi-Fi Sync.")
-                            .font(.system(size: 12))
+                            .font(AppTheme.editorialFont(size: 12))
                             .foregroundColor(AppTheme.slate200)
                         Text("2. Tap your PC below, enter the 4-digit code, and tap Sync Now.")
-                            .font(.system(size: 12))
+                            .font(AppTheme.editorialFont(size: 12))
                             .foregroundColor(AppTheme.slate200)
                         Text("Songs save permanently on your iPhone — plays 100% offline even when your PC is off.")
-                            .font(.system(size: 11))
+                            .font(AppTheme.editorialFont(size: 11))
                             .foregroundColor(AppTheme.teal400)
                     }
                     .padding(12)
@@ -43,7 +43,7 @@ struct SyncView: View {
                     // Discovered Windows PCs
                     if !vm.discoveredPcs.isEmpty {
                         Text("FOUND ON YOUR WI-FI")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
                             .tracking(1)
                             .foregroundColor(AppTheme.teal400)
 
@@ -55,19 +55,19 @@ struct SyncView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "desktopcomputer")
-                                        .font(.system(size: 20))
+                                        .font(AppTheme.editorialFont(size: 20))
                                         .foregroundColor(AppTheme.teal400)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(pc.pcName)
-                                            .font(.system(size: 14, weight: .semibold))
+                                            .font(AppTheme.editorialFont(size: 14, weight: .semibold))
                                             .foregroundColor(AppTheme.slate100)
                                         Text("\(pc.trackCount) songs · \(pc.ip)")
-                                            .font(.system(size: 11))
+                                            .font(AppTheme.editorialFont(size: 11))
                                             .foregroundColor(AppTheme.slate400)
                                     }
                                     Spacer()
                                     Text(selected ? "SELECTED" : "TAP")
-                                        .font(.system(size: 10, weight: .bold))
+                                        .font(AppTheme.editorialFont(size: 10, weight: .bold))
                                         .foregroundColor(AppTheme.teal300)
                                 }
                                 .padding(12)
@@ -85,14 +85,14 @@ struct SyncView: View {
                                 .tint(AppTheme.teal400)
                                 .scaleEffect(0.85)
                             Text("Scanning Wi-Fi for your Windows PC...")
-                                .font(.system(size: 12))
+                                .font(AppTheme.editorialFont(size: 12))
                                 .foregroundColor(AppTheme.slate400)
                             Spacer()
                             Button {
                                 vm.startPcDiscovery(forceRescan: true)
                             } label: {
                                 Text("Scan Again")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                                     .foregroundColor(AppTheme.teal400)
                             }
                         }
@@ -103,7 +103,7 @@ struct SyncView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("PC Address (or wait for auto-find)")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 11, weight: .medium))
                                 .foregroundColor(AppTheme.slate400)
                             TextField("e.g. 192.168.1.58", text: $ipText)
                                 .keyboardType(.URL)
@@ -123,7 +123,7 @@ struct SyncView: View {
                     // 4-Digit Code
                     VStack(alignment: .leading, spacing: 4) {
                         Text("4-Digit Code from PC")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(AppTheme.editorialFont(size: 11, weight: .medium))
                             .foregroundColor(AppTheme.slate400)
                         TextField("e.g. 4829", text: $pinText)
                             .keyboardType(.numberPad)
@@ -146,7 +146,7 @@ struct SyncView: View {
                             ProgressView(value: min(max(frac, 0), 1))
                                 .tint(AppTheme.teal400)
                             Text(vm.wifiSyncProgress.message)
-                                .font(.system(size: 12))
+                                .font(AppTheme.editorialFont(size: 12))
                                 .foregroundColor(AppTheme.teal300)
                         }
                     }
@@ -158,7 +158,7 @@ struct SyncView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "arrow.down.circle.fill")
                             Text("Sync Now (PC → iPhone)")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(AppTheme.editorialFont(size: 14, weight: .semibold))
                         }
                         .foregroundColor(AppTheme.slate950)
                         .frame(maxWidth: .infinity)
@@ -180,7 +180,7 @@ struct SyncView: View {
                             Image(systemName: "arrow.up.circle")
                                 .foregroundColor(AppTheme.teal400)
                             Text("Send iPhone Playlists & Favourites to PC")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                 .foregroundColor(AppTheme.slate200)
                         }
                         .frame(maxWidth: .infinity)
@@ -194,7 +194,7 @@ struct SyncView: View {
 
                     if let msg = vm.syncMessage {
                         Text(msg)
-                            .font(.system(size: 12))
+                            .font(AppTheme.editorialFont(size: 12))
                             .foregroundColor(vm.syncIsError ? AppTheme.rose400 : AppTheme.teal300)
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,10 +218,10 @@ struct SyncView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("iPhone Offline Library")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppTheme.editorialFont(size: 13, weight: .semibold))
                             .foregroundColor(AppTheme.slate200)
                         Text("\(vm.visibleTracks.count) songs · \(vm.playlists.count) playlists · \(vm.favourites.count) favourites")
-                            .font(.system(size: 11))
+                            .font(AppTheme.editorialFont(size: 11))
                             .foregroundColor(AppTheme.slate400)
                     }
                     Spacer()
@@ -229,7 +229,7 @@ struct SyncView: View {
                         showAudioImporter = true
                     } label: {
                         Text("+ Import")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                             .foregroundColor(AppTheme.teal300)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -269,11 +269,11 @@ struct SyncView: View {
                     } label: {
                         HStack {
                             Text("Manual PC IP or Backup File (Optional)")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                 .foregroundColor(AppTheme.slate400)
                             Spacer()
                             Image(systemName: showAdvanced ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 12))
+                                .font(AppTheme.editorialFont(size: 12))
                                 .foregroundColor(AppTheme.slate400)
                         }
                         .padding(14)
@@ -297,7 +297,7 @@ struct SyncView: View {
                                     showJsonImporter = true
                                 } label: {
                                     Text("Import JSON")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                         .foregroundColor(AppTheme.teal300)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 9)
@@ -310,7 +310,7 @@ struct SyncView: View {
                                     vm.exportSyncJSONToDocuments()
                                 } label: {
                                     Text("Export JSON")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(AppTheme.editorialFont(size: 12, weight: .medium))
                                         .foregroundColor(AppTheme.slate200)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 9)

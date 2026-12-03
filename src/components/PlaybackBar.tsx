@@ -18,6 +18,7 @@ import {
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
+import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
@@ -48,18 +49,16 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   onInspectCurrent,
   onOpenLyrics,
 }) => {
-  const [draggingSeek, setDraggingSeek] = useState<number | null>(null);
+  const [scrubPosMs, setScrubPosMs] = useState<number | null>(null);
   const [livePosMs, setLivePosMs] = useState<number>(playback.positionMs);
   const [liveDurationMs, setLiveDurationMs] = useState<number>(playback.durationMs);
   const lastNonZeroVolume = useRef<number>(0.85);
 
-  // Sync local seek bar when playback state changes (track switch, seek, pause/play)
   useEffect(() => {
     setLivePosMs(playback.positionMs);
     setLiveDurationMs(playback.durationMs);
   }, [playback.currentPath, playback.positionMs, playback.durationMs]);
 
-  // Listen to 250ms position ticks locally so App/Sidebar/TrackList don't re-render while playing
   useEffect(() => {
     let mounted = true;
     let unlisten: (() => void) | null = null;
@@ -82,10 +81,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
 
   const durationMs =
     liveDurationMs > 0 ? liveDurationMs : currentTrack?.durationMs ?? 0;
-  const displayedPos = draggingSeek !== null ? draggingSeek : livePosMs;
-  const seekPercent =
-    durationMs > 0 ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100)) : 0;
-
+  const displayedPos = scrubPosMs !== null ? scrubPosMs : livePosMs;
   const volumePercent = Math.round(playback.volume * 100);
   const coverUrl = getCoverUrl(currentTrack?.coverHash);
 
@@ -104,21 +100,26 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
     one: "Repeat: One",
   };
 
+  const dockContainerClass =
+    "bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 rounded-2xl shadow-xl shadow-black/55 text-white";
+
   return (
-    <footer className="h-20 px-5 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between gap-4 shrink-0 select-none">
-      {/* Left: Current Track Info */}
-      <div className="w-[30%] min-w-[200px] flex items-center gap-3 min-w-0">
+    <footer className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20">
+      {/* Left Dark Rounded Container: Current Track Info */}
+      <div
+        className={`w-[28%] min-w-[205px] h-[68px] px-3 flex items-center gap-3 min-w-0 ${dockContainerClass}`}
+      >
         <button
           type="button"
           onClick={onInspectCurrent}
           disabled={!currentTrack}
-          className="w-12 h-12 rounded-md bg-slate-800 border border-slate-700/60 overflow-hidden shrink-0 flex items-center justify-center hover:border-teal-500/50 transition-colors disabled:hover:border-slate-700/60 cursor-pointer"
-          title={currentTrack ? "Inspect track tags & lyrics" : undefined}
+          className="w-11 h-11 rounded-xl bg-white/5 border border-white/15 overflow-hidden shrink-0 flex items-center justify-center hover:border-white/35 transition-colors disabled:hover:border-white/15 cursor-pointer shadow-md shadow-black/40"
+          title={currentTrack ? "Open Now Playing & Lyrics" : undefined}
         >
           {coverUrl ? (
             <img src={coverUrl} alt="" className="w-full h-full object-cover" />
           ) : (
-            <Music2 className="w-5 h-5 text-slate-600" />
+            <Music2 className="w-5 h-5 text-white/40" />
           )}
         </button>
 
@@ -128,19 +129,21 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               <button
                 type="button"
                 onClick={onInspectCurrent}
-                className="block w-full text-left text-[13px] font-medium text-slate-100 hover:text-teal-300 truncate transition-colors cursor-pointer"
+                className="block w-full text-left text-[13px] font-semibold text-white hover:text-[#EDE2CF] truncate transition-colors cursor-pointer"
                 title={currentTrack.title}
               >
                 {currentTrack.title}
               </button>
-              <p className="text-xs text-slate-400 truncate" title={currentTrack.artist}>
+              <p className="text-[11px] text-white/75 truncate" title={currentTrack.artist}>
                 {currentTrack.artist}
               </p>
             </>
           ) : (
             <>
-              <p className="text-xs font-medium text-slate-500">Not Playing</p>
-              <p className="text-[11px] text-slate-600">Double-click a track to play</p>
+              <p className="text-xs font-semibold text-white/65">Not Playing</p>
+              <p className="text-[11px] text-white/45 truncate">
+                Double-click a track to play
+              </p>
             </>
           )}
         </div>
@@ -149,43 +152,46 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           <button
             type="button"
             onClick={() => onToggleFavourite(currentTrack.path)}
-            className={`p-1.5 rounded-md transition-colors shrink-0 cursor-pointer ${
+            className={`p-1.5 rounded-xl transition-colors shrink-0 cursor-pointer ${
               currentTrack.isFavourite
-                ? "text-teal-400 hover:bg-teal-500/15"
-                : "text-slate-500 hover:text-slate-200 hover:bg-slate-800"
+                ? "text-[#EDE2CF] bg-white/12 hover:bg-white/18"
+                : "text-white/55 hover:text-white hover:bg-white/10"
             }`}
             title={
               currentTrack.isFavourite ? "Remove from Favourites" : "Add to Favourites"
             }
           >
             <Heart
-              className={`w-4 h-4 ${currentTrack.isFavourite ? "fill-teal-400" : ""}`}
+              className={`w-4 h-4 ${currentTrack.isFavourite ? "fill-[#EDE2CF]" : ""}`}
             />
           </button>
         )}
       </div>
 
-      {/* Center: Transport Controls + Seek Bar */}
-      <div className="flex-1 max-w-xl flex flex-col items-center gap-1.5">
-        <div className="flex items-center gap-3">
+      {/* Center Dark Rounded Container: Transport Controls + Waveform Seek Bar */}
+      <div
+        className={`flex-1 max-w-2xl h-[68px] px-4 py-1.5 flex items-center gap-3.5 min-w-0 ${dockContainerClass}`}
+      >
+        {/* Transport Cluster inside inner pill */}
+        <div className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-white/[0.05] border border-white/10 shrink-0">
           <button
             type="button"
             onClick={onToggleShuffle}
-            className={`p-1.5 rounded-md transition-colors cursor-pointer relative ${
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
               playback.shuffle
-                ? "text-teal-400 bg-teal-500/10"
-                : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+                ? "text-[#EDE2CF] bg-white/14"
+                : "text-white/60 hover:text-white hover:bg-white/10"
             }`}
             title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
           >
-            <Shuffle className="w-4 h-4" />
+            <Shuffle className="w-3.5 h-3.5" />
           </button>
 
           <button
             type="button"
             onClick={onPrevious}
             disabled={!currentTrack}
-            className="p-1.5 rounded-md text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 disabled:opacity-40 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-white/85 hover:text-white hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
             title="Previous"
           >
             <SkipBack className="w-4 h-4 fill-current" />
@@ -195,7 +201,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             type="button"
             onClick={onTogglePlayPause}
             disabled={!currentTrack && playback.queueLen === 0}
-            className="w-9 h-9 rounded-full bg-teal-500 hover:bg-teal-400 text-slate-950 flex items-center justify-center transition-colors disabled:bg-slate-800 disabled:text-slate-600 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#EDE2CF] hover:bg-white text-[#0A0C10] no-text-shadow flex items-center justify-center shadow-md shadow-black/45 transition-all active:scale-95 disabled:bg-white/15 disabled:text-white/35 cursor-pointer"
             title={playback.isPlaying ? "Pause" : "Play"}
           >
             {playback.isPlaying ? (
@@ -209,7 +215,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             type="button"
             onClick={onNext}
             disabled={!currentTrack}
-            className="p-1.5 rounded-md text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 disabled:opacity-40 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-white/85 hover:text-white hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
             title="Next"
           >
             <SkipForward className="w-4 h-4 fill-current" />
@@ -218,92 +224,76 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           <button
             type="button"
             onClick={onCycleRepeat}
-            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
               playback.repeatMode !== "off"
-                ? "text-teal-400 bg-teal-500/10"
-                : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+                ? "text-[#EDE2CF] bg-white/14"
+                : "text-white/60 hover:text-white hover:bg-white/10"
             }`}
             title={repeatTitle[playback.repeatMode]}
           >
             {playback.repeatMode === "one" ? (
-              <Repeat1 className="w-4 h-4" />
+              <Repeat1 className="w-3.5 h-3.5" />
             ) : (
-              <Repeat className="w-4 h-4" />
+              <Repeat className="w-3.5 h-3.5" />
             )}
           </button>
         </div>
 
-        {/* Interactive Seek Bar */}
-        <div className="w-full flex items-center gap-2.5">
-          <span className="w-10 text-right text-[11px] text-slate-400 tabular-nums">
+        {/* Waveform Seek Bar + Timestamps */}
+        <div className="flex-1 min-w-0 flex items-center gap-2.5">
+          <span className="w-9 text-right text-[11px] font-medium text-white/80 tabular-nums shrink-0">
             {formatDuration(displayedPos)}
           </span>
 
-          <div className="relative flex-1 h-4 flex items-center">
-            <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-teal-400 rounded-full"
-                style={{ width: `${seekPercent}%` }}
-              />
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={durationMs || 1}
-              value={Math.min(displayedPos, durationMs || 1)}
-              disabled={!currentTrack || durationMs <= 0}
-              onChange={(e) => setDraggingSeek(Number(e.target.value))}
-              onMouseUp={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setDraggingSeek(null);
-                onSeek(val);
-              }}
-              onTouchEnd={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setDraggingSeek(null);
-                onSeek(val);
-              }}
-              onKeyUp={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setDraggingSeek(null);
-                onSeek(val);
-              }}
-              className="player-slider absolute inset-0 w-full h-full m-0"
-              aria-label="Seek track position"
-            />
-          </div>
+          <WaveformSeekBar
+            seedKey={
+              currentTrack
+                ? `${currentTrack.path}|${currentTrack.title}|${durationMs}`
+                : "idle-wave"
+            }
+            positionMs={displayedPos}
+            durationMs={durationMs}
+            isPlaying={playback.isPlaying}
+            disabled={!currentTrack || durationMs <= 0}
+            barCount={52}
+            heightClass="h-8"
+            onSeek={onSeek}
+            onScrubPreview={setScrubPosMs}
+          />
 
-          <span className="w-10 text-left text-[11px] text-slate-400 tabular-nums">
+          <span className="w-9 text-left text-[11px] font-medium text-white/65 tabular-nums shrink-0">
             {formatDuration(durationMs)}
           </span>
         </div>
       </div>
 
-      {/* Right: Lyrics Button + Volume Slider */}
-      <div className="w-[26%] min-w-[180px] flex items-center justify-end gap-2">
+      {/* Right Dark Rounded Container: Lyrics + Volume */}
+      <div
+        className={`w-[24%] min-w-[185px] h-[68px] px-3 flex items-center justify-end gap-2 ${dockContainerClass}`}
+      >
         <button
           type="button"
           onClick={onOpenLyrics}
           disabled={!currentTrack}
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs transition-colors disabled:opacity-35 cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors disabled:opacity-35 cursor-pointer ${
             currentTrack && currentTrack.lyricEntries.length > 0
-              ? "text-teal-400 bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/30"
-              : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"
+              ? "text-[#EDE2CF] bg-white/12 hover:bg-white/18 border border-white/15"
+              : "text-white/70 hover:text-white hover:bg-white/10"
           }`}
           title="Open Multi-Language / Side-by-Side Lyrics"
         >
           <Languages className="w-3.5 h-3.5" />
-          <span className="hidden md:inline text-[11px] font-medium">Lyrics</span>
+          <span className="hidden lg:inline text-[11px] font-semibold">Lyrics</span>
         </button>
 
         <button
           type="button"
           onClick={handleToggleMute}
-          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors cursor-pointer"
+          className="p-1.5 rounded-xl text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           title={playback.volume === 0 ? "Unmute" : "Mute"}
         >
           {playback.volume === 0 ? (
-            <VolumeX className="w-4 h-4 text-slate-500" />
+            <VolumeX className="w-4 h-4 text-white/45" />
           ) : playback.volume < 0.5 ? (
             <Volume1 className="w-4 h-4" />
           ) : (
@@ -311,10 +301,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           )}
         </button>
 
-        <div className="relative w-24 h-4 flex items-center">
-          <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+        <div className="relative w-20 h-4 flex items-center">
+          <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
             <div
-              className="h-full bg-teal-400 rounded-full"
+              className="h-full bg-[#EDE2CF] rounded-full"
               style={{ width: `${volumePercent}%` }}
             />
           </div>
@@ -330,7 +320,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           />
         </div>
 
-        <span className="w-8 text-right text-[11px] text-slate-500 tabular-nums">
+        <span className="w-8 text-right text-[11px] font-medium text-white/70 tabular-nums">
           {volumePercent}%
         </span>
       </div>
