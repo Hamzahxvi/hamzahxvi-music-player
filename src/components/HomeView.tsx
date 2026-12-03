@@ -340,13 +340,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Most Listened Tracks â€” #1 Primary Bigger Display + #2â€“#4 Three Secondary Smaller Cards */}
+      {/* Most Listened Tracks — #1 Primary Bigger Hero + #2-#4 Three Smaller Secondary Cards */}
       <div className="space-y-3.5 pb-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-editorial text-xl font-normal text-slate-100">
+          <h2 className="font-editorial text-xl font-semibold text-slate-100">
             Most Listened Tracks
           </h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-400">
             {summary.topTracks.length > 0
               ? period === "week"
                 ? "Top played this week"
@@ -364,105 +364,125 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {/* #1 Primary Bigger Spotlight Card */}
-            {(() => {
-              const isPlaying = currentPlayingPath === primaryTrack.track.path;
-              const coverUrl = getCoverUrl(primaryTrack.track.coverHash);
-              return (
-                <div
-                  onClick={() =>
-                    onPlayTrack(
-                      primaryTrack.track,
-                      displayTracks.map((d) => d.track)
-                    )
-                  }
-                  className={`flex items-center gap-4 p-4 rounded-2xl bg-slate-900 border transition-colors cursor-pointer hover:bg-slate-800/50 ${
-                    isPlaying ? "border-teal-400" : "border-teal-400/40"
-                  }`}
-                >
-                  <div className="w-24 h-24 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
-                    {coverUrl ? (
-                      <img src={coverUrl} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <Music2 className="w-8 h-8 text-slate-600" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-400">
-                      #01 Â· Top Track
-                    </span>
-                    <p
-                      className={`text-xl font-semibold truncate ${
-                        isPlaying ? "text-teal-300" : "text-slate-100"
-                      }`}
-                    >
-                      {primaryTrack.track.title}
-                    </p>
-                    <p className="text-sm text-slate-400 truncate">
-                      {primaryTrack.track.artist}
-                    </p>
-                    {primaryTrack.minutes > 0 && (
-                      <p className="text-xs text-slate-300 font-medium tabular-nums">
-                        {primaryTrack.minutes} min listened
-                      </p>
-                    )}
-                  </div>
-                  <div className="w-10 h-10 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shrink-0">
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* #2, #3, #4 Three Secondary Smaller Cards */}
-            {secondaryTracks.length > 0 && (
-              <div className="grid grid-cols-3 gap-3">
-                {secondaryTracks.map((item, idx) => {
-                  const isPlaying = currentPlayingPath === item.track.path;
-                  const coverUrl = getCoverUrl(item.track.coverHash);
-                  return (
-                    <div
-                      key={item.track.path}
-                      onClick={() =>
-                        onPlayTrack(
-                          item.track,
-                          displayTracks.map((d) => d.track)
-                        )
-                      }
-                      className={`p-3 rounded-xl bg-slate-900 border transition-colors cursor-pointer hover:bg-slate-800/60 space-y-2.5 ${
-                        isPlaying ? "border-teal-400" : "border-slate-800"
-                      }`}
-                    >
-                      <div className="aspect-square w-full rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center">
-                        {coverUrl ? (
-                          <img src={coverUrl} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <Music2 className="w-6 h-6 text-slate-600" />
-                        )}
-                      </div>
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-teal-400">#0{idx + 2}</span>
-                          {item.minutes > 0 && (
-                            <span className="text-slate-400 tabular-nums">{item.minutes}m</span>
-                          )}
-                        </div>
+            <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-3.5 items-stretch">
+              {/* #1 Primary Bigger Spotlight Card */}
+              {(() => {
+                const isPlaying = currentPlayingPath === primaryTrack.track.path;
+                const coverUrl = getCoverUrl(primaryTrack.track.coverHash);
+                return (
+                  <div
+                    onClick={() =>
+                      onPlayTrack(
+                        primaryTrack.track,
+                        displayTracks.map((d) => d.track)
+                      )
+                    }
+                    className={`group flex flex-col sm:flex-row items-center gap-5 p-5 rounded-2xl bg-slate-900 border transition-all cursor-pointer hover:bg-slate-800/55 shadow-lg shadow-black/25 ${
+                      isPlaying ? "border-teal-400" : "border-teal-400/40"
+                    }`}
+                  >
+                    <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-2xl bg-slate-950 border border-slate-700/70 overflow-hidden shrink-0 flex items-center justify-center shadow-xl shadow-black/45">
+                      {coverUrl ? (
+                        <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <Music2 className="w-12 h-12 text-slate-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col justify-between self-stretch py-1 text-center sm:text-left">
+                      <div className="space-y-1.5">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.14em] bg-teal-500 text-slate-950 no-text-shadow">
+                          #01 · Top Track
+                        </span>
                         <p
-                          className={`text-xs font-semibold truncate ${
+                          className={`text-2xl font-bold leading-snug line-clamp-2 ${
                             isPlaying ? "text-teal-300" : "text-slate-100"
                           }`}
+                          title={primaryTrack.track.title}
                         >
-                          {item.track.title}
+                          {primaryTrack.track.title}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
-                          {item.track.artist}
+                        <p className="text-sm font-medium text-slate-300 truncate">
+                          {primaryTrack.track.artist}
                         </p>
+                        {primaryTrack.track.album &&
+                          primaryTrack.track.album !== "Unknown Album" && (
+                            <p className="text-xs text-slate-400 truncate">
+                              {primaryTrack.track.album}
+                            </p>
+                          )}
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-center sm:justify-between gap-3">
+                        {primaryTrack.minutes > 0 ? (
+                          <span className="text-xs font-semibold text-teal-300 tabular-nums">
+                            {primaryTrack.minutes} min listened
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">Ready to play</span>
+                        )}
+                        <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-teal-500 group-hover:bg-teal-400 text-slate-950 no-text-shadow text-xs font-bold shadow-md transition-colors shrink-0">
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Play</span>
+                        </div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  </div>
+                );
+              })()}
+
+              {/* #2, #3, #4 Three Secondary Smaller Cards */}
+              {secondaryTracks.length > 0 && (
+                <div className="flex flex-col justify-between gap-2.5">
+                  {secondaryTracks.map((item, idx) => {
+                    const isPlaying = currentPlayingPath === item.track.path;
+                    const coverUrl = getCoverUrl(item.track.coverHash);
+                    return (
+                      <div
+                        key={item.track.path}
+                        onClick={() =>
+                          onPlayTrack(
+                            item.track,
+                            displayTracks.map((d) => d.track)
+                          )
+                        }
+                        className={`group flex-1 flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl bg-slate-900 border transition-colors cursor-pointer hover:bg-slate-800/60 ${
+                          isPlaying ? "border-teal-400" : "border-slate-800"
+                        }`}
+                      >
+                        <span className="w-6 text-center text-xs font-bold text-teal-400 tabular-nums shrink-0">
+                          #0{idx + 2}
+                        </span>
+                        <div className="w-14 h-14 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                          {coverUrl ? (
+                            <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <Music2 className="w-5 h-5 text-slate-600" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              isPlaying ? "text-teal-300" : "text-slate-100"
+                            }`}
+                            title={item.track.title}
+                          >
+                            {item.track.title}
+                          </p>
+                          <p className="text-xs text-slate-400 truncate">
+                            {item.track.artist}
+                          </p>
+                        </div>
+                        {item.minutes > 0 && (
+                          <span className="text-xs font-medium text-slate-300 tabular-nums shrink-0">
+                            {item.minutes}m
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {/* Remaining #5+ compact rows */}
             {extraTracks.length > 0 && (
@@ -519,7 +539,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Share Recap Poster Preview Modal (My Top Songs Â· My Top Artists Â· Summary) */}
+      {/* Share Recap Poster Preview Modal (My Top Songs · My Top Artists · Summary) */}
       {shareModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
