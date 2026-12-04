@@ -262,13 +262,13 @@ object RecapShareHelper {
             val ellArtist = TextUtils.ellipsize(item.track.artist, aPaint, maxTextW, TextUtils.TruncateAt.END).toString()
             canvas.drawText(ellArtist, textX, y + rowH / 2f + 34f, aPaint)
 
-            if (item.minutes > 0) {
+            if (item.plays > 0) {
                 val mPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accentArgb
                     textSize = 23f
                     typeface = serifBold
                 }
-                canvas.drawText("${item.minutes} min", textX, y + rowH / 2f + 72f, mPaint)
+                canvas.drawText(formatListensCount(item.plays), textX, y + rowH / 2f + 72f, mPaint)
             }
 
             canvas.restore()
@@ -479,16 +479,15 @@ object RecapShareHelper {
         }
 
         val metricsY = colTop + 430f
-        canvas.drawText("Minutes Listened", leftX, metricsY, labelPaint)
+        canvas.drawText("Time Listened", leftX, metricsY, labelPaint)
         canvas.drawText("Top Genre", rightX, metricsY, labelPaint)
 
         val bigNumPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = text1Argb
-            textSize = 74f
+            textSize = 54f
             typeface = serifBold
         }
-        val formattedMins = NumberFormat.getIntegerInstance(Locale.US).format(summary.totalMinutes)
-        canvas.drawText(formattedMins, leftX, metricsY + 86f, bigNumPaint)
+        canvas.drawText(formatListeningTime(summary.totalMinutes), leftX, metricsY + 78f, bigNumPaint)
 
         val genrePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentArgb

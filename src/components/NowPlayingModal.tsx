@@ -18,7 +18,6 @@ import {
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
-import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface NowPlayingModalProps {
   track: Track;
@@ -130,7 +129,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl h-[min(640px,86vh)] rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/80 flex flex-col overflow-hidden">
+      <div className="animate-pop-in w-full max-w-4xl h-[min(640px,86vh)] rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/80 flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -191,17 +190,40 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
             {/* Seek bar + Controls inside Dark Rounded Container */}
             <div className="w-full rounded-2xl bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 p-3.5 shadow-xl shadow-black/50 space-y-3 text-white">
               <div className="space-y-1.5">
-                <WaveformSeekBar
-                  seedKey={`${track.path}|${track.title}|${durationMs}`}
-                  positionMs={displayedPos}
-                  durationMs={durationMs}
-                  isPlaying={playback.isPlaying}
-                  disabled={durationMs <= 0}
-                  barCount={44}
-                  heightClass="h-9"
-                  onSeek={onSeek}
-                  onScrubPreview={setDraggingSeek}
-                />
+                <div className="group relative w-full h-5 flex items-center">
+                  <div className="w-full h-1.5 group-hover:h-2 transition-all duration-150 rounded-full bg-white/18 overflow-hidden">
+                    <div
+                      className="h-full bg-[#EDE2CF] rounded-full transition-[width] duration-150"
+                      style={{
+                        width: `${
+                          durationMs > 0
+                            ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100))
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(durationMs, 1)}
+                    value={Math.min(displayedPos, Math.max(durationMs, 1))}
+                    disabled={durationMs <= 0}
+                    onChange={(e) => setDraggingSeek(Number(e.target.value))}
+                    onMouseUp={(e) => {
+                      const val = Number((e.target as HTMLInputElement).value);
+                      setDraggingSeek(null);
+                      onSeek(val);
+                    }}
+                    onTouchEnd={(e) => {
+                      const val = Number((e.target as HTMLInputElement).value);
+                      setDraggingSeek(null);
+                      onSeek(val);
+                    }}
+                    className="player-slider absolute inset-0 w-full h-full m-0"
+                    aria-label="Seek track position"
+                  />
+                </div>
                 <div className="flex items-center justify-between text-[11px] font-medium text-white/75 tabular-nums px-1">
                   <span>{formatDuration(displayedPos)}</span>
                   <span>{formatDuration(durationMs)}</span>

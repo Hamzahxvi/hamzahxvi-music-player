@@ -7,6 +7,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
@@ -327,77 +338,109 @@ fun HamzahxviApp(
             }
         },
         bottomBar = {
-            Column(modifier = Modifier.navigationBarsPadding()) {
-                if (currentTrack != null) {
-                    MiniPlayerBar(
-                        track = currentTrack,
-                        isPlaying = ui.isPlaying,
-                        positionMs = ui.positionMs,
-                        durationMs = ui.durationMs,
-                        onClick = { showNowPlaying = true },
-                        onTogglePlayPause = viewModel::togglePlayPause,
-                        onNext = viewModel::nextTrack,
-                        onSeek = viewModel::seekTo,
-                    )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp),
+            ) {
+                AnimatedVisibility(
+                    visible = currentTrack != null,
+                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(220)),
+                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(tween(180)),
+                ) {
+                    if (currentTrack != null) {
+                        MiniPlayerBar(
+                            track = currentTrack,
+                            isPlaying = ui.isPlaying,
+                            positionMs = ui.positionMs,
+                            durationMs = ui.durationMs,
+                            onClick = { showNowPlaying = true },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onNext = viewModel::nextTrack,
+                            onSeek = viewModel::seekTo,
+                        )
+                    }
                 }
-                HorizontalDivider(color = AppColors.Slate800, thickness = 1.dp)
-                Row(
+
+                // Floating Pill Navigation Dock (Reference style with optional dock labels)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (AppColors.IsRichBackdrop) Color(0xCC0A0C10) else AppColors.Slate900)
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
-                    val items = listOf(
-                        BottomTab.HOME to Icons.Default.Home,
-                        BottomTab.ALL_SONGS to Icons.Default.LibraryMusic,
-                        BottomTab.PLAYLIST to Icons.AutoMirrored.Filled.QueueMusic,
-                        BottomTab.FOLDER to Icons.Default.Folder,
-                        BottomTab.DOWNLOAD to Icons.Default.Download,
-                        BottomTab.SYNC to Icons.Default.Sync,
-                    )
-                    for ((tab, icon) in items) {
-                        val selected = activeTab == tab
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    activeTab = tab
-                                    selectedFolder = null
-                                    selectedPlaylistId = null
-                                    reorderSongsMode = false
-                                    reorderFoldersMode = false
-                                    reorderPlaylistsMode = false
-                                }
-                                .padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Box(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xF2121316))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val items = listOf(
+                            BottomTab.HOME to Icons.Default.Home,
+                            BottomTab.ALL_SONGS to Icons.Default.LibraryMusic,
+                            BottomTab.PLAYLIST to Icons.AutoMirrored.Filled.QueueMusic,
+                            BottomTab.FOLDER to Icons.Default.Folder,
+                            BottomTab.DOWNLOAD to Icons.Default.Download,
+                            BottomTab.SYNC to Icons.Default.Sync,
+                        )
+                        for ((tab, icon) in items) {
+                            val selected = activeTab == tab
+                            val pillBg by animateColorAsState(
+                                targetValue = if (selected) Color(0xFF282B33) else Color.Transparent,
+                                animationSpec = tween(220),
+                                label = "dockPillBg",
+                            )
+                            val tintColor by animateColorAsState(
+                                targetValue = if (selected) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.72f),
+                                animationSpec = tween(200),
+                                label = "dockTint",
+                            )
+                            Column(
                                 modifier = Modifier
+                                    .weight(1f)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) AppColors.Teal500.copy(alpha = 0.18f) else Color.Transparent)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                                contentAlignment = Alignment.Center,
+                                    .background(pillBg)
+                                    .clickable {
+                                        activeTab = tab
+                                        selectedFolder = null
+                                        selectedPlaylistId = null
+                                        reorderSongsMode = false
+                                        reorderFoldersMode = false
+                                        reorderPlaylistsMode = false
+                                    }
+                                    .padding(
+                                        vertical = if (ui.showDockLabels) 7.dp else 11.dp,
+                                        horizontal = 2.dp,
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = tab.label,
-                                    tint = if (selected) AppColors.Teal400 else AppColors.Slate500,
-                                    modifier = Modifier.size(19.dp),
+                                    tint = tintColor,
+                                    modifier = Modifier.size(if (ui.showDockLabels) 20.dp else 22.dp),
                                 )
+                                AnimatedVisibility(
+                                    visible = ui.showDockLabels,
+                                    enter = fadeIn(tween(180)) + expandVertically(),
+                                    exit = fadeOut(tween(140)) + shrinkVertically(),
+                                ) {
+                                    Text(
+                                        text = if (tab == BottomTab.ALL_SONGS) "Songs" else tab.label,
+                                        color = tintColor,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            Text(
-                                text = tab.label,
-                                color = if (selected) AppColors.Teal400 else AppColors.Slate500,
-                                fontSize = 9.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                     }
                 }
@@ -412,7 +455,14 @@ fun HamzahxviApp(
             if (!hasAudioPermission && activeTab != BottomTab.SYNC && activeTab != BottomTab.DOWNLOAD) {
                 PermissionPrompt(onRequestPermission = onRequestPermission)
             } else {
-                when (activeTab) {
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) togetherWith fadeOut(tween(160)))
+                    },
+                    label = "tabTransition",
+                ) { currentTab ->
+                when (currentTab) {
                     BottomTab.HOME -> {
                         HomeOverviewPane(
                             tracks = ui.tracks,
@@ -503,6 +553,7 @@ fun HamzahxviApp(
                         SyncScreen(viewModel = viewModel, ui = ui)
                     }
                 }
+                }
             }
         }
     }
@@ -510,9 +561,11 @@ fun HamzahxviApp(
     if (showSettingsDialog) {
         SettingsDialog(
             currentThemeId = ui.themeId,
+            showDockLabels = ui.showDockLabels,
             checkingUpdate = ui.checkingUpdate,
             updateStatusMessage = ui.updateStatusMessage,
             onSelectTheme = viewModel::setThemeId,
+            onToggleDockLabels = viewModel::setShowDockLabels,
             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
             onDismiss = { showSettingsDialog = false },
         )

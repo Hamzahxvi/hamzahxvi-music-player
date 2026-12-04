@@ -107,28 +107,40 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: 0.22), value: activeTab)
 
-            // Floating Mini Player Bar
+            // Floating Pill Mini Player Bar
             if let current = vm.player.currentTrack {
                 let latest = vm.allTracks.first(where: { $0.relativeKey == current.relativeKey }) ?? current
                 MiniPlayerView(vm: vm, track: latest) {
                     showNowPlaying = true
                 }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Bottom Navigation Bar: Home, All Songs, Playlist, Folder, Download, Sync
-            Divider().background(AppTheme.slate800)
-            HStack(spacing: 0) {
+            // Floating Pill Navigation Dock (Reference style with optional Dock labels)
+            HStack(spacing: 2) {
                 tabButton(.home, title: "Home", icon: "house.fill")
-                tabButton(.allSongs, title: "All Songs", icon: "music.note")
+                tabButton(.allSongs, title: "Songs", icon: "music.note")
                 tabButton(.playlist, title: "Playlist", icon: "music.note.list")
                 tabButton(.folder, title: "Folder", icon: "folder.fill")
                 tabButton(.download, title: "Download", icon: "arrow.down.circle.fill")
                 tabButton(.sync, title: "Sync", icon: "arrow.triangle.2.circlepath")
             }
-            .padding(.top, 8)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(Color(hex: 0x121316).opacity(0.95))
+            .overlay(
+                Capsule()
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .clipShape(Capsule())
+            .shadow(color: Color.black.opacity(0.42), radius: 12, y: 4)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
             .padding(.bottom, 6)
-            .background(AppTheme.isRichBackdrop ? Color(hex: 0x0A0C10).opacity(0.84) : AppTheme.slate900)
+            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: activeTab)
+            .animation(.easeInOut(duration: 0.2), value: vm.showDockLabels)
         }
         }
         .sheet(isPresented: $showNowPlaying) {
@@ -191,21 +203,28 @@ struct ContentView: View {
     private func tabButton(_ tab: AppTab, title: String, icon: String) -> some View {
         let selected = activeTab == tab
         return Button {
-            activeTab = tab
-            reorderSongs = false
-            reorderFolders = false
-            reorderPlaylists = false
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(AppTheme.editorialFont(size: 16))
-                Text(title)
-                    .font(AppTheme.editorialFont(size: 9, weight: selected ? .semibold : .regular))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                activeTab = tab
+                reorderSongs = false
+                reorderFolders = false
+                reorderPlaylists = false
             }
-            .foregroundColor(selected ? AppTheme.teal400 : AppTheme.slate500)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(AppTheme.editorialFont(size: vm.showDockLabels ? 16 : 19))
+                if vm.showDockLabels {
+                    Text(title)
+                        .font(AppTheme.editorialFont(size: 9, weight: selected ? .bold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .foregroundColor(selected ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.72))
             .frame(maxWidth: .infinity)
+            .padding(.vertical, vm.showDockLabels ? 7 : 11)
+            .background(selected ? Color(hex: 0x282B33) : Color.clear)
+            .clipShape(Capsule())
         }
     }
 
@@ -759,69 +778,69 @@ struct MiniPlayerView: View {
 
     var body: some View {
         let total = vm.player.durationSec > 0 ? vm.player.durationSec : track.durationSec
+        let frac = total > 0 ? min(max(vm.player.positionSec / total, 0), 1) : 0
 
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             HStack(spacing: 10) {
                 AlbumArtView(
                     url: track.fileURL,
                     customCoverURL: track.customCoverURL,
                     size: 42,
-                    cornerRadius: 10,
+                    cornerRadius: 12,
                     maxDecodePx: 128
                 )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
+                        .font(AppTheme.editorialFont(size: 14, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                     Text(track.artist)
-                        .font(AppTheme.editorialFont(size: 11))
-                        .foregroundColor(Color.white.opacity(0.76))
+                        .font(AppTheme.editorialFont(size: 12))
+                        .foregroundColor(Color.white.opacity(0.72))
                         .lineLimit(1)
                 }
                 Spacer()
                 Button { vm.player.togglePlayPause() } label: {
-                    ZStack {
-                        Circle()
-                            .fill(Color(hex: 0xEDE2CF))
-                            .frame(width: 34, height: 34)
-                        Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(AppTheme.editorialFont(size: 15))
-                            .foregroundColor(Color(hex: 0x0A0C10))
-                            .offset(x: vm.player.isPlaying ? 0 : 1)
-                    }
+                    Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(AppTheme.editorialFont(size: 20))
+                        .foregroundColor(.white)
+                        .frame(width: 36, height: 36)
                 }
                 Button { vm.player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
-                        .font(AppTheme.editorialFont(size: 16))
+                        .font(AppTheme.editorialFont(size: 18))
                         .foregroundColor(.white)
-                        .frame(width: 32, height: 34)
+                        .frame(width: 36, height: 36)
                 }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
 
-            WaveformSeekBar(
-                seedKey: "\(track.relativeKey)|\(track.title)|\(total)",
-                positionSec: vm.player.positionSec,
-                durationSec: total,
-                isPlaying: vm.player.isPlaying,
-                barCount: 38,
-                height: 16,
-                onSeek: { sec in vm.player.seek(to: sec) }
-            )
+            // Sleek straight-line progress bar
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.16))
+                    Capsule()
+                        .fill(Color(hex: 0xEDE2CF))
+                        .frame(width: geo.size.width * frac)
+                }
+            }
+            .frame(height: 2.5)
+            .padding(.horizontal, 14)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(Color(hex: 0x0A0C10).opacity(0.92))
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 7)
+        .background(Color(hex: 0x121316).opacity(0.95))
         .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+            Capsule()
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
-        .cornerRadius(20)
+        .clipShape(Capsule())
         .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
     }
 }
 

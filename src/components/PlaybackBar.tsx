@@ -18,7 +18,6 @@ import {
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
-import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
@@ -239,27 +238,51 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           </button>
         </div>
 
-        {/* Waveform Seek Bar + Timestamps */}
+        {/* Clean Straight-Line Seek Bar + Timestamps */}
         <div className="flex-1 min-w-0 flex items-center gap-2.5">
           <span className="w-9 text-right text-[11px] font-medium text-white/80 tabular-nums shrink-0">
             {formatDuration(displayedPos)}
           </span>
 
-          <WaveformSeekBar
-            seedKey={
-              currentTrack
-                ? `${currentTrack.path}|${currentTrack.title}|${durationMs}`
-                : "idle-wave"
-            }
-            positionMs={displayedPos}
-            durationMs={durationMs}
-            isPlaying={playback.isPlaying}
-            disabled={!currentTrack || durationMs <= 0}
-            barCount={52}
-            heightClass="h-8"
-            onSeek={onSeek}
-            onScrubPreview={setScrubPosMs}
-          />
+          <div className="group relative flex-1 h-5 flex items-center">
+            <div className="w-full h-1.5 group-hover:h-2 transition-all duration-150 rounded-full bg-white/18 overflow-hidden">
+              <div
+                className="h-full bg-[#EDE2CF] rounded-full transition-[width] duration-150"
+                style={{
+                  width: `${
+                    durationMs > 0
+                      ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={durationMs || 1}
+              value={Math.min(displayedPos, durationMs || 1)}
+              disabled={!currentTrack || durationMs <= 0}
+              onChange={(e) => setScrubPosMs(Number(e.target.value))}
+              onMouseUp={(e) => {
+                const val = Number((e.target as HTMLInputElement).value);
+                setScrubPosMs(null);
+                onSeek(val);
+              }}
+              onTouchEnd={(e) => {
+                const val = Number((e.target as HTMLInputElement).value);
+                setScrubPosMs(null);
+                onSeek(val);
+              }}
+              onKeyUp={(e) => {
+                const val = Number((e.target as HTMLInputElement).value);
+                setScrubPosMs(null);
+                onSeek(val);
+              }}
+              className="player-slider absolute inset-0 w-full h-full m-0"
+              aria-label="Seek track position"
+            />
+          </div>
 
           <span className="w-9 text-left text-[11px] font-medium text-white/65 tabular-nums shrink-0">
             {formatDuration(durationMs)}

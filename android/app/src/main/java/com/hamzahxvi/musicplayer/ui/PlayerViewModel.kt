@@ -71,6 +71,7 @@ data class PlayerUiState(
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
     val themeId: String = "black",
+    val showDockLabels: Boolean = true,
     val listeningLog: List<ListeningEntry> = emptyList(),
     // In-app update notification
     val availableUpdate: AppUpdateInfo? = null,
@@ -195,6 +196,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 localLyrics = state.localLyrics,
                 trackOverrides = state.trackOverrides,
                 themeId = state.themeId,
+                showDockLabels = state.showDockLabels,
                 listeningLog = state.listeningLog,
                 lastWifiIp = state.lastWifiIp,
                 lastWifiPin = state.lastWifiPin,
@@ -220,6 +222,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             localLyrics = cur.localLyrics,
             trackOverrides = cur.trackOverrides,
             themeId = cur.themeId,
+            showDockLabels = cur.showDockLabels,
             listeningLog = cur.listeningLog,
             lastWifiIp = cur.lastWifiIp,
             lastWifiPin = cur.lastWifiPin,
@@ -502,6 +505,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setThemeId(themeId: String) {
         _ui.update { it.copy(themeId = themeId) }
+        persistCurrentState()
+    }
+
+    fun setShowDockLabels(show: Boolean) {
+        _ui.update { it.copy(showDockLabels = show) }
         persistCurrentState()
     }
 

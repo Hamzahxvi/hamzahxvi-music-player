@@ -5,6 +5,8 @@ import type { Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
 import {
   computeListeningSummary,
+  formatListeningTime,
+  formatListensCount,
   RECAP_SHARE_CAPTION,
   type AnalyticsPeriod,
   type ListeningLogEntry,
@@ -110,11 +112,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${chartH} L ${points[0].x.toFixed(1)} ${chartH} Z`
       : "";
 
-  const deltaLabel =
-    summary.percentDelta >= 0
-      ? `+${summary.percentDelta}%`
-      : `${summary.percentDelta}%`;
-
   const displayTracks =
     summary.topTracks.length > 0
       ? summary.topTracks
@@ -182,7 +179,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 bg-slate-950">
+    <div className="animate-fade-slide flex-1 overflow-y-auto px-6 py-5 space-y-6 bg-slate-950">
       {/* Recap Header + Share Recap Button */}
       <div className="flex items-center justify-between gap-4">
         <div>
@@ -197,7 +194,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={handleOpenShareRecap}
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-teal-400/50 hover:border-teal-400 text-xs font-medium text-slate-100 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-teal-400/50 hover:border-teal-400 text-xs font-medium text-slate-100 transition-all hover:scale-[1.03] active:scale-95 cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5 text-teal-400" />
           <span>Share Recap</span>
@@ -210,21 +207,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="font-editorial text-sm text-slate-400">
-                Minutes Listened
+                Time Listened
               </p>
               <div className="flex items-baseline gap-3 mt-1">
                 <span className="text-4xl font-semibold tracking-tight text-slate-100 tabular-nums">
-                  {summary.totalMinutes}{" "}
-                  <span className="text-2xl font-normal text-slate-300">min</span>
-                </span>
-                <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-950/80 border border-slate-800 text-emerald-400 tabular-nums">
-                  {deltaLabel}
+                  {formatListeningTime(summary.totalMinutes)}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1.5">
-                {period === "week" ? "This Week" : "This Month"}
-              </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 mt-1">
                 {period === "week"
                   ? "Based on weekly trends"
                   : "Based on 28-day monthly trends"}
@@ -413,14 +403,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </div>
 
                       <div className="mt-4 flex items-center justify-center sm:justify-between gap-3">
-                        {primaryTrack.minutes > 0 ? (
+                        {primaryTrack.plays > 0 ? (
                           <span className="text-xs font-semibold text-teal-300 tabular-nums">
-                            {primaryTrack.minutes} min listened
+                            {formatListensCount(primaryTrack.plays)}
                           </span>
                         ) : (
                           <span className="text-xs text-slate-400">Ready to play</span>
                         )}
-                        <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-teal-500 group-hover:bg-teal-400 text-slate-950 no-text-shadow text-xs font-bold shadow-md transition-colors shrink-0">
+                        <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-teal-500 group-hover:bg-teal-400 text-slate-950 no-text-shadow text-xs font-bold shadow-md transition-all group-hover:scale-105 active:scale-95 shrink-0">
                           <Play className="w-3.5 h-3.5 fill-current" />
                           <span>Play</span>
                         </div>
@@ -472,9 +462,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             {item.track.artist}
                           </p>
                         </div>
-                        {item.minutes > 0 && (
+                        {item.plays > 0 && (
                           <span className="text-xs font-medium text-slate-300 tabular-nums shrink-0">
-                            {item.minutes}m
+                            {formatListensCount(item.plays)}
                           </span>
                         )}
                       </div>
@@ -517,8 +507,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </p>
                         <p className="text-[11px] text-slate-400 truncate">{item.track.artist}</p>
                       </div>
-                      {item.minutes > 0 && (
-                        <span className="text-[11px] text-slate-400 tabular-nums">{item.minutes} min</span>
+                      {item.plays > 0 && (
+                        <span className="text-[11px] text-slate-400 tabular-nums">
+                          {formatListensCount(item.plays)}
+                        </span>
                       )}
                     </div>
                   );

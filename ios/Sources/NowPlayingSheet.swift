@@ -143,19 +143,25 @@ struct NowPlayingSheet: View {
                 }
             }
 
-            // Dark Rounded Media Control Dock with Waveform Seek Bar
+            // Dark Rounded Media Control Dock with Clean Straight-Line Seek Bar
             VStack(spacing: 10) {
                 VStack(spacing: 4) {
-                    WaveformSeekBar(
-                        seedKey: "\(track.relativeKey)|\(track.title)|\(totalDuration)",
-                        positionSec: displayPosition,
-                        durationSec: totalDuration,
-                        isPlaying: vm.player.isPlaying,
-                        barCount: 44,
-                        height: 38,
-                        onSeek: { sec in vm.player.seek(to: sec) },
-                        onScrubPreview: { sec in scrubPreviewSec = sec }
+                    Slider(
+                        value: Binding(
+                            get: { min(displayPosition, max(totalDuration, 1)) },
+                            set: { val in
+                                scrubPreviewSec = val
+                            }
+                        ),
+                        in: 0...max(totalDuration, 1),
+                        onEditingChanged: { editing in
+                            if !editing, let target = scrubPreviewSec {
+                                vm.player.seek(to: target)
+                                scrubPreviewSec = nil
+                            }
+                        }
                     )
+                    .tint(Color(hex: 0xEDE2CF))
 
                     HStack {
                         Text(formatDuration(displayPosition))

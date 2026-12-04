@@ -1,8 +1,10 @@
 import { getCoverUrl } from "./api";
-import type {
-  AnalyticsPeriod,
-  ListeningSummary,
-  RankedTrackStat,
+import {
+  formatListeningTime,
+  formatListensCount,
+  type AnalyticsPeriod,
+  type ListeningSummary,
+  type RankedTrackStat,
 } from "./analytics";
 
 export type RecapCardKind = "top_songs" | "top_artists" | "summary";
@@ -261,10 +263,10 @@ export async function renderRecapCardBlob(
         y + rowH / 2 + 32
       );
 
-      if (item.minutes > 0) {
+      if (item.plays > 0) {
         ctx.fillStyle = accent;
         ctx.font = 'bold 23px Manrope, "Segoe UI", sans-serif';
-        ctx.fillText(`${item.minutes} min`, textX, y + rowH / 2 + 70);
+        ctx.fillText(formatListensCount(item.plays), textX, y + rowH / 2 + 70);
       }
 
       y += rowH + 24;
@@ -457,16 +459,16 @@ export async function renderRecapCardBlob(
       }
     }
 
-    // Bottom Metrics: Minutes Listened & Top Genre
+    // Bottom Metrics: Time Listened & Top Genre
     const metricsY = colTop + 430;
     ctx.fillStyle = t4;
     ctx.font = '28px Manrope, "Segoe UI", sans-serif';
-    ctx.fillText("Minutes Listened", leftX, metricsY);
+    ctx.fillText("Time Listened", leftX, metricsY);
     ctx.fillText("Top Genre", rightX, metricsY);
 
     ctx.fillStyle = t1;
-    ctx.font = 'bold 74px Manrope, "Segoe UI", sans-serif';
-    ctx.fillText(summary.totalMinutes.toLocaleString(), leftX, metricsY + 86);
+    ctx.font = 'bold 54px Manrope, "Segoe UI", sans-serif';
+    ctx.fillText(formatListeningTime(summary.totalMinutes), leftX, metricsY + 76);
 
     ctx.fillStyle = accent;
     ctx.font = 'bold 52px Manrope, "Segoe UI", sans-serif';

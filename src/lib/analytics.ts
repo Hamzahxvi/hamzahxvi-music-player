@@ -42,6 +42,19 @@ export interface ListeningSummary {
 export const RECAP_SHARE_CAPTION =
   "My Listening Recap in Hamzahxvi Music Player. Download https://github.com/Hamzahxvi/hamzahxvi-music-player";
 
+export function formatListeningTime(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  if (safe < 60) return `${safe} min`;
+  const hrs = Math.floor(safe / 60);
+  const mins = safe % 60;
+  return mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+}
+
+export function formatListensCount(plays: number): string {
+  const count = Math.max(1, Math.round(plays));
+  return count === 1 ? "1 listen" : `${count} listens`;
+}
+
 const STORAGE_KEY = "hamzahxvi_listening_log_v1";
 
 function toDayKey(date: Date): string {
@@ -234,11 +247,15 @@ export function computeListeningSummary(
     .map(([path, stat]) => {
       const track = trackMap.get(path);
       if (!track) return null;
+      const estimatedPlays =
+        track.durationMs > 15000
+          ? Math.max(1, Math.round(stat.seconds / (track.durationMs / 1000)))
+          : 1;
       return {
         track,
         minutes: Math.max(1, Math.round(stat.seconds / 60)),
         seconds: stat.seconds,
-        plays: stat.plays,
+        plays: Math.max(stat.plays, estimatedPlays),
       };
     })
     .filter((x): x is RankedTrackStat => x !== null)

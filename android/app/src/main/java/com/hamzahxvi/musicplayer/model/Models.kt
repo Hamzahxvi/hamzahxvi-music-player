@@ -93,6 +93,7 @@ data class PersistedLibraryState(
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
     val themeId: String = "black",
+    val showDockLabels: Boolean = true,
     val listeningLog: List<ListeningEntry> = emptyList(),
     val lastWifiIp: String = "",
     val lastWifiPin: String = "",

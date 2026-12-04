@@ -139,6 +139,7 @@ struct PersistedLibraryState: Codable {
     var localLyrics: [String: [LyricEntry]] = [:]
     var trackOverrides: [String: TrackDetailsOverride] = [:]
     var themeId: String = "black"
+    var showDockLabels: Bool = true
     var listeningLog: [ListeningEntry] = []
     var lastWifiIp: String = ""
     var lastWifiPin: String = ""
@@ -157,6 +158,7 @@ struct PersistedLibraryState: Codable {
         localLyrics: [String: [LyricEntry]] = [:],
         trackOverrides: [String: TrackDetailsOverride] = [:],
         themeId: String = "black",
+        showDockLabels: Bool = true,
         listeningLog: [ListeningEntry] = [],
         lastWifiIp: String = "",
         lastWifiPin: String = "",
@@ -174,6 +176,7 @@ struct PersistedLibraryState: Codable {
         self.localLyrics = localLyrics
         self.trackOverrides = trackOverrides
         self.themeId = themeId
+        self.showDockLabels = showDockLabels
         self.listeningLog = listeningLog
         self.lastWifiIp = lastWifiIp
         self.lastWifiPin = lastWifiPin
@@ -194,6 +197,7 @@ struct PersistedLibraryState: Codable {
         localLyrics = try c.decodeIfPresent([String: [LyricEntry]].self, forKey: .localLyrics) ?? [:]
         trackOverrides = try c.decodeIfPresent([String: TrackDetailsOverride].self, forKey: .trackOverrides) ?? [:]
         themeId = try c.decodeIfPresent(String.self, forKey: .themeId) ?? "black"
+        showDockLabels = try c.decodeIfPresent(Bool.self, forKey: .showDockLabels) ?? true
         listeningLog = try c.decodeIfPresent([ListeningEntry].self, forKey: .listeningLog) ?? []
         lastWifiIp = try c.decodeIfPresent(String.self, forKey: .lastWifiIp) ?? ""
         lastWifiPin = try c.decodeIfPresent(String.self, forKey: .lastWifiPin) ?? ""

@@ -13,6 +13,7 @@ final class LibraryViewModel: ObservableObject {
     @Published var localLyrics: [String: [LyricEntry]] = [:]
     @Published var trackOverrides: [String: TrackDetailsOverride] = [:]
     @Published var themeId: String = "black"
+    @Published var showDockLabels: Bool = true
     @Published var listeningLog: [ListeningEntry] = []
 
     // In-App Update Notification
@@ -96,6 +97,7 @@ final class LibraryViewModel: ObservableObject {
         localLyrics = state.localLyrics
         trackOverrides = state.trackOverrides
         themeId = state.themeId
+        showDockLabels = state.showDockLabels
         AppTheme.apply(themeId: state.themeId)
         listeningLog = state.listeningLog
         lastWifiIp = state.lastWifiIp
@@ -120,6 +122,7 @@ final class LibraryViewModel: ObservableObject {
             localLyrics: localLyrics,
             trackOverrides: trackOverrides,
             themeId: themeId,
+            showDockLabels: showDockLabels,
             listeningLog: listeningLog,
             lastWifiIp: lastWifiIp,
             lastWifiPin: lastWifiPin,
@@ -196,6 +199,11 @@ final class LibraryViewModel: ObservableObject {
     func setThemeId(_ id: String) {
         AppTheme.apply(themeId: id)
         themeId = id
+        persistState()
+    }
+
+    func setShowDockLabels(_ show: Bool) {
+        showDockLabels = show
         persistState()
     }
 

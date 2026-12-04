@@ -26,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -40,6 +42,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,7 +86,25 @@ enum class AnalyticsPeriod { WEEK, MONTH }
 
 data class ChartBucket(val label: String, val minutes: Int)
 
-data class RankedTrack(val track: Track, val minutes: Int, val seconds: Long)
+data class RankedTrack(
+    val track: Track,
+    val minutes: Int,
+    val seconds: Long,
+    val plays: Int = 0,
+)
+
+fun formatListeningTime(totalMinutes: Int): String {
+    val safe = totalMinutes.coerceAtLeast(0)
+    if (safe < 60) return "$safe min"
+    val hrs = safe / 60
+    val mins = safe % 60
+    return if (mins > 0) "$hrs hr $mins min" else "$hrs hr"
+}
+
+fun formatListensCount(plays: Int): String {
+    val count = plays.coerceAtLeast(1)
+    return if (count == 1) "1 listen" else "$count listens"
+}
 
 data class RankedArtist(
     val artist: String,
@@ -123,6 +145,7 @@ fun computeListeningSummary(
     var currentTotalSec = 0L
     var prevTotalSec = 0L
     val trackSecs = mutableMapOf<String, Long>()
+    val trackPlays = mutableMapOf<String, Int>()
 
     if (period == AnalyticsPeriod.WEEK) {
         val dayLetters = listOf("S", "M", "T", "W", "T", "F", "S")
@@ -153,6 +176,7 @@ fun computeListeningSummary(
                     currentTotalSec += entry.seconds
                     dayTotals[entry.dayKey] = (dayTotals[entry.dayKey] ?: 0L) + entry.seconds
                     trackSecs[entry.trackKey] = (trackSecs[entry.trackKey] ?: 0L) + entry.seconds
+                    trackPlays[entry.trackKey] = (trackPlays[entry.trackKey] ?: 0) + maxOf(entry.plays, 1)
                 }
                 entry.dayKey in prevStartKey..prevEndKey -> {
                     prevTotalSec += entry.seconds
@@ -188,6 +212,7 @@ fun computeListeningSummary(
                     }
                     bucketSecs[bIdx] += entry.seconds
                     trackSecs[entry.trackKey] = (trackSecs[entry.trackKey] ?: 0L) + entry.seconds
+                    trackPlays[entry.trackKey] = (trackPlays[entry.trackKey] ?: 0) + maxOf(entry.plays, 1)
                 }
                 entry.dayKey in prevStartKey..prevEndKey -> {
                     prevTotalSec += entry.seconds
@@ -216,7 +241,15 @@ fun computeListeningSummary(
         .sortedByDescending { it.value }
         .mapNotNull { (key, sec) ->
             val t = trackMap[key] ?: return@mapNotNull null
-            RankedTrack(t, maxOf(1, (sec / 60.0).roundToInt()), sec)
+            val durSec = (t.durationMs / 1000.0).coerceAtLeast(15.0)
+            val estPlays = maxOf(1, (sec / durSec).roundToInt())
+            val recordedPlays = trackPlays[key] ?: 0
+            RankedTrack(
+                track = t,
+                minutes = maxOf(1, (sec / 60.0).roundToInt()),
+                seconds = sec,
+                plays = maxOf(recordedPlays, estPlays),
+            )
         }
         .take(10)
 
@@ -455,48 +488,19 @@ fun HomeOverviewPane(
                 ) {
                     Column {
                         Text(
-                            text = "Minutes Listened",
+                            text = "Time Listened",
                             color = AppColors.Slate400,
                             fontSize = 14.sp,
                             fontFamily = EditorialSerif,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "${summary.totalMinutes} min",
-                                color = AppColors.Slate100,
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            val deltaStr = if (summary.percentDelta >= 0) {
-                                "+${summary.percentDelta}%"
-                            } else {
-                                "${summary.percentDelta}%"
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(AppColors.Slate950.copy(alpha = 0.7f))
-                                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = deltaStr,
-                                    color = Color(0xFF4F8A6E),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (period == AnalyticsPeriod.WEEK) "This Week" else "This Month",
-                            color = AppColors.Slate400,
-                            fontSize = 12.sp,
+                            text = formatListeningTime(summary.totalMinutes),
+                            color = AppColors.Slate100,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (period == AnalyticsPeriod.WEEK) {
                                 "Based on weekly trends"
@@ -646,9 +650,9 @@ fun HomeOverviewPane(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (primaryTrack.minutes > 0) {
+                    if (primaryTrack.plays > 0) {
                         Text(
-                            text = "${primaryTrack.minutes} min listened",
+                            text = formatListensCount(primaryTrack.plays),
                             color = AppColors.Slate300,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -719,11 +723,13 @@ fun HomeOverviewPane(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
-                                if (item.minutes > 0) {
+                                if (item.plays > 0) {
                                     Text(
-                                        text = "${item.minutes}m",
+                                        text = formatListensCount(item.plays),
                                         color = AppColors.Slate400,
                                         fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -800,9 +806,9 @@ fun HomeOverviewPane(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (item.minutes > 0) {
+                            if (item.plays > 0) {
                                 Text(
-                                    text = "${item.minutes} min",
+                                    text = formatListensCount(item.plays),
                                     color = AppColors.Slate400,
                                     fontSize = 11.sp,
                                 )
@@ -1215,24 +1221,26 @@ fun UpdateNotificationBanner(
 @Composable
 fun SettingsDialog(
     currentThemeId: String,
+    showDockLabels: Boolean,
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
     onSelectTheme: (String) -> Unit,
+    onToggleDockLabels: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.Slate900,
+        containerColor = Color(0xFF121316),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFFEDE2CF), modifier = Modifier.size(20.dp))
                 Text(
                     text = "Settings",
-                    color = AppColors.Slate100,
+                    color = Color.White,
                     fontSize = 18.sp,
                     fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
@@ -1242,119 +1250,164 @@ fun SettingsDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                for ((catIdx, category) in ThemeCategory.entries.withIndex()) {
-                    if (catIdx > 0) {
-                        HorizontalDivider(color = AppColors.Slate800)
-                    }
-                    Text(
-                        text = category.header,
-                        color = AppColors.Slate400,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                    )
-
-                    val themesInGroup = OldMoneyThemeId.entries.filter { it.category == category }
-                    for (theme in themesInGroup) {
-                        val selected = theme.id == currentThemeId
+                // Combined, completely label-free background swatch grid (Dynamic + Gradients + Solids)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF090A0D))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val rows = OldMoneyThemeId.entries.chunked(4)
+                    for (rowThemes in rows) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) AppColors.Teal500.copy(alpha = 0.18f) else AppColors.Slate950.copy(alpha = 0.72f))
-                                .border(
-                                    1.dp,
-                                    if (selected) AppColors.Teal400 else AppColors.Slate800,
-                                    RoundedCornerShape(12.dp),
-                                )
-                                .clickable { onSelectTheme(theme.id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            val gradColors = theme.swatchGradient
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .then(
-                                        if (gradColors != null) {
-                                            Modifier.background(Brush.linearGradient(gradColors))
-                                        } else {
-                                            Modifier.background(theme.swatch)
-                                        },
-                                    )
-                                    .border(1.dp, AppColors.Slate500, CircleShape),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = theme.label,
-                                    color = AppColors.Slate100,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                                if (theme.subtitle != null) {
-                                    Text(
-                                        text = theme.subtitle,
-                                        color = AppColors.Slate400,
-                                        fontSize = 10.sp,
-                                    )
+                            for (theme in rowThemes) {
+                                val selected = theme.id == currentThemeId
+                                val gradColors = theme.swatchGradient
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(2.dp, Color(0xFFD6C7AE), CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(if (selected) 4.dp else 2.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (gradColors != null) {
+                                                Modifier.background(Brush.linearGradient(gradColors))
+                                            } else {
+                                                Modifier.background(theme.swatch)
+                                            },
+                                        )
+                                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                        .clickable { onSelectTheme(theme.id) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = theme.label,
+                                            tint = if (theme.isLight) Color(0xFF0A0C10) else Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = AppColors.Teal400,
-                                    modifier = Modifier.size(16.dp),
-                                )
                             }
                         }
                     }
                 }
 
-                HorizontalDivider(color = AppColors.Slate800)
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
-                Text(
-                    text = "APP UPDATES (v${BuildConfig.VERSION_NAME})",
-                    color = AppColors.Slate400,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-                OutlinedButton(
-                    onClick = onCheckUpdates,
-                    enabled = !checkingUpdate,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                // Dock Labels Toggle Switch
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onToggleDockLabels(!showDockLabels) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.SystemUpdate,
-                        contentDescription = null,
-                        tint = AppColors.Teal400,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (checkingUpdate) "Checking GitHub Releases…" else "Check for Updates",
-                        color = AppColors.Teal300,
-                        fontSize = 12.sp,
+                        text = "Dock labels",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Switch(
+                        checked = showDockLabels,
+                        onCheckedChange = onToggleDockLabels,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF0A0C10),
+                            checkedTrackColor = Color(0xFFEDE2CF),
+                            uncheckedThumbColor = Color(0xFFB5BECD),
+                            uncheckedTrackColor = Color(0xFF262932),
+                        ),
                     )
                 }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
+                // Prominent Check for Updates Card
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF191B20))
+                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                        .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0xFF24272E)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
+                                color = Color(0xFFEDE2CF),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = Color(0xFFEDE2CF),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME}",
+                            color = Color(0xFF9EA6B4),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color(0xFF8C94A3),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
                 if (!updateStatusMessage.isNullOrBlank()) {
                     Text(
                         text = updateStatusMessage,
-                        color = AppColors.Slate300,
-                        fontSize = 11.sp,
+                        color = Color(0xFFD5DCE8),
+                        fontSize = 12.sp,
                     )
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+                Text("Done", color = Color(0xFFEDE2CF), fontWeight = FontWeight.SemiBold)
             }
         },
     )

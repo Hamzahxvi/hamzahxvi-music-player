@@ -1,6 +1,10 @@
 package com.hamzahxvi.musicplayer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -216,7 +220,13 @@ fun NowPlayingScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (showLyricsView) {
+        AnimatedContent(
+            targetState = showLyricsView,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            modifier = Modifier.weight(1f),
+            label = "nowPlayingBody",
+        ) { lyricsVisible ->
+        if (lyricsVisible) {
             MultiLanguageLyricsPane(
                 lyrics = lyrics,
                 sideBySide = sideBySide,
@@ -233,13 +243,11 @@ fun NowPlayingScreen(
                     showOnlineLyricsDialog = true
                     onSearchOnlineLyrics()
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -297,10 +305,11 @@ fun NowPlayingScreen(
                 }
             }
         }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Dark Rounded Media Control Dock with Waveform Seek Bar
+        // Dark Rounded Media Control Dock with Clean Straight-Line Seek Bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -308,17 +317,25 @@ fun NowPlayingScreen(
                 .background(Color(0xE00A0C10))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            WaveformSeekBar(
-                seedKey = "${track.relativeKey}|${track.title}|$totalMs",
-                positionMs = displayPos,
-                durationMs = totalMs,
-                isPlaying = isPlaying,
-                barCount = 44,
-                barHeight = 38.dp,
-                onSeek = onSeek,
-                onScrubPreview = { scrubPreviewMs = it },
+            Slider(
+                value = displayPos.toFloat().coerceIn(0f, totalMs.coerceAtLeast(1L).toFloat()),
+                onValueChange = { scrubPreviewMs = it.toLong() },
+                onValueChangeFinished = {
+                    val target = scrubPreviewMs
+                    scrubPreviewMs = null
+                    if (target != null) {
+                        onSeek(target)
+                    }
+                },
+                valueRange = 0f..totalMs.coerceAtLeast(1L).toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(0xFFEDE2CF),
+                    activeTrackColor = Color(0xFFEDE2CF),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

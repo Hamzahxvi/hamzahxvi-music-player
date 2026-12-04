@@ -16,6 +16,20 @@ struct RankedTrackItem: Identifiable {
     let track: Track
     let minutes: Int
     let seconds: Double
+    var plays: Int = 0
+}
+
+func formatListeningTime(_ totalMinutes: Int) -> String {
+    let safe = max(0, totalMinutes)
+    if safe < 60 { return "\(safe) min" }
+    let hrs = safe / 60
+    let mins = safe % 60
+    return mins > 0 ? "\(hrs) hr \(mins) min" : "\(hrs) hr"
+}
+
+func formatListensCount(_ plays: Int) -> String {
+    let count = max(1, plays)
+    return count == 1 ? "1 listen" : "\(count) listens"
 }
 
 struct RankedArtistItem: Identifiable {
@@ -73,6 +87,7 @@ func computeListeningSummary(
     var currentTotalSec = 0.0
     var prevTotalSec = 0.0
     var trackSecs: [String: Double] = [:]
+    var trackPlays: [String: Int] = [:]
 
     if period == .week {
         let dayLetters = ["S", "M", "T", "W", "T", "F", "S"]
@@ -102,6 +117,7 @@ func computeListeningSummary(
                 currentTotalSec += entry.seconds
                 dayTotals[entry.dayKey, default: 0] += entry.seconds
                 trackSecs[entry.trackKey, default: 0] += entry.seconds
+                trackPlays[entry.trackKey, default: 0] += max(entry.plays, 1)
             } else if entry.dayKey >= prevStartKey && entry.dayKey <= prevEndKey {
                 prevTotalSec += entry.seconds
             }
@@ -135,6 +151,7 @@ func computeListeningSummary(
                 }
                 bucketSecs[bIdx] += entry.seconds
                 trackSecs[entry.trackKey, default: 0] += entry.seconds
+                trackPlays[entry.trackKey, default: 0] += max(entry.plays, 1)
             } else if entry.dayKey >= prevStartKey && entry.dayKey <= prevEndKey {
                 prevTotalSec += entry.seconds
             }
@@ -162,7 +179,15 @@ func computeListeningSummary(
         .sorted { $0.value > $1.value }
         .compactMap { key, sec -> RankedTrackItem? in
             guard let t = trackMap[key] else { return nil }
-            return RankedTrackItem(track: t, minutes: max(1, Int((sec / 60.0).rounded())), seconds: sec)
+            let durSec = max(t.durationSec, 15.0)
+            let estPlays = max(1, Int((sec / durSec).rounded()))
+            let recordedPlays = trackPlays[key] ?? 0
+            return RankedTrackItem(
+                track: t,
+                minutes: max(1, Int((sec / 60.0).rounded())),
+                seconds: sec,
+                plays: max(recordedPlays, estPlays)
+            )
         }
         .prefix(10)
 
@@ -346,32 +371,14 @@ struct HomeOverviewView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Minutes Listened")
+                                Text("Time Listened")
                                     .font(AppTheme.editorialFont(size: 14))
                                     .foregroundColor(AppTheme.slate400)
 
-                                HStack(alignment: .center, spacing: 8) {
-                                    Text("\(summary.totalMinutes) min")
-                                        .font(AppTheme.editorialFont(size: 30, weight: .bold))
-                                        .foregroundColor(AppTheme.slate100)
+                                Text(formatListeningTime(summary.totalMinutes))
+                                    .font(AppTheme.editorialFont(size: 28, weight: .bold))
+                                    .foregroundColor(AppTheme.slate100)
 
-                                    let deltaStr = summary.percentDelta >= 0 ? "+\(summary.percentDelta)%" : "\(summary.percentDelta)%"
-                                    Text(deltaStr)
-                                        .font(AppTheme.editorialFont(size: 11, weight: .semibold))
-                                        .foregroundColor(Color(hex: 0x4F8A6E))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(AppTheme.slate950.opacity(0.75))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .stroke(AppTheme.slate800, lineWidth: 1)
-                                        )
-                                        .cornerRadius(6)
-                                }
-
-                                Text(period == .week ? "This Week" : "This Month")
-                                    .font(AppTheme.editorialFont(size: 12))
-                                    .foregroundColor(AppTheme.slate400)
                                 Text(period == .week ? "Based on weekly trends" : "Based on 28-day monthly trends")
                                     .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate500)
@@ -445,8 +452,8 @@ struct HomeOverviewView: View {
                                 .font(AppTheme.editorialFont(size: 13))
                                 .foregroundColor(AppTheme.slate400)
                                 .lineLimit(1)
-                            if primary.minutes > 0 {
-                                Text("\(primary.minutes) min listened")
+                            if primary.plays > 0 {
+                                Text(formatListensCount(primary.plays))
                                     .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                                     .foregroundColor(AppTheme.slate300)
                             }
@@ -496,10 +503,11 @@ struct HomeOverviewView: View {
                                             .font(AppTheme.editorialFont(size: 10, weight: .bold))
                                             .foregroundColor(AppTheme.teal400)
                                         Spacer()
-                                        if item.minutes > 0 {
-                                            Text("\(item.minutes)m")
-                                                .font(AppTheme.editorialFont(size: 10))
+                                        if item.plays > 0 {
+                                            Text(formatListensCount(item.plays))
+                                                .font(AppTheme.editorialFont(size: 9.5))
                                                 .foregroundColor(AppTheme.slate400)
+                                                .lineLimit(1)
                                         }
                                     }
                                     Text(item.track.title)
@@ -561,8 +569,8 @@ struct HomeOverviewView: View {
                                             .lineLimit(1)
                                     }
                                     Spacer()
-                                    if item.minutes > 0 {
-                                        Text("\(item.minutes) min")
+                                    if item.plays > 0 {
+                                        Text(formatListensCount(item.plays))
                                             .font(AppTheme.editorialFont(size: 11))
                                             .foregroundColor(AppTheme.slate400)
                                     }
@@ -801,8 +809,8 @@ struct RecapPosterView: View {
                                     .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate400)
                                     .lineLimit(1)
-                                if item.minutes > 0 {
-                                    Text("\(item.minutes) min")
+                                if item.plays > 0 {
+                                    Text(formatListensCount(item.plays))
                                         .font(AppTheme.editorialFont(size: 10, weight: .semibold))
                                         .foregroundColor(AppTheme.teal400)
                                 }
@@ -919,11 +927,11 @@ struct RecapPosterView: View {
 
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Minutes Listened")
+                        Text("Time Listened")
                             .font(AppTheme.editorialFont(size: 10))
                             .foregroundColor(AppTheme.slate400)
-                        Text("\(summary.totalMinutes)")
-                            .font(AppTheme.editorialFont(size: 26, weight: .bold))
+                        Text(formatListeningTime(summary.totalMinutes))
+                            .font(AppTheme.editorialFont(size: 20, weight: .bold))
                             .foregroundColor(AppTheme.slate100)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1135,26 +1143,23 @@ struct SettingsSheet: View {
     @ObservedObject var vm: LibraryViewModel
     @Environment(\.dismiss) private var dismiss
 
+    private let swatchColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
+
     var body: some View {
-        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.2"
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0"
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(ThemeCategory.allCases) { category in
-                        if category != .dynamic {
-                            Divider().background(AppTheme.slate800).padding(.vertical, 2)
-                        }
-                        Text(category.rawValue)
-                            .font(AppTheme.editorialFont(size: 10, weight: .bold))
-                            .tracking(1.1)
-                            .foregroundColor(AppTheme.slate400)
-
-                        ForEach(OldMoneyThemeId.allCases.filter { $0.category == category }) { option in
+                VStack(alignment: .leading, spacing: 16) {
+                    // Combined, completely label-free background swatch grid (Dynamic + Gradients + Solids)
+                    LazyVGrid(columns: swatchColumns, spacing: 14) {
+                        ForEach(OldMoneyThemeId.allCases) { option in
                             let selected = option.rawValue == vm.themeId
                             Button {
-                                vm.setThemeId(option.rawValue)
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    vm.setThemeId(option.rawValue)
+                                }
                             } label: {
-                                HStack(spacing: 12) {
+                                ZStack {
                                     if let grad = option.swatchGradient {
                                         Circle()
                                             .fill(
@@ -1164,89 +1169,124 @@ struct SettingsSheet: View {
                                                     endPoint: .bottomTrailing
                                                 )
                                             )
-                                            .frame(width: 24, height: 24)
-                                            .overlay(Circle().stroke(AppTheme.slate500, lineWidth: 1))
                                     } else {
                                         Circle()
                                             .fill(option.swatch)
-                                            .frame(width: 24, height: 24)
-                                            .overlay(Circle().stroke(AppTheme.slate500, lineWidth: 1))
                                     }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(option.label)
-                                            .font(AppTheme.editorialFont(size: 14, weight: selected ? .semibold : .medium))
-                                            .foregroundColor(AppTheme.slate100)
-                                        if let sub = option.subtitle {
-                                            Text(sub)
-                                                .font(AppTheme.editorialFont(size: 11))
-                                                .foregroundColor(AppTheme.slate400)
-                                        }
-                                    }
-                                    Spacer()
+
+                                    Circle()
+                                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
+
                                     if selected {
                                         Image(systemName: "checkmark")
-                                            .font(AppTheme.editorialFont(size: 13, weight: .bold))
-                                            .foregroundColor(AppTheme.teal400)
+                                            .font(AppTheme.editorialFont(size: 16, weight: .bold))
+                                            .foregroundColor(option.isLight ? Color(hex: 0x0A0C10) : .white)
                                     }
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                .background(selected ? AppTheme.teal500.opacity(0.18) : AppTheme.slate900)
+                                .frame(width: 44, height: 44)
+                                .padding(selected ? 4 : 2)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(selected ? AppTheme.teal400 : AppTheme.slate800, lineWidth: 1)
+                                    Circle()
+                                        .stroke(selected ? Color(hex: 0xD6C7AE) : Color.clear, lineWidth: 2)
                                 )
-                                .cornerRadius(12)
                             }
+                            .accessibilityLabel(option.label)
                         }
                     }
+                    .padding(16)
+                    .background(Color(hex: 0x090A0D))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20)
+                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    )
+                    .cornerRadius(20)
 
-                    Divider().background(AppTheme.slate800).padding(.vertical, 4)
+                    Divider().background(Color.white.opacity(0.1))
 
-                    Text("APP UPDATES (v\(appVersion))")
-                        .font(AppTheme.editorialFont(size: 10, weight: .bold))
-                        .tracking(1.1)
-                        .foregroundColor(AppTheme.slate400)
+                    // Dock labels Toggle Switch
+                    Toggle(
+                        isOn: Binding(
+                            get: { vm.showDockLabels },
+                            set: { newVal in
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    vm.setShowDockLabels(newVal)
+                                }
+                            }
+                        )
+                    ) {
+                        Text("Dock labels")
+                            .font(AppTheme.editorialFont(size: 16, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .tint(Color(hex: 0xEDE2CF))
+                    .padding(.horizontal, 4)
 
+                    Divider().background(Color.white.opacity(0.1))
+
+                    // Prominent Check for Updates Card
                     Button {
                         Task { await vm.checkForUpdates(manual: true) }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.down.app")
-                            Text(vm.checkingUpdate ? "Checking GitHub Releases..." : "Check for Updates")
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 11)
+                                    .fill(Color(hex: 0x24272E))
+                                    .frame(width: 40, height: 40)
+                                if vm.checkingUpdate {
+                                    ProgressView()
+                                        .tint(Color(hex: 0xEDE2CF))
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(AppTheme.editorialFont(size: 17, weight: .semibold))
+                                        .foregroundColor(Color(hex: 0xEDE2CF))
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(vm.checkingUpdate ? "Checking for Updates..." : "Check for Updates")
+                                    .font(AppTheme.editorialFont(size: 15, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text("Version \(appVersion)")
+                                    .font(AppTheme.editorialFont(size: 12))
+                                    .foregroundColor(Color(hex: 0x9EA6B4))
+                            }
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .font(AppTheme.editorialFont(size: 14, weight: .semibold))
+                                .foregroundColor(Color(hex: 0x8C94A3))
                         }
-                        .font(AppTheme.editorialFont(size: 13, weight: .semibold))
-                        .foregroundColor(AppTheme.teal300)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(AppTheme.slate900)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 13)
+                        .background(Color(hex: 0x191B20))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(AppTheme.slate700, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.white.opacity(0.1), lineWidth: 1)
                         )
-                        .cornerRadius(10)
+                        .cornerRadius(16)
                     }
                     .disabled(vm.checkingUpdate)
 
                     if let msg = vm.updateStatusMessage, !msg.isEmpty {
                         Text(msg)
                             .font(AppTheme.editorialFont(size: 12))
-                            .foregroundColor(AppTheme.slate300)
+                            .foregroundColor(Color(hex: 0xD5DCE8))
                     }
                 }
                 .padding(16)
             }
-            .background(AppTheme.slate950)
+            .background(Color(hex: 0x121316).ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
-                        .foregroundColor(AppTheme.teal400)
+                        .foregroundColor(Color(hex: 0xEDE2CF))
                 }
             }
         }
         .editorialFontEverywhere()
-        .preferredColorScheme(AppTheme.isLight ? .light : .dark)
+        .preferredColorScheme(.dark)
     }
 }
