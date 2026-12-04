@@ -319,7 +319,47 @@ final class LibraryViewModel: ObservableObject {
             return filtered.sorted { $0.title.lowercased() < $1.title.lowercased() }
         case .recent:
             return filtered.sorted { $0.dateAddedSec > $1.dateAddedSec }
+        case .listenCount:
+            let counts = listenCountsMap()
+            var secByTrack: [String: Double] = [:]
+            for e in listeningLog {
+                secByTrack[e.trackKey, default: 0] += e.seconds
+            }
+            return filtered.sorted { a, b in
+                let ca = counts[a.relativeKey] ?? 0
+                let cb = counts[b.relativeKey] ?? 0
+                if ca != cb { return ca > cb }
+                let sa = secByTrack[a.relativeKey] ?? 0
+                let sb = secByTrack[b.relativeKey] ?? 0
+                if sa != sb { return sa > sb }
+                return a.title.lowercased() < b.title.lowercased()
+            }
         }
+    }
+
+    func listenCountsMap() -> [String: Int] {
+        var agg: [String: (plays: Int, seconds: Double)] = [:]
+        for entry in listeningLog {
+            let prev = agg[entry.trackKey] ?? (0, 0)
+            agg[entry.trackKey] = (prev.plays + entry.plays, prev.seconds + entry.seconds)
+        }
+        let trackByKey = Dictionary(uniqueKeysWithValues: allTracks.map { ($0.relativeKey, $0) })
+        var result: [String: Int] = [:]
+        for (key, pair) in agg {
+            let count: Int
+            if pair.plays > 0 {
+                count = pair.plays
+            } else if pair.seconds > 0 {
+                let dur = max(30.0, trackByKey[key]?.durationSec ?? 180.0)
+                count = max(1, Int(pair.seconds / dur))
+            } else {
+                count = 0
+            }
+            if count > 0 {
+                result[key] = count
+            }
+        }
+        return result
     }
 
     func orderedFolders() -> [(name: String, count: Int)] {

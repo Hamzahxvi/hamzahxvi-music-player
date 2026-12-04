@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,8 +55,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamzahxvi.musicplayer.data.OnlineLyricsClient
 import com.hamzahxvi.musicplayer.model.LyricEntry
 import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.RepeatMode
@@ -137,6 +138,10 @@ fun NowPlayingScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         AppBackdropLayer(currentTrack = track)
+        DigitalEqualizerBackdrop(
+            isPlaying = isPlaying,
+            seedKey = track.relativeKey,
+        )
 
         Column(
             modifier = Modifier
@@ -229,6 +234,8 @@ fun NowPlayingScreen(
         if (lyricsVisible) {
             MultiLanguageLyricsPane(
                 lyrics = lyrics,
+                positionMs = displayPos,
+                onSeek = onSeek,
                 sideBySide = sideBySide,
                 onToggleSideBySide = { sideBySide = it },
                 syncScroll = syncScroll,
@@ -309,54 +316,44 @@ fun NowPlayingScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Dark Rounded Media Control Dock with Clean Straight-Line Seek Bar
+        // Modern Dark Glass Media Control Dock with Sleek Thin Seek Bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xE00A0C10))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xEB0C0E13))
+                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(26.dp))
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Slider(
-                value = displayPos.toFloat().coerceIn(0f, totalMs.coerceAtLeast(1L).toFloat()),
-                onValueChange = { scrubPreviewMs = it.toLong() },
-                onValueChangeFinished = {
-                    val target = scrubPreviewMs
-                    scrubPreviewMs = null
-                    if (target != null) {
-                        onSeek(target)
-                    }
-                },
-                valueRange = 0f..totalMs.coerceAtLeast(1L).toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFEDE2CF),
-                    activeTrackColor = Color(0xFFEDE2CF),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                ),
+            ModernSeekBar(
+                positionMs = displayPos,
+                durationMs = totalMs,
+                onScrubPreview = { scrubPreviewMs = it },
+                onSeek = onSeek,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatDuration(displayPos), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Text(formatDuration(totalMs), color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(formatDuration(displayPos), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(formatDuration(totalMs), color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onToggleShuffle) {
+                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(42.dp)) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (shuffleEnabled) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.55f),
+                        tint = if (shuffleEnabled) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.48f),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
                 IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
@@ -364,12 +361,12 @@ fun NowPlayingScreen(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "Previous",
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(58.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFEDE2CF))
                         .clickable(onClick = onTogglePlayPause),
@@ -379,7 +376,7 @@ fun NowPlayingScreen(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = Color(0xFF0A0C10),
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
@@ -387,14 +384,15 @@ fun NowPlayingScreen(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
-                IconButton(onClick = onCycleRepeat) {
+                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(42.dp)) {
                     Icon(
                         imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         contentDescription = "Repeat",
-                        tint = if (repeatMode != RepeatMode.OFF) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.55f),
+                        tint = if (repeatMode != RepeatMode.OFF) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.48f),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
@@ -481,7 +479,7 @@ fun NowPlayingScreen(
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = res.lyrics.lines().take(2).joinToString(" / "),
+                                            text = OnlineLyricsClient.stripTimestamps(res.lyrics).lines().filter { it.isNotBlank() }.take(2).joinToString(" / "),
                                             color = AppColors.Slate500,
                                             fontSize = 11.sp,
                                             maxLines = 2,
@@ -503,9 +501,53 @@ fun NowPlayingScreen(
     }
 }
 
+private data class SyncedLyricLine(
+    val timeMs: Long,
+    val text: String,
+)
+
+private val LRC_TAG_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]""")
+
+private fun parseSyncedLyrics(content: String): List<SyncedLyricLine>? {
+    if (content.isBlank()) return null
+    val parsed = mutableListOf<SyncedLyricLine>()
+    for (rawLine in content.lines()) {
+        val matches = LRC_TAG_REGEX.findAll(rawLine).toList()
+        if (matches.isEmpty()) continue
+        val cleanText = rawLine.replace(LRC_TAG_REGEX, "").trim()
+        for (m in matches) {
+            val mins = m.groupValues[1].toLongOrNull() ?: continue
+            val secs = m.groupValues[2].toLongOrNull() ?: continue
+            val fracRaw = m.groupValues[3]
+            val fracMs = when (fracRaw.length) {
+                0 -> 0L
+                1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                else -> fracRaw.take(3).toLongOrNull() ?: 0L
+            }
+            val timeMs = mins * 60_000L + secs * 1_000L + fracMs
+            parsed.add(SyncedLyricLine(timeMs = timeMs, text = cleanText))
+        }
+    }
+    if (parsed.size < 2) return null
+    return parsed.sortedBy { it.timeMs }
+}
+
+private fun findActiveLyricIndex(lines: List<SyncedLyricLine>, positionMs: Long): Int {
+    if (lines.isEmpty()) return -1
+    val adjusted = positionMs + 180L
+    var active = -1
+    for (i in lines.indices) {
+        if (lines[i].timeMs <= adjusted) active = i else break
+    }
+    return active
+}
+
 @Composable
 private fun MultiLanguageLyricsPane(
     lyrics: List<LyricEntry>,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
     sideBySide: Boolean,
     onToggleSideBySide: (Boolean) -> Unit,
     syncScroll: Boolean,
@@ -617,18 +659,68 @@ private fun MultiLanguageLyricsPane(
             }
 
             val active = lyrics.find { it.language == selectedLang } ?: lyrics.first()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = active.content,
-                    color = AppColors.Slate200,
-                    fontSize = 15.sp,
-                    lineHeight = 25.sp,
-                )
+            val syncedLines = remember(active.content) { parseSyncedLyrics(active.content) }
+
+            if (syncedLines != null) {
+                val activeIdx = remember(syncedLines, positionMs) {
+                    findActiveLyricIndex(syncedLines, positionMs)
+                }
+                val listState = rememberLazyListState()
+                LaunchedEffect(activeIdx) {
+                    if (activeIdx >= 0) {
+                        val target = (activeIdx - 2).coerceAtLeast(0)
+                        listState.animateScrollToItem(target)
+                    }
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    itemsIndexed(syncedLines) { idx, line ->
+                        val isCurrentLine = idx == activeIdx
+                        val isPastLine = activeIdx >= 0 && idx < activeIdx
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isCurrentLine) Color.White.copy(alpha = 0.08f) else Color.Transparent,
+                                )
+                                .clickable { onSeek(line.timeMs) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = line.text.ifBlank { "♪" },
+                                color = when {
+                                    isCurrentLine -> Color.White
+                                    isPastLine -> AppColors.Slate400.copy(alpha = 0.48f)
+                                    else -> AppColors.Slate300.copy(alpha = 0.78f)
+                                },
+                                fontSize = if (isCurrentLine) 18.sp else 14.5.sp,
+                                fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Medium,
+                                lineHeight = if (isCurrentLine) 26.sp else 22.sp,
+                            )
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(60.dp)) }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = active.content,
+                        color = AppColors.Slate200,
+                        fontSize = 15.sp,
+                        lineHeight = 25.sp,
+                    )
+                }
             }
         } else {
             val leftScroll = rememberScrollState()
@@ -706,7 +798,7 @@ private fun MultiLanguageLyricsPane(
                             .padding(10.dp),
                     ) {
                         Text(
-                            text = leftEntry.content,
+                            text = OnlineLyricsClient.stripTimestamps(leftEntry.content),
                             color = AppColors.Slate200,
                             fontSize = 13.sp,
                             lineHeight = 22.sp,
@@ -747,7 +839,7 @@ private fun MultiLanguageLyricsPane(
                             .padding(10.dp),
                     ) {
                         Text(
-                            text = rightEntry.content,
+                            text = OnlineLyricsClient.stripTimestamps(rightEntry.content),
                             color = AppColors.Slate200,
                             fontSize = 13.sp,
                             lineHeight = 22.sp,

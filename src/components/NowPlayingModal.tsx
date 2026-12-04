@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Columns2,
   Heart,
@@ -18,6 +18,7 @@ import {
 import type { PlaybackState, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
+import { findActiveLyricIndex, parseSyncedLyrics } from "../lib/syncedLyrics";
 
 interface NowPlayingModalProps {
   track: Track;
@@ -105,6 +106,26 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
     track.lyricEntries.find((e) => e.language === selectedLang) ??
     track.lyricEntries[0] ??
     null;
+
+  const syncedLines = useMemo(
+    () => (activeEntry ? parseSyncedLyrics(activeEntry.content) : null),
+    [activeEntry]
+  );
+
+  const activeLineIdx = useMemo(
+    () => (syncedLines ? findActiveLyricIndex(syncedLines, displayedPos) : -1),
+    [syncedLines, displayedPos]
+  );
+
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (activeLineIdx >= 0 && activeLineRef.current) {
+      activeLineRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [activeLineIdx, selectedLang, track.path]);
 
   const repeatTitle: Record<RepeatMode, string> = {
     off: "Repeat: Off",
@@ -344,7 +365,34 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5">
-              {activeEntry && activeEntry.content.trim() ? (
+              {syncedLines && syncedLines.length > 0 ? (
+                <div className="space-y-3 py-8">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-500/15 text-teal-300 border border-teal-500/30 mb-2">
+                    Time-Synced Lyrics · Click any line to jump
+                  </div>
+                  {syncedLines.map((line, idx) => {
+                    const isActive = idx === activeLineIdx;
+                    const isPast = activeLineIdx >= 0 && idx < activeLineIdx;
+                    return (
+                      <button
+                        key={`${line.timeMs}-${idx}`}
+                        ref={isActive ? activeLineRef : undefined}
+                        type="button"
+                        onClick={() => onSeek(line.timeMs)}
+                        className={`block w-full text-left rounded-xl px-3 py-1.5 transition-all duration-300 cursor-pointer ${
+                          isActive
+                            ? "text-[20px] leading-8 font-bold text-white bg-white/[0.06] scale-[1.01] origin-left"
+                            : isPast
+                            ? "text-[15px] leading-7 font-medium text-white/35 hover:text-white/70"
+                            : "text-[15px] leading-7 font-medium text-white/50 hover:text-white/85"
+                        }`}
+                      >
+                        {line.text}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : activeEntry && activeEntry.content.trim() ? (
                 <p className="whitespace-pre-wrap text-[15px] leading-8 text-slate-200 font-editorial">
                   {activeEntry.content}
                 </p>

@@ -777,3 +777,154 @@ struct PlaylistCoverView: View {
         .frame(width: size, height: size)
     }
 }
+
+/// Minimalist ambient digital music equalizer positioned behind the bottom dock,
+/// rising gently from the bottom edge up to ~48% (middle) of the screen.
+struct DigitalEqualizerBackdrop: View {
+    let isPlaying: Bool
+    var seedKey: String = ""
+
+    private let barCount = 26
+
+    private var seedOffset: Double {
+        var h = 19
+        for scalar in seedKey.unicodeScalars {
+            h = (h &* 31 &+ Int(scalar.value)) & 0xFFFF
+        }
+        return Double(h % 360) * 0.01745
+    }
+
+    var body: some View {
+        let tint: Color = AppTheme.isLight ? Color(hex: 0x1F242D) : Color(hex: 0xEDE2CF)
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                TimelineView(.animation(minimumInterval: isPlaying ? 1.0 / 28.0 : 1.0 / 8.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    Canvas { context, size in
+                        let w = size.width
+                        let h = size.height
+                        guard w > 0, h > 0 else { return }
+
+                        let padX: CGFloat = 12
+                        let usableW = max(1, w - padX * 2)
+                        let stepW = usableW / CGFloat(barCount)
+                        let barW = min(max(stepW * 0.52, 3), 10)
+                        let segH: CGFloat = 3.2
+                        let segGap: CGFloat = 3.2
+                        let segPitch = segH + segGap
+                        let radius = barW * 0.35
+
+                        for i in 0..<barCount {
+                            let nx = Double(i) / Double(max(1, barCount - 1))
+                            let centerBias = 0.58 + 0.42 * sin(nx * .pi)
+                            let ratio: Double
+                            if isPlaying {
+                                let phase = t * 2.65
+                                let w1 = sin(phase * 1.35 + Double(i) * 0.62 + seedOffset) * 0.5 + 0.5
+                                let w2 = sin(phase * 2.35 - Double(i) * 0.43 + seedOffset * 1.7) * 0.5 + 0.5
+                                let w3 = abs(sin(phase * 0.8 + Double(i) * 1.15))
+                                let raw = (w1 * 0.46 + w2 * 0.34 + w3 * 0.20) * centerBias
+                                ratio = min(max(0.08 + raw * 0.78, 0.06), 0.90)
+                            } else {
+                                let idle = sin(t * 0.45 + Double(i) * 0.45) * 0.5 + 0.5
+                                ratio = 0.04 + idle * 0.04 * centerBias
+                            }
+
+                            let barTotalH = CGFloat(ratio) * h * 0.92
+                            let segments = max(1, Int(barTotalH / segPitch))
+                            let x = padX + CGFloat(i) * stepW + (stepW - barW) * 0.5
+
+                            for s in 0..<segments {
+                                let y = h - CGFloat(s + 1) * segPitch
+                                if y < 0 { break }
+                                let verticalProgress = 1.0 - min(max(Double(y / h), 0), 1)
+                                let fade = min(max(1.0 - verticalProgress * 0.92, 0.04), 1.0)
+                                let baseAlpha = isPlaying ? 0.16 : 0.08
+                                let alpha = min(max(baseAlpha * fade * (s == segments - 1 ? 1.25 : 1.0), 0.01), 0.24)
+                                let rect = CGRect(x: x, y: y, width: barW, height: segH)
+                                context.fill(
+                                    Path(roundedRect: rect, cornerRadius: radius),
+                                    with: .color(tint.opacity(alpha))
+                                )
+                            }
+                        }
+                    }
+                }
+                .frame(height: geo.size.height * 0.48)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+/// Sleek modern straight-line seek bar with thin rounded track and smooth circular thumb.
+struct ModernSeekBar: View {
+    let positionSec: Double
+    let durationSec: Double
+    var onScrubPreview: ((Double?) -> Void)? = nil
+    let onSeek: (Double) -> Void
+
+    @State private var dragFraction: Double? = nil
+    @State private var isDragging = false
+
+    private var activeFraction: Double {
+        if let dragFraction { return dragFraction }
+        guard durationSec > 0 else { return 0 }
+        return min(max(positionSec / durationSec, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(geo.size.width, 1)
+            let trackH: CGFloat = isDragging ? 5.0 : 3.5
+            let thumbR: CGFloat = isDragging ? 8.0 : 5.5
+            let fillW = w * CGFloat(activeFraction)
+            let thumbX = min(max(fillW, thumbR), max(w - thumbR, thumbR))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(height: trackH)
+
+                Capsule()
+                    .fill(Color(hex: 0xEDE2CF))
+                    .frame(width: max(0, fillW), height: trackH)
+
+                Circle()
+                    .fill(Color(hex: 0xEDE2CF).opacity(isDragging ? 0.28 : 0.16))
+                    .frame(width: thumbR * 3.6, height: thumbR * 3.6)
+                    .position(x: thumbX, y: geo.size.height * 0.5)
+
+                Circle()
+                    .fill(Color(hex: 0xF6EFE2))
+                    .frame(width: thumbR * 2, height: thumbR * 2)
+                    .position(x: thumbX, y: geo.size.height * 0.5)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard durationSec > 0, geo.size.width > 0 else { return }
+                        isDragging = true
+                        let frac = min(max(Double(value.location.x / geo.size.width), 0), 1)
+                        dragFraction = frac
+                        onScrubPreview?(frac * durationSec)
+                    }
+                    .onEnded { value in
+                        defer {
+                            isDragging = false
+                            dragFraction = nil
+                            onScrubPreview?(nil)
+                        }
+                        guard durationSec > 0, geo.size.width > 0 else { return }
+                        let frac = min(max(Double(value.location.x / geo.size.width), 0), 1)
+                        onSeek(frac * durationSec)
+                    }
+            )
+            .animation(.easeOut(duration: 0.14), value: isDragging)
+        }
+        .frame(height: 30)
+    }
+}

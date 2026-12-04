@@ -49,6 +49,7 @@ enum class SortMode(val label: String) {
     CUSTOM("Custom Order"),
     NAME("Name"),
     RECENT("Recently Added"),
+    LISTEN_COUNT("Listen Count"),
 }
 
 enum class RepeatMode {

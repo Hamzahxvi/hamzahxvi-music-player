@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Clock,
+  Flame,
   FolderPlus,
   GripVertical,
   Heart,
@@ -51,6 +52,7 @@ interface TrackListProps {
   onToggleSort: (field: SortField) => void;
   onReorderTracks: (fromIndex: number, insertIndex: number) => void;
   searchQuery: string;
+  listenCountByPath: Map<string, number>;
 }
 
 const ROW_HEIGHT = 52;
@@ -77,6 +79,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   onToggleSort,
   onReorderTracks,
   searchQuery,
+  listenCountByPath,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
@@ -205,6 +208,25 @@ export const TrackList: React.FC<TrackListProps> = ({
             <Clock className="w-3 h-3" />
             <span>Recently Added</span>
             {sortField === "recent" &&
+              (sortDirection === "desc" ? (
+                <ArrowDown className="w-3 h-3 text-teal-400" />
+              ) : (
+                <ArrowUp className="w-3 h-3 text-teal-400" />
+              ))}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleSort("listens")}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+              sortField === "listens"
+                ? "bg-teal-500/15 border-teal-500/40 text-teal-300 font-semibold"
+                : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
+            }`}
+          >
+            <Flame className="w-3 h-3" />
+            <span>Listen Count</span>
+            {sortField === "listens" &&
               (sortDirection === "desc" ? (
                 <ArrowDown className="w-3 h-3 text-teal-400" />
               ) : (
@@ -401,6 +423,15 @@ export const TrackList: React.FC<TrackListProps> = ({
                     >
                       {track.title}
                     </div>
+                    {(() => {
+                      const listens = listenCountByPath.get(track.path) ?? 0;
+                      if (sortField !== "listens" && listens <= 0) return null;
+                      return (
+                        <div className="text-[11px] font-bold text-teal-300 tabular-nums leading-tight">
+                          {listens === 1 ? "1 listen" : `${listens} listens`}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

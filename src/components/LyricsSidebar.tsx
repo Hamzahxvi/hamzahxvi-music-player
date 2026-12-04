@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Columns2, Globe, Languages, Loader2, Music2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
-import { getCoverUrl } from "../lib/api";
+import { api, getCoverUrl } from "../lib/api";
+import { findActiveLyricIndex, parseSyncedLyrics } from "../lib/syncedLyrics";
 
 interface LyricsSidebarProps {
   track: Track | null;
+  isCurrentTrack?: boolean;
+  onSeek?: (positionMs: number) => void;
   onOpenSideBySide: (track: Track) => void;
   onQuickFetchLyrics: (track: Track) => Promise<boolean>;
   onClose: () => void;
@@ -13,6 +16,8 @@ interface LyricsSidebarProps {
 
 export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   track,
+  isCurrentTrack = false,
+  onSeek,
   onOpenSideBySide,
   onQuickFetchLyrics,
   onClose,
@@ -20,6 +25,25 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   const [selectedLang, setSelectedLang] = useState<string>("");
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState<string | null>(null);
+  const [livePosMs, setLivePosMs] = useState<number>(0);
+
+  useEffect(() => {
+    let mounted = true;
+    let unlisten: (() => void) | null = null;
+    api
+      .onPlaybackPosition((pos) => {
+        if (mounted) setLivePosMs(pos.positionMs);
+      })
+      .then((fn) => {
+        if (mounted) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     setFetchMsg(null);
@@ -38,6 +62,26 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   const entries = track?.lyricEntries ?? [];
   const activeEntry =
     entries.find((e) => e.language === selectedLang) ?? entries[0] ?? null;
+
+  const syncedLines = useMemo(
+    () => (activeEntry ? parseSyncedLyrics(activeEntry.content) : null),
+    [activeEntry]
+  );
+
+  const activeLineIdx = useMemo(() => {
+    if (!syncedLines || !isCurrentTrack) return -1;
+    return findActiveLyricIndex(syncedLines, livePosMs);
+  }, [syncedLines, isCurrentTrack, livePosMs]);
+
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (activeLineIdx >= 0 && activeLineRef.current) {
+      activeLineRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [activeLineIdx]);
 
   return (
     <aside className="w-80 shrink-0 h-full bg-slate-900/75 border-l border-slate-800/80 flex flex-col">
@@ -129,9 +173,37 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
           {/* Read-Only Lyrics Scroll Area */}
           <div className="flex-1 overflow-y-auto px-4 py-4">
             {activeEntry && activeEntry.content.trim().length > 0 ? (
-              <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 text-slate-200 select-text">
-                {activeEntry.content}
-              </pre>
+              syncedLines ? (
+                <div className="space-y-2 py-2">
+                  {syncedLines.map((line, idx) => {
+                    const isActive = idx === activeLineIdx;
+                    const isPast = activeLineIdx >= 0 && idx < activeLineIdx;
+                    return (
+                      <button
+                        key={`${line.timeMs}-${idx}`}
+                        ref={isActive ? activeLineRef : undefined}
+                        type="button"
+                        onClick={() => isCurrentTrack && onSeek?.(line.timeMs)}
+                        className={`block w-full text-left rounded-lg px-2 py-1 transition-all duration-300 ${
+                          isCurrentTrack ? "cursor-pointer hover:bg-white/[0.05]" : "cursor-default"
+                        } ${
+                          isActive
+                            ? "text-[15px] font-bold text-white leading-6 bg-white/[0.06] scale-[1.01] origin-left"
+                            : isPast
+                              ? "text-[13px] font-medium text-slate-400/55 leading-6"
+                              : "text-[13px] font-medium text-slate-300/80 leading-6"
+                        }`}
+                      >
+                        {line.text || "♪"}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 text-slate-200 select-text">
+                  {activeEntry.content}
+                </pre>
+              )
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center py-8 px-3 gap-2.5">
                 <p className="text-xs font-medium text-slate-400">

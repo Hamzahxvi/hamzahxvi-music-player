@@ -4,7 +4,7 @@ import { Check, ChevronRight, PanelRight, RefreshCw, Search, Settings, X } from 
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "0.6.0";
 
 function isRemoteNewer(remote: string, current: string): boolean {
   const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);

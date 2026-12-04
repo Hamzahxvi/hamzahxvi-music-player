@@ -58,6 +58,7 @@ enum SortMode: String, CaseIterable, Identifiable {
     case custom = "Custom Order"
     case name = "Name"
     case recent = "Recently Added"
+    case listenCount = "Listen Count"
 
     var id: String { rawValue }
 }

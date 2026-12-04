@@ -29,6 +29,10 @@ struct NowPlayingSheet: View {
     var body: some View {
         ZStack {
             AppBackdropView(track: track)
+            DigitalEqualizerBackdrop(
+                isPlaying: vm.player.isPlaying,
+                seedKey: track.relativeKey
+            )
 
             VStack(spacing: 14) {
             // Top bar
@@ -143,34 +147,24 @@ struct NowPlayingSheet: View {
                 }
             }
 
-            // Dark Rounded Media Control Dock with Clean Straight-Line Seek Bar
+            // Modern Dark Glass Media Control Dock with Sleek Thin Seek Bar
             VStack(spacing: 10) {
-                VStack(spacing: 4) {
-                    Slider(
-                        value: Binding(
-                            get: { min(displayPosition, max(totalDuration, 1)) },
-                            set: { val in
-                                scrubPreviewSec = val
-                            }
-                        ),
-                        in: 0...max(totalDuration, 1),
-                        onEditingChanged: { editing in
-                            if !editing, let target = scrubPreviewSec {
-                                vm.player.seek(to: target)
-                                scrubPreviewSec = nil
-                            }
-                        }
+                VStack(spacing: 2) {
+                    ModernSeekBar(
+                        positionSec: displayPosition,
+                        durationSec: max(totalDuration, 1),
+                        onScrubPreview: { scrubPreviewSec = $0 },
+                        onSeek: { vm.player.seek(to: $0) }
                     )
-                    .tint(Color(hex: 0xEDE2CF))
 
                     HStack {
                         Text(formatDuration(displayPosition))
-                            .font(AppTheme.editorialFont(size: 11, weight: .medium))
+                            .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                             .foregroundColor(Color.white.opacity(0.85))
                         Spacer()
                         Text(formatDuration(totalDuration))
                             .font(AppTheme.editorialFont(size: 11, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.65))
+                            .foregroundColor(Color.white.opacity(0.58))
                     }
                 }
 
@@ -179,12 +173,12 @@ struct NowPlayingSheet: View {
                     Button { vm.player.toggleShuffle() } label: {
                         Image(systemName: "shuffle")
                             .font(AppTheme.editorialFont(size: 18))
-                            .foregroundColor(vm.player.shuffleEnabled ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.55))
+                            .foregroundColor(vm.player.shuffleEnabled ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.48))
                     }
                     Spacer()
                     Button { vm.player.previousTrack() } label: {
                         Image(systemName: "backward.fill")
-                            .font(AppTheme.editorialFont(size: 26))
+                            .font(AppTheme.editorialFont(size: 25))
                             .foregroundColor(.white)
                     }
                     Spacer()
@@ -192,9 +186,9 @@ struct NowPlayingSheet: View {
                         ZStack {
                             Circle()
                                 .fill(Color(hex: 0xEDE2CF))
-                                .frame(width: 62, height: 62)
+                                .frame(width: 58, height: 58)
                             Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(AppTheme.editorialFont(size: 25))
+                                .font(AppTheme.editorialFont(size: 24))
                                 .foregroundColor(Color(hex: 0x0A0C10))
                                 .offset(x: vm.player.isPlaying ? 0 : 2)
                         }
@@ -202,26 +196,26 @@ struct NowPlayingSheet: View {
                     Spacer()
                     Button { vm.player.nextTrack() } label: {
                         Image(systemName: "forward.fill")
-                            .font(AppTheme.editorialFont(size: 26))
+                            .font(AppTheme.editorialFont(size: 25))
                             .foregroundColor(.white)
                     }
                     Spacer()
                     Button { vm.player.cycleRepeatMode() } label: {
                         Image(systemName: vm.player.repeatMode == .one ? "repeat.1" : "repeat")
                             .font(AppTheme.editorialFont(size: 18))
-                            .foregroundColor(vm.player.repeatMode != .off ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.55))
+                            .foregroundColor(vm.player.repeatMode != .off ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.48))
                     }
                 }
                 .padding(.horizontal, 6)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(Color(hex: 0x0A0C10).opacity(0.88))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 15)
+            .background(Color(hex: 0x0C0E13).opacity(0.92))
             .overlay(
-                RoundedRectangle(cornerRadius: 24)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 26)
+                    .stroke(Color.white.opacity(0.13), lineWidth: 1)
             )
-            .cornerRadius(24)
+            .cornerRadius(26)
             .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
             .padding(.bottom, 10)
         }
@@ -306,13 +300,57 @@ struct NowPlayingSheet: View {
                     Divider().background(AppTheme.slate800.opacity(0.6))
                 }
                 let active = vm.currentLyrics.first(where: { $0.language == selectedLang }) ?? vm.currentLyrics[0]
-                ScrollView {
-                    Text(active.content)
-                        .font(AppTheme.editorialFont(size: 15))
-                        .lineSpacing(7)
-                        .foregroundColor(AppTheme.slate200)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
+                if let syncedLines = Self.parseSyncedLyrics(active.content) {
+                    let activeIdx = Self.findActiveLyricIndex(lines: syncedLines, positionSec: displayPosition)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 10) {
+                                ForEach(Array(syncedLines.enumerated()), id: \.offset) { idx, line in
+                                    let isCurrentLine = idx == activeIdx
+                                    let isPastLine = activeIdx >= 0 && idx < activeIdx
+                                    Button {
+                                        vm.player.seek(to: line.timeSec)
+                                    } label: {
+                                        Text(line.text.isEmpty ? "♪" : line.text)
+                                            .font(AppTheme.editorialFont(
+                                                size: isCurrentLine ? 18 : 14.5,
+                                                weight: isCurrentLine ? .bold : .medium
+                                            ))
+                                            .foregroundColor(
+                                                isCurrentLine
+                                                    ? .white
+                                                    : (isPastLine ? AppTheme.slate400.opacity(0.48) : AppTheme.slate300.opacity(0.78))
+                                            )
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(isCurrentLine ? Color.white.opacity(0.08) : Color.clear)
+                                            .cornerRadius(10)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id(idx)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 14)
+                        }
+                        .onChange(of: activeIdx) { newIdx in
+                            guard newIdx >= 0 else { return }
+                            withAnimation(.easeInOut(duration: 0.28)) {
+                                proxy.scrollTo(newIdx, anchor: .center)
+                            }
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        Text(active.content)
+                            .font(AppTheme.editorialFont(size: 15))
+                            .lineSpacing(7)
+                            .foregroundColor(AppTheme.slate200)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                    }
                 }
             } else {
                 // Side-by-Side with Smooth Bidirectional Sync Scroll
@@ -331,7 +369,7 @@ struct NowPlayingSheet: View {
                         Divider().background(AppTheme.slate800.opacity(0.6))
                         let leftEntry = vm.currentLyrics.first(where: { $0.language == leftLang }) ?? vm.currentLyrics[0]
                         SyncedLyricsTextView(
-                            text: leftEntry.content,
+                            text: OnlineLyricsClient.stripTimestamps(leftEntry.content),
                             isLeft: true,
                             coordinator: syncCoordinator
                         )
@@ -355,7 +393,7 @@ struct NowPlayingSheet: View {
                         Divider().background(AppTheme.slate800.opacity(0.6))
                         let rightEntry = vm.currentLyrics.first(where: { $0.language == rightLang }) ?? vm.currentLyrics.last!
                         SyncedLyricsTextView(
-                            text: rightEntry.content,
+                            text: OnlineLyricsClient.stripTimestamps(rightEntry.content),
                             isLeft: false,
                             coordinator: syncCoordinator
                         )
@@ -422,7 +460,13 @@ struct NowPlayingSheet: View {
                                 Text(res.artistName)
                                     .font(AppTheme.editorialFont(size: 12))
                                     .foregroundColor(AppTheme.slate400)
-                                Text(res.lyrics.components(separatedBy: .newlines).prefix(2).joined(separator: " / "))
+                                Text(
+                                    OnlineLyricsClient.stripTimestamps(res.lyrics)
+                                        .components(separatedBy: .newlines)
+                                        .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                                        .prefix(2)
+                                        .joined(separator: " / ")
+                                )
                                     .font(AppTheme.editorialFont(size: 11))
                                     .foregroundColor(AppTheme.slate500)
                                     .lineLimit(2)
@@ -445,6 +489,61 @@ struct NowPlayingSheet: View {
             }
         }
         .preferredColorScheme(AppTheme.isLight ? .light : .dark)
+    }
+
+    private struct SyncedLyricLine {
+        let timeSec: Double
+        let text: String
+    }
+
+    private static let lrcTagRegex = try? NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]"#)
+
+    private static func parseSyncedLyrics(_ content: String) -> [SyncedLyricLine]? {
+        guard !content.isEmpty, let regex = lrcTagRegex else { return nil }
+        var parsed: [SyncedLyricLine] = []
+        for rawLine in content.components(separatedBy: .newlines) {
+            let fullRange = NSRange(rawLine.startIndex..<rawLine.endIndex, in: rawLine)
+            let matches = regex.matches(in: rawLine, range: fullRange)
+            guard !matches.isEmpty else { continue }
+            let cleanText = regex.stringByReplacingMatches(in: rawLine, range: fullRange, withTemplate: "")
+                .trimmingCharacters(in: .whitespaces)
+            for m in matches {
+                guard
+                    let minR = Range(m.range(at: 1), in: rawLine),
+                    let secR = Range(m.range(at: 2), in: rawLine),
+                    let mins = Double(rawLine[minR]),
+                    let secs = Double(rawLine[secR])
+                else { continue }
+                var fracSec: Double = 0
+                if m.range(at: 3).location != NSNotFound, let fracR = Range(m.range(at: 3), in: rawLine) {
+                    let fracStr = String(rawLine[fracR])
+                    if fracStr.count == 1 {
+                        fracSec = (Double(fracStr) ?? 0) / 10.0
+                    } else if fracStr.count == 2 {
+                        fracSec = (Double(fracStr) ?? 0) / 100.0
+                    } else {
+                        fracSec = (Double(String(fracStr.prefix(3))) ?? 0) / 1000.0
+                    }
+                }
+                parsed.append(SyncedLyricLine(timeSec: mins * 60.0 + secs + fracSec, text: cleanText))
+            }
+        }
+        guard parsed.count >= 2 else { return nil }
+        return parsed.sorted { $0.timeSec < $1.timeSec }
+    }
+
+    private static func findActiveLyricIndex(lines: [SyncedLyricLine], positionSec: Double) -> Int {
+        guard !lines.isEmpty else { return -1 }
+        let adjusted = positionSec + 0.18
+        var active = -1
+        for (i, line) in lines.enumerated() {
+            if line.timeSec <= adjusted {
+                active = i
+            } else {
+                break
+            }
+        }
+        return active
     }
 }
 

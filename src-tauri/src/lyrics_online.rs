@@ -93,17 +93,21 @@ pub fn detect_lyrics_language(text: &str) -> String {
 
 fn item_to_result(item: LrcLibItem) -> Option<OnlineLyricResult> {
     let lyrics = item
-        .plain_lyrics
+        .synced_lyrics
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| {
-            item.synced_lyrics
-                .as_deref()
-                .map(strip_lrc_timestamps)
+            item.plain_lyrics
+                .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
         })?;
 
-    let detected_language = detect_lyrics_language(&lyrics);
+    let plain_for_lang = strip_lrc_timestamps(&lyrics);
+    let detected_language = detect_lyrics_language(if plain_for_lang.is_empty() {
+        &lyrics
+    } else {
+        &plain_for_lang
+    });
     Some(OnlineLyricResult {
         id: item.id,
         track_name: item.track_name,

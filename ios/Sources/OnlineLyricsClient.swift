@@ -36,8 +36,9 @@ enum OnlineLyricsClient {
         for (idx, item) in items.enumerated() {
             let plain = item.plainLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let synced = item.syncedLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let text = plain.isEmpty ? stripTimestamps(synced) : plain
+            let text = synced.isEmpty ? plain : synced
             guard !text.isEmpty else { continue }
+            let plainForDetect = plain.isEmpty ? stripTimestamps(synced) : plain
 
             results.append(
                 OnlineLyricResult(
@@ -46,7 +47,7 @@ enum OnlineLyricsClient {
                     artistName: item.artistName ?? artist,
                     albumName: item.albumName ?? "",
                     durationSecs: item.duration ?? 0,
-                    detectedLanguage: detectLanguageLabel(text),
+                    detectedLanguage: detectLanguageLabel(plainForDetect),
                     lyrics: text
                 )
             )
@@ -54,7 +55,7 @@ enum OnlineLyricsClient {
         return Array(results.prefix(12))
     }
 
-    private static func stripTimestamps(_ synced: String) -> String {
+    static func stripTimestamps(_ synced: String) -> String {
         guard !synced.isEmpty else { return "" }
         let regex = try? NSRegularExpression(pattern: #"\[\d+:\d+(?:\.\d+)?\]\s*"#)
         return synced

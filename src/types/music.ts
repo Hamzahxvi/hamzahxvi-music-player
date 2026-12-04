@@ -223,6 +223,7 @@ export type SortField =
   | "custom"
   | "title"
   | "recent"
+  | "listens"
   | "artist"
   | "album"
   | "duration";

@@ -55,6 +55,35 @@ export function formatListensCount(plays: number): string {
   return count === 1 ? "1 listen" : `${count} listens`;
 }
 
+/**
+ * Computes total listen count per track path across the full listening log.
+ */
+export function computeTrackListenCounts(
+  log: ListeningLogEntry[],
+  tracks: Track[]
+): Map<string, number> {
+  const trackMap = new Map<string, Track>();
+  for (const t of tracks) {
+    trackMap.set(t.path, t);
+  }
+  const agg = new Map<string, { seconds: number; plays: number }>();
+  for (const entry of log) {
+    const cur = agg.get(entry.trackPath) ?? { seconds: 0, plays: 0 };
+    agg.set(entry.trackPath, {
+      seconds: cur.seconds + entry.seconds,
+      plays: cur.plays + Math.max(entry.plays, 0),
+    });
+  }
+  const counts = new Map<string, number>();
+  for (const [path, stat] of agg.entries()) {
+    const track = trackMap.get(path);
+    const durSec = track && track.durationMs > 15000 ? track.durationMs / 1000 : 180;
+    const est = stat.seconds > 0 ? Math.max(1, Math.round(stat.seconds / durSec)) : 0;
+    counts.set(path, Math.max(stat.plays, est));
+  }
+  return counts;
+}
+
 const STORAGE_KEY = "hamzahxvi_listening_log_v1";
 
 function toDayKey(date: Date): string {

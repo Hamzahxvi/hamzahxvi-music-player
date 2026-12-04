@@ -6,7 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Typography
@@ -15,11 +17,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -30,12 +36,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 /**
  * Bundled Manrope font family applied across the entire app.
@@ -639,6 +650,108 @@ private fun createAmbientBlurredBitmap(source: Bitmap): Bitmap {
 
     argb.setPixels(pixels, 0, w, 0, 0, w, h)
     return argb
+}
+
+/**
+ * Minimalist ambient digital music equalizer positioned behind the bottom dock,
+ * rising gently from the bottom edge up to ~48% (middle) of the screen.
+ */
+@Composable
+fun DigitalEqualizerBackdrop(
+    isPlaying: Boolean,
+    seedKey: String = "",
+    modifier: Modifier = Modifier,
+) {
+    val barCount = 26
+    val seedOffset = remember(seedKey) {
+        var h = 19
+        for (ch in seedKey) {
+            h = (h * 31 + ch.code) and 0xFFFF
+        }
+        (h % 360) * 0.01745f
+    }
+    var phase by remember { mutableFloatStateOf(0f) }
+    val heights = remember { FloatArray(barCount) { 0.04f } }
+
+    LaunchedEffect(isPlaying, seedOffset) {
+        while (true) {
+            if (isPlaying) {
+                phase += 0.095f
+            } else {
+                phase += 0.012f
+            }
+            for (i in 0 until barCount) {
+                val nx = i.toFloat() / (barCount - 1).coerceAtLeast(1)
+                val centerBias = 0.58f + 0.42f * sin(nx * PI.toFloat())
+                val target = if (isPlaying) {
+                    val w1 = sin(phase * 1.45f + i * 0.62f + seedOffset) * 0.5f + 0.5f
+                    val w2 = sin(phase * 2.55f - i * 0.43f + seedOffset * 1.7f) * 0.5f + 0.5f
+                    val w3 = abs(sin(phase * 0.85f + i * 1.15f))
+                    val raw = (w1 * 0.46f + w2 * 0.34f + w3 * 0.20f) * centerBias
+                    (0.08f + raw * 0.78f).coerceIn(0.06f, 0.90f)
+                } else {
+                    val idle = sin(phase + i * 0.45f) * 0.5f + 0.5f
+                    0.04f + idle * 0.04f * centerBias
+                }
+                val lerp = if (isPlaying) 0.24f else 0.10f
+                heights[i] += (target - heights[i]) * lerp
+            }
+            delay(if (isPlaying) 36L else 85L)
+        }
+    }
+
+    val isLight = AppColors.activePalette.isLight
+    val barTint = if (isLight) Color(0xFF1F242D) else Color(0xFFEDE2CF)
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.48f),
+        ) {
+            // Read phase inside Canvas draw scope so Compose redraws smoothly each tick
+            @Suppress("UNUSED_VARIABLE")
+            val tick = phase
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+
+            val padX = 12.dp.toPx()
+            val usableW = (w - padX * 2f).coerceAtLeast(1f)
+            val stepW = usableW / barCount
+            val barW = (stepW * 0.52f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+            val segH = 3.2.dp.toPx()
+            val segGap = 3.2.dp.toPx()
+            val segPitch = segH + segGap
+            val corner = CornerRadius(barW * 0.35f, barW * 0.35f)
+
+            for (i in 0 until barCount) {
+                val ratio = heights[i]
+                val barTotalH = ratio * h * 0.92f
+                val segments = (barTotalH / segPitch).toInt().coerceAtLeast(1)
+                val x = padX + i * stepW + (stepW - barW) * 0.5f
+
+                for (s in 0 until segments) {
+                    val y = h - (s + 1) * segPitch
+                    if (y < 0f) break
+                    val verticalProgress = 1f - (y / h).coerceIn(0f, 1f)
+                    // Smooth fade toward middle screen so it stays minimalist & never hurts legibility
+                    val fade = (1f - verticalProgress * 0.92f).coerceIn(0.04f, 1f)
+                    val baseAlpha = if (isPlaying) 0.16f else 0.08f
+                    val alpha = (baseAlpha * fade * (if (s == segments - 1) 1.25f else 1f)).coerceIn(0.01f, 0.24f)
+                    drawRoundRect(
+                        color = barTint.copy(alpha = alpha),
+                        topLeft = Offset(x, y),
+                        size = Size(barW, segH),
+                        cornerRadius = corner,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

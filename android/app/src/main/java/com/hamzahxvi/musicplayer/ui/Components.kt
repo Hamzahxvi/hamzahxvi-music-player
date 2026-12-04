@@ -4,11 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
@@ -16,7 +20,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -36,8 +42,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
@@ -270,6 +274,7 @@ fun PlaylistCoverBox(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
     track: Track,
@@ -277,18 +282,34 @@ fun TrackRow(
     isFavourite: Boolean,
     onPlay: () -> Unit,
     onToggleFavourite: () -> Unit,
-    onEditTrack: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    listenCount: Int? = null,
+    showListenCount: Boolean = false,
     reorderMode: Boolean = false,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
-    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val count = listenCount ?: 0
+    val displayCount = showListenCount || count > 0
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !reorderMode, onClick = onPlay)
+            .combinedClickable(
+                enabled = !reorderMode,
+                onClick = onPlay,
+                onLongClick = if (onLongClick != null) {
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                } else {
+                    null
+                },
+            )
             .background(if (isCurrent) AppColors.Teal500.copy(alpha = 0.14f) else Color.Transparent)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -311,13 +332,28 @@ fun TrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                color = AppColors.Slate400,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "${track.artist} · ${formatDuration(track.durationMs)}",
+                    color = AppColors.Slate400,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (displayCount) {
+                    Text(
+                        text = if (count == 1) "1 listen" else "$count listens",
+                        color = AppColors.Teal400,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         if (reorderMode) {
@@ -346,16 +382,6 @@ fun TrackRow(
                 )
             }
         } else {
-            if (onEditTrack != null) {
-                IconButton(onClick = onEditTrack, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit song details",
-                        tint = AppColors.Slate500,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
             IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -364,16 +390,129 @@ fun TrackRow(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            if (onRemoveFromPlaylist != null) {
-                IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Remove from playlist",
-                        tint = AppColors.Slate500,
-                        modifier = Modifier.size(17.dp),
-                    )
+        }
+    }
+}
+
+/**
+ * Sleek modern straight-line seek bar with thin rounded track and smooth circular thumb
+ * (replaces the bulky Material3 vertical-stick Slider thumb).
+ */
+@Composable
+fun ModernSeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onScrubPreview: (Long?) -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+
+    val activeFraction = dragFraction
+        ?: (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+    val thumbRadiusDp by animateDpAsState(
+        targetValue = if (isDragging) 8.dp else 5.5.dp,
+        animationSpec = tween(150),
+        label = "seekThumbRadius",
+    )
+    val trackHeightDp by animateDpAsState(
+        targetValue = if (isDragging) 5.dp else 3.5.dp,
+        animationSpec = tween(150),
+        label = "seekTrackHeight",
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .pointerInput(safeDuration) {
+                detectTapGestures { offset ->
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val frac = (offset.x / w).coerceIn(0f, 1f)
+                    val target = (frac * safeDuration).toLong()
+                    dragFraction = null
+                    isDragging = false
+                    onScrubPreview(null)
+                    onSeek(target)
                 }
             }
+            .pointerInput(safeDuration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val frac = (offset.x / w).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrubPreview((frac * safeDuration).toLong())
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val frac = (change.position.x / w).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onScrubPreview((frac * safeDuration).toLong())
+                    },
+                    onDragEnd = {
+                        val finalFrac = dragFraction
+                        isDragging = false
+                        dragFraction = null
+                        onScrubPreview(null)
+                        if (finalFrac != null) {
+                            onSeek((finalFrac * safeDuration).toLong())
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        dragFraction = null
+                        onScrubPreview(null)
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val cy = size.height * 0.5f
+            val trackH = trackHeightDp.toPx()
+            val radius = trackH * 0.5f
+            val thumbR = thumbRadiusDp.toPx()
+            val thumbX = (w * activeFraction).coerceIn(thumbR, (w - thumbR).coerceAtLeast(thumbR))
+
+            // Subtle background track
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(0f, cy - radius),
+                size = Size(w, trackH),
+                cornerRadius = CornerRadius(radius, radius),
+            )
+
+            // Active filled track
+            val fillW = (w * activeFraction).coerceAtLeast(0f)
+            if (fillW > 0f) {
+                drawRoundRect(
+                    color = Color(0xFFEDE2CF),
+                    topLeft = Offset(0f, cy - radius),
+                    size = Size(fillW, trackH),
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+            }
+
+            // Soft glow halo around thumb
+            drawCircle(
+                color = Color(0xFFEDE2CF).copy(alpha = if (isDragging) 0.28f else 0.16f),
+                radius = thumbR * 1.9f,
+                center = Offset(thumbX, cy),
+            )
+
+            // Crisp circular thumb
+            drawCircle(
+                color = Color(0xFFF6EFE2),
+                radius = thumbR,
+                center = Offset(thumbX, cy),
+            )
         }
     }
 }

@@ -32,8 +32,9 @@ object OnlineLyricsClient {
                 val obj = arr.getJSONObject(i)
                 val plain = obj.optString("plainLyrics", "").trim()
                 val synced = obj.optString("syncedLyrics", "").trim()
-                val text = plain.ifEmpty { stripTimestamps(synced) }
+                val text = synced.ifEmpty { plain }
                 if (text.isBlank()) continue
+                val plainForDetect = plain.ifEmpty { stripTimestamps(synced) }
 
                 results.add(
                     OnlineLyricResult(
@@ -42,7 +43,7 @@ object OnlineLyricsClient {
                         artistName = obj.optString("artistName", artist),
                         albumName = obj.optString("albumName", ""),
                         durationSecs = obj.optDouble("duration", 0.0),
-                        detectedLanguage = detectLanguageLabel(text),
+                        detectedLanguage = detectLanguageLabel(plainForDetect),
                         lyrics = text,
                     )
                 )
@@ -53,7 +54,7 @@ object OnlineLyricsClient {
         }
     }
 
-    private fun stripTimestamps(synced: String): String {
+    fun stripTimestamps(synced: String): String {
         if (synced.isBlank()) return ""
         return synced.lines()
             .map { it.replace(Regex("""\[\d+:\d+(?:\.\d+)?\]\s*"""), "") }

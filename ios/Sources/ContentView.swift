@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var showAudioImporter = false
     @State private var showSettingsSheet = false
     @State private var editingTrack: Track? = nil
+    @State private var trackPendingDelete: Track? = nil
 
     @State private var showCreatePlaylist = false
     @State private var editingPlaylist: Playlist? = nil
@@ -41,6 +42,10 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             AppBackdropView(track: vm.player.currentTrack)
+            DigitalEqualizerBackdrop(
+                isPlaying: vm.player.isPlaying,
+                seedKey: vm.player.currentTrack?.relativeKey ?? ""
+            )
 
             VStack(spacing: 0) {
                 // Top Header
@@ -198,6 +203,25 @@ struct ContentView: View {
                 vm.importFiles(urls)
             }
         }
+        .alert(
+            "Delete Song?",
+            isPresented: Binding(
+                get: { trackPendingDelete != nil },
+                set: { if !$0 { trackPendingDelete = nil } }
+            )
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = trackPendingDelete {
+                    vm.deleteTrack(target)
+                }
+                trackPendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) {
+                trackPendingDelete = nil
+            }
+        } message: {
+            Text("Permanently delete \"\(trackPendingDelete?.title ?? "")\" from your device?")
+        }
     }
 
     private func tabButton(_ tab: AppTab, title: String, icon: String) -> some View {
@@ -232,6 +256,8 @@ struct ContentView: View {
 
     private var songsListView: some View {
         let tracks = vm.sortedTracks(vm.visibleTracks)
+        let listenCounts = vm.listenCountsMap()
+        let showListenCount = vm.sortMode == .listenCount
 
         return VStack(spacing: 8) {
             // Search box
@@ -339,12 +365,15 @@ struct ContentView: View {
                                 track: track,
                                 isCurrent: vm.player.currentTrack?.relativeKey == track.relativeKey,
                                 isFavourite: vm.favourites.contains(track.relativeKey),
+                                listenCount: listenCounts[track.relativeKey],
+                                showListenCount: showListenCount,
                                 reorderMode: reorderSongs && vm.searchQuery.isEmpty,
                                 canMoveUp: idx > 0,
                                 canMoveDown: idx < tracks.count - 1,
                                 onPlay: { vm.player.playTrack(track, in: tracks) },
                                 onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
                                 onEditTrack: { editingTrack = track },
+                                onDeleteTrack: { trackPendingDelete = track },
                                 onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
                                 onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
                             )
@@ -439,7 +468,8 @@ struct ContentView: View {
                                 isFavourite: vm.favourites.contains(track.relativeKey),
                                 onPlay: { vm.player.playTrack(track, in: recentTracks) },
                                 onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
-                                onEditTrack: { editingTrack = track }
+                                onEditTrack: { editingTrack = track },
+                                onDeleteTrack: { trackPendingDelete = track }
                             )
                             Divider().background(AppTheme.slate800.opacity(0.6))
                         }
@@ -509,7 +539,8 @@ struct ContentView: View {
                                             FolderDetailView(
                                                 vm: vm,
                                                 folderName: item.name,
-                                                onEditTrack: { editingTrack = $0 }
+                                                onEditTrack: { editingTrack = $0 },
+                                                onDeleteTrack: { trackPendingDelete = $0 }
                                             )
                                         } label: {
                                             folderRowLabel(name: item.name, count: item.count, hidden: hidden)
@@ -630,7 +661,8 @@ struct ContentView: View {
                                                 playlistId: pl.id,
                                                 onEdit: { editingPlaylist = $0 },
                                                 onAddSongs: { addingSongsToPlaylist = $0 },
-                                                onEditTrack: { editingTrack = $0 }
+                                                onEditTrack: { editingTrack = $0 },
+                                                onDeleteTrack: { trackPendingDelete = $0 }
                                             )
                                         } label: {
                                             playlistRowLabel(pl)
@@ -690,17 +722,23 @@ struct TrackRowView: View {
     let track: Track
     let isCurrent: Bool
     let isFavourite: Bool
+    var listenCount: Int? = nil
+    var showListenCount: Bool = false
     var reorderMode: Bool = false
     var canMoveUp: Bool = false
     var canMoveDown: Bool = false
     let onPlay: () -> Void
     let onToggleFavourite: () -> Void
     var onEditTrack: (() -> Void)? = nil
+    var onDeleteTrack: (() -> Void)? = nil
     var onMoveUp: (() -> Void)? = nil
     var onMoveDown: (() -> Void)? = nil
     var onRemoveFromPlaylist: (() -> Void)? = nil
 
     var body: some View {
+        let count = listenCount ?? 0
+        let displayCount = showListenCount || count > 0
+
         HStack(spacing: 12) {
             AlbumArtView(
                 url: track.fileURL,
@@ -715,10 +753,18 @@ struct TrackRowView: View {
                     .font(AppTheme.editorialFont(size: 14, weight: isCurrent ? .semibold : .medium))
                     .foregroundColor(isCurrent ? AppTheme.teal400 : AppTheme.slate100)
                     .lineLimit(1)
-                Text("\(track.artist) · \(formatDuration(track.durationSec))")
-                    .font(AppTheme.editorialFont(size: 12))
-                    .foregroundColor(AppTheme.slate400)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text("\(track.artist) · \(formatDuration(track.durationSec))")
+                        .font(AppTheme.editorialFont(size: 12))
+                        .foregroundColor(AppTheme.slate400)
+                        .lineLimit(1)
+                    if displayCount {
+                        Text(count == 1 ? "1 listen" : "\(count) listens")
+                            .font(AppTheme.editorialFont(size: 11.5, weight: .bold))
+                            .foregroundColor(AppTheme.teal400)
+                            .lineLimit(1)
+                    }
+                }
             }
 
             Spacer()
@@ -737,27 +783,11 @@ struct TrackRowView: View {
                 }
                 .disabled(!canMoveDown)
             } else {
-                if let onEditTrack {
-                    Button(action: onEditTrack) {
-                        Image(systemName: "pencil")
-                            .font(AppTheme.editorialFont(size: 14))
-                            .foregroundColor(AppTheme.slate500)
-                            .frame(width: 30, height: 34)
-                    }
-                }
                 Button(action: onToggleFavourite) {
                     Image(systemName: isFavourite ? "heart.fill" : "heart")
                         .font(AppTheme.editorialFont(size: 16))
                         .foregroundColor(isFavourite ? AppTheme.teal400 : AppTheme.slate500)
                         .frame(width: 34, height: 34)
-                }
-                if let onRemoveFromPlaylist {
-                    Button(action: onRemoveFromPlaylist) {
-                        Image(systemName: "xmark")
-                            .font(AppTheme.editorialFont(size: 13))
-                            .foregroundColor(AppTheme.slate500)
-                            .frame(width: 28, height: 34)
-                    }
                 }
             }
         }
@@ -767,6 +797,31 @@ struct TrackRowView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if !reorderMode { onPlay() }
+        }
+        .contextMenu {
+            if !reorderMode {
+                if let onEditTrack {
+                    Button {
+                        onEditTrack()
+                    } label: {
+                        Label("Edit Song Details", systemImage: "pencil")
+                    }
+                }
+                if let onRemoveFromPlaylist {
+                    Button {
+                        onRemoveFromPlaylist()
+                    } label: {
+                        Label("Remove from Playlist", systemImage: "minus.circle")
+                    }
+                }
+                if let onDeleteTrack {
+                    Button(role: .destructive) {
+                        onDeleteTrack()
+                    } label: {
+                        Label("Delete Song", systemImage: "trash")
+                    }
+                }
+            }
         }
     }
 }
@@ -848,6 +903,7 @@ struct FolderDetailView: View {
     @ObservedObject var vm: LibraryViewModel
     let folderName: String
     let onEditTrack: (Track) -> Void
+    let onDeleteTrack: (Track) -> Void
     @State private var reorderMode = false
 
     var body: some View {
@@ -866,6 +922,7 @@ struct FolderDetailView: View {
                             onPlay: { vm.player.playTrack(track, in: tracks) },
                             onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
                             onEditTrack: { onEditTrack(track) },
+                            onDeleteTrack: { onDeleteTrack(track) },
                             onMoveUp: { vm.moveTrackCustomOrder(track.relativeKey, delta: -1, displayedTracks: tracks) },
                             onMoveDown: { vm.moveTrackCustomOrder(track.relativeKey, delta: +1, displayedTracks: tracks) }
                         )
@@ -895,6 +952,7 @@ struct PlaylistDetailView: View {
     let onEdit: (Playlist) -> Void
     let onAddSongs: (Playlist) -> Void
     let onEditTrack: (Track) -> Void
+    let onDeleteTrack: (Track) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var reorderMode = false
@@ -1019,6 +1077,7 @@ struct PlaylistDetailView: View {
                                     onPlay: { vm.player.playTrack(track, in: tracks) },
                                     onToggleFavourite: { vm.toggleFavourite(track.relativeKey) },
                                     onEditTrack: { onEditTrack(track) },
+                                    onDeleteTrack: { onDeleteTrack(track) },
                                     onMoveUp: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: -1) },
                                     onMoveDown: { vm.moveTrackInPlaylist(pl.id, trackKey: track.relativeKey, delta: +1) },
                                     onRemoveFromPlaylist: { vm.removeTrackFromPlaylist(id: pl.id, key: track.relativeKey) }

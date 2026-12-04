@@ -38,7 +38,9 @@ import { TitleBar } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
 import { HomeView } from "./components/HomeView";
 import { NowPlayingModal } from "./components/NowPlayingModal";
+import { DigitalEqualizerBackdrop } from "./components/DigitalEqualizerBackdrop";
 import {
+  computeTrackListenCounts,
   loadListeningLog,
   recordListeningProgress,
   type ListeningLogEntry,
@@ -428,6 +430,11 @@ export const App: React.FC = () => {
   );
 
   // Visible tracks for current view + search + sort
+  const listenCountByPath = useMemo(
+    () => computeTrackListenCounts(listeningLog, tracks),
+    [listeningLog, tracks]
+  );
+
   const visibleTracks = useMemo(() => {
     let base: Track[];
     switch (activeView.type) {
@@ -489,6 +496,12 @@ export const App: React.FC = () => {
           const bTime = b.addedAt || b.modifiedMs;
           return (aTime - bTime) * dir;
         }
+        case "listens": {
+          const aCount = listenCountByPath.get(a.path) ?? 0;
+          const bCount = listenCountByPath.get(b.path) ?? 0;
+          if (aCount !== bCount) return (aCount - bCount) * dir;
+          return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+        }
         case "artist": {
           const cmp = a.artist.localeCompare(b.artist, undefined, { sensitivity: "base" });
           if (cmp !== 0) return cmp * dir;
@@ -514,6 +527,7 @@ export const App: React.FC = () => {
     searchQuery,
     sortField,
     sortDirection,
+    listenCountByPath,
   ]);
 
   const currentPlayingTrack = useMemo(
@@ -888,7 +902,7 @@ export const App: React.FC = () => {
         setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
         return prevField;
       }
-      setSortDirection(field === "recent" ? "desc" : "asc");
+      setSortDirection(field === "recent" || field === "listens" ? "desc" : "asc");
       return field;
     });
   }, []);
@@ -1031,6 +1045,12 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Minimalist Digital Music Equalizer behind dock (bottom to middle screen) */}
+      <DigitalEqualizerBackdrop
+        isPlaying={playback.isPlaying}
+        seedKey={playback.currentPath ?? ""}
+      />
+
       {/* Custom Dark Window Title Bar */}
       <TitleBar />
 
@@ -1165,6 +1185,7 @@ export const App: React.FC = () => {
                 onToggleSort={handleToggleSort}
                 onReorderTracks={handleReorderTracks}
                 searchQuery={searchQuery}
+                listenCountByPath={listenCountByPath}
               />
             </>
           )}
@@ -1174,6 +1195,11 @@ export const App: React.FC = () => {
         {lyricsPanelOpen && (
           <LyricsSidebar
             track={lyricsSidebarTrack}
+            isCurrentTrack={
+              lyricsSidebarTrack !== null &&
+              lyricsSidebarTrack.path === playback.currentPath
+            }
+            onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
             onOpenSideBySide={(track) =>
               setLyricsStudio({
                 trackPath: track.path,

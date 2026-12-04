@@ -127,6 +127,9 @@ fun HamzahxviApp(
     var showNowPlaying by remember { mutableStateOf(false) }
     var editingTrack by remember { mutableStateOf<Track?>(null) }
     var editingTrackLyrics by remember { mutableStateOf<List<LyricEntry>>(emptyList()) }
+    var actionTrack by remember { mutableStateOf<Track?>(null) }
+    var actionTrackRemoveCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var confirmDeleteTrack by remember { mutableStateOf<Track?>(null) }
     var reorderSongsMode by remember { mutableStateOf(false) }
     var reorderFoldersMode by remember { mutableStateOf(false) }
     var reorderPlaylistsMode by remember { mutableStateOf(false) }
@@ -163,6 +166,8 @@ fun HamzahxviApp(
 
     // Proper Android Back button navigation across the entire app (never unexpectedly exits to launcher!)
     val canNavigateBack = showSettingsDialog ||
+        confirmDeleteTrack != null ||
+        actionTrack != null ||
         editingTrack != null ||
         showNowPlaying ||
         selectedFolder != null ||
@@ -176,6 +181,11 @@ fun HamzahxviApp(
     BackHandler(enabled = canNavigateBack) {
         when {
             showSettingsDialog -> showSettingsDialog = false
+            confirmDeleteTrack != null -> confirmDeleteTrack = null
+            actionTrack != null -> {
+                actionTrack = null
+                actionTrackRemoveCallback = null
+            }
             editingTrack != null -> editingTrack = null
             showNowPlaying -> showNowPlaying = false
             reorderSongsMode -> reorderSongsMode = false
@@ -247,6 +257,10 @@ fun HamzahxviApp(
 
     Box(modifier = Modifier.fillMaxSize()) {
         AppBackdropLayer(currentTrack = currentTrack)
+        DigitalEqualizerBackdrop(
+            isPlaying = ui.isPlaying,
+            seedKey = ui.currentTrackKey ?: "",
+        )
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -489,13 +503,18 @@ fun HamzahxviApp(
                     }
 
                     BottomTab.ALL_SONGS -> {
-                        val tracks = remember(ui.tracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex) {
+                        val listenCounts = remember(ui.allTracks, ui.listeningLog) {
+                            viewModel.listenCountsMap()
+                        }
+                        val tracks = remember(ui.tracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex, ui.listeningLog) {
                             viewModel.sortedTracks(ui.tracks)
                         }
                         TrackListPane(
                             tracks = tracks,
                             currentTrackKey = ui.currentTrackKey,
                             favourites = ui.favourites,
+                            listenCounts = listenCounts,
+                            showListenCount = ui.sortMode == SortMode.LISTEN_COUNT,
                             reorderMode = reorderSongsMode && ui.searchQuery.isBlank(),
                             emptyMessage = if (ui.isScanning) {
                                 "Scanning music files..."
@@ -504,7 +523,10 @@ fun HamzahxviApp(
                             },
                             onPlay = { t -> viewModel.playTrack(t, tracks) },
                             onToggleFavourite = viewModel::toggleFavourite,
-                            onEditTrack = { t -> editingTrack = t },
+                            onLongClickTrack = { t ->
+                                actionTrack = t
+                                actionTrackRemoveCallback = null
+                            },
                             onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
                             onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
                         )
@@ -520,7 +542,10 @@ fun HamzahxviApp(
                             onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
                             reorderSongsMode = reorderSongsMode,
                             onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
-                            onEditTrack = { t -> editingTrack = t },
+                            onLongClickTrack = { t, removeCb ->
+                                actionTrack = t
+                                actionTrackRemoveCallback = removeCb
+                            },
                         )
                     }
 
@@ -537,7 +562,10 @@ fun HamzahxviApp(
                                 reorderSongsMode = !reorderSongsMode
                                 if (reorderSongsMode) viewModel.setSortMode(SortMode.CUSTOM)
                             },
-                            onEditTrack = { t -> editingTrack = t },
+                            onLongClickTrack = { t ->
+                                actionTrack = t
+                                actionTrackRemoveCallback = null
+                            },
                         )
                     }
 
@@ -591,6 +619,191 @@ fun HamzahxviApp(
                     lyrics = lyrics,
                 )
                 editingTrack = null
+            },
+        )
+    }
+
+    actionTrack?.let { selected ->
+        val removeCb = actionTrackRemoveCallback
+        AlertDialog(
+            onDismissRequest = {
+                actionTrack = null
+                actionTrackRemoveCallback = null
+            },
+            containerColor = AppColors.Slate900,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AlbumArtBox(
+                        contentUri = selected.contentUri,
+                        customCoverPath = selected.customCoverPath,
+                        size = 40.dp,
+                        cornerRadius = 8.dp,
+                        maxDecodePx = 128,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selected.title,
+                            color = AppColors.Slate100,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = selected.artist,
+                            color = AppColors.Slate400,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Slate950)
+                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp))
+                            .clickable {
+                                editingTrack = selected
+                                actionTrack = null
+                                actionTrackRemoveCallback = null
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            tint = AppColors.Teal400,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Text(
+                            text = "Edit Song Details",
+                            color = AppColors.Slate100,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    if (removeCb != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AppColors.Slate950)
+                                .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    removeCb()
+                                    actionTrack = null
+                                    actionTrackRemoveCallback = null
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = null,
+                                tint = AppColors.Slate300,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Text(
+                                text = "Remove from Playlist",
+                                color = AppColors.Slate200,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Rose400.copy(alpha = 0.10f))
+                            .border(1.dp, AppColors.Rose400.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .clickable {
+                                confirmDeleteTrack = selected
+                                actionTrack = null
+                                actionTrackRemoveCallback = null
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = AppColors.Rose400,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Text(
+                            text = "Delete Song",
+                            color = AppColors.Rose400,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        actionTrack = null
+                        actionTrackRemoveCallback = null
+                    },
+                ) {
+                    Text("Cancel", color = AppColors.Slate400)
+                }
+            },
+        )
+    }
+
+    confirmDeleteTrack?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteTrack = null },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Delete Song?",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Permanently delete \"${target.title}\" from your device?",
+                    color = AppColors.Slate300,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteTrack(target)
+                        confirmDeleteTrack = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Rose400,
+                        contentColor = Color(0xFF0A0C10),
+                    ),
+                ) {
+                    Text("Delete", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteTrack = null }) {
+                    Text("Cancel", color = AppColors.Slate400)
+                }
             },
         )
     }
@@ -774,11 +987,12 @@ private fun TrackListPane(
     emptyMessage: String,
     onPlay: (Track) -> Unit,
     onToggleFavourite: (String) -> Unit,
-    onEditTrack: ((Track) -> Unit)? = null,
+    onLongClickTrack: ((Track) -> Unit)? = null,
+    listenCounts: Map<String, Int> = emptyMap(),
+    showListenCount: Boolean = false,
     reorderMode: Boolean = false,
     onMoveUp: ((Track) -> Unit)? = null,
     onMoveDown: ((Track) -> Unit)? = null,
-    onRemoveFromPlaylist: ((Track) -> Unit)? = null,
 ) {
     if (tracks.isEmpty()) {
         Box(
@@ -805,13 +1019,14 @@ private fun TrackListPane(
                 isFavourite = track.relativeKey in favourites,
                 onPlay = { onPlay(track) },
                 onToggleFavourite = { onToggleFavourite(track.relativeKey) },
-                onEditTrack = onEditTrack?.let { { it(track) } },
+                onLongClick = onLongClickTrack?.let { { it(track) } },
+                listenCount = listenCounts[track.relativeKey],
+                showListenCount = showListenCount,
                 reorderMode = reorderMode,
                 canMoveUp = idx > 0,
                 canMoveDown = idx < tracks.lastIndex,
                 onMoveUp = onMoveUp?.let { { it(track) } },
                 onMoveDown = onMoveDown?.let { { it(track) } },
-                onRemoveFromPlaylist = onRemoveFromPlaylist?.let { { it(track) } },
             )
             HorizontalDivider(color = AppColors.Slate900, thickness = 1.dp)
         }
@@ -828,10 +1043,10 @@ private fun FoldersScreen(
     onToggleReorderFolders: () -> Unit,
     reorderSongsMode: Boolean,
     onToggleReorderSongs: () -> Unit,
-    onEditTrack: (Track) -> Unit,
+    onLongClickTrack: (Track) -> Unit,
 ) {
     if (selectedFolder != null) {
-        val folderTracks = remember(ui.allTracks, selectedFolder, ui.sortMode, ui.customOrderIndex, ui.searchQuery) {
+        val folderTracks = remember(ui.allTracks, selectedFolder, ui.sortMode, ui.customOrderIndex, ui.searchQuery, ui.listeningLog) {
             viewModel.sortedTracks(ui.allTracks.filter { it.folderName == selectedFolder })
         }
         Column(modifier = Modifier.fillMaxSize()) {
@@ -873,7 +1088,7 @@ private fun FoldersScreen(
                 emptyMessage = "No tracks in this folder.",
                 onPlay = { t -> viewModel.playTrack(t, folderTracks) },
                 onToggleFavourite = viewModel::toggleFavourite,
-                onEditTrack = onEditTrack,
+                onLongClickTrack = onLongClickTrack,
                 onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, folderTracks) },
                 onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, folderTracks) },
             )
@@ -1005,7 +1220,7 @@ private fun PlaylistsScreen(
     onToggleReorderPlaylists: () -> Unit,
     reorderSongsMode: Boolean,
     onToggleReorderSongs: () -> Unit,
-    onEditTrack: (Track) -> Unit,
+    onLongClickTrack: (Track, (() -> Unit)?) -> Unit,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<Playlist?>(null) }
@@ -1137,10 +1352,11 @@ private fun PlaylistsScreen(
                 emptyMessage = "This playlist is empty.\nTap '+ Add Music' above to pick songs.",
                 onPlay = { t -> viewModel.playTrack(t, playlistTracks) },
                 onToggleFavourite = viewModel::toggleFavourite,
-                onEditTrack = onEditTrack,
+                onLongClickTrack = { t ->
+                    onLongClickTrack(t) { viewModel.removeTrackFromPlaylist(activePlaylist.id, t.relativeKey) }
+                },
                 onMoveUp = { t -> viewModel.moveTrackInPlaylist(activePlaylist.id, t.relativeKey, -1) },
                 onMoveDown = { t -> viewModel.moveTrackInPlaylist(activePlaylist.id, t.relativeKey, +1) },
-                onRemoveFromPlaylist = { t -> viewModel.removeTrackFromPlaylist(activePlaylist.id, t.relativeKey) },
             )
         }
 

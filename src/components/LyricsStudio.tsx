@@ -21,6 +21,7 @@ import {
 
 import type { LyricEntry, TagUpdate, Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
+import { stripLrcTimestamps } from "../lib/syncedLyrics";
 
 export const LANGUAGE_PRESETS = [
   "Japanese",
@@ -573,7 +574,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                   {mode === "read" ? (
                     <div className="flex-1 overflow-y-auto pr-2">
                       <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-200 select-text">
-                        {singleEntry.content || "No lyrics written yet for this language."}
+                        {stripLrcTimestamps(singleEntry.content) || "No lyrics written yet for this language."}
                       </pre>
                     </div>
                   ) : (
@@ -661,7 +662,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                         className="flex-1 overflow-y-auto pr-2"
                       >
                         <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-100 select-text">
-                          {leftEntry.content || "No lyrics written yet."}
+                          {stripLrcTimestamps(leftEntry.content) || "No lyrics written yet."}
                         </pre>
                       </div>
                     ) : (
@@ -707,7 +708,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                         className="flex-1 overflow-y-auto pr-2"
                       >
                         <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-200 select-text">
-                          {rightEntry.content || "No lyrics written yet."}
+                          {stripLrcTimestamps(rightEntry.content) || "No lyrics written yet."}
                         </pre>
                       </div>
                     ) : (

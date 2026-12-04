@@ -728,7 +728,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
             SortMode.NAME -> filtered.sortedBy { it.title.lowercase() }
             SortMode.RECENT -> filtered.sortedByDescending { it.dateAddedSec }
+            SortMode.LISTEN_COUNT -> {
+                val counts = listenCountsMap()
+                val secondsMap = state.listeningLog.groupBy { it.trackKey }
+                    .mapValues { (_, list) -> list.sumOf { it.seconds } }
+                filtered.sortedWith(
+                    compareByDescending<Track> { counts[it.relativeKey] ?: 0 }
+                        .thenByDescending { secondsMap[it.relativeKey] ?: 0L }
+                        .thenBy { it.title.lowercase() }
+                )
+            }
         }
+    }
+
+    fun listenCountsMap(): Map<String, Int> {
+        val state = _ui.value
+        val byTrack = mutableMapOf<String, Pair<Int, Long>>()
+        for (entry in state.listeningLog) {
+            val prev = byTrack[entry.trackKey]
+            byTrack[entry.trackKey] = ((prev?.first ?: 0) + entry.plays) to ((prev?.second ?: 0L) + entry.seconds)
+        }
+        val trackByKey = state.allTracks.associateBy { it.relativeKey }
+        val result = mutableMapOf<String, Int>()
+        for ((key, pair) in byTrack) {
+            val (plays, seconds) = pair
+            val count = if (plays > 0) {
+                plays
+            } else if (seconds > 0L) {
+                val trackSec = ((trackByKey[key]?.durationMs ?: 180_000L) / 1000L).coerceAtLeast(30L)
+                (seconds / trackSec).toInt().coerceAtLeast(1)
+            } else {
+                0
+            }
+            if (count > 0) result[key] = count
+        }
+        return result
     }
 
     fun orderedFolders(): List<Pair<String, Int>> {
