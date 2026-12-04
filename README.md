@@ -8,7 +8,7 @@
 Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-style auto-tagging, 3-card listening recaps, multi-language lyrics, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v0.6.1-121316?style=flat-square&logo=github&logoColor=EDE2CF" alt="Version v0.6.1" />
+  <img src="https://img.shields.io/badge/Version-v0.6.2-121316?style=flat-square&logo=github&logoColor=EDE2CF" alt="Version v0.6.2" />
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-121316?style=flat-square&logo=windows&logoColor=EDE2CF" alt="Windows" />
   <img src="https://img.shields.io/badge/Android-8.0%2B-121316?style=flat-square&logo=android&logoColor=EDE2CF" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/iOS-16.0%2B-121316?style=flat-square&logo=apple&logoColor=EDE2CF" alt="iOS 16.0+" />

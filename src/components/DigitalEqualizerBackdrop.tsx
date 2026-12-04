@@ -83,31 +83,31 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         const rgb = bright ? "24, 28, 36" : "237, 226, 207";
         const baseAlpha = active
           ? bright
-            ? 0.24
-            : 0.21
+            ? 0.32
+            : 0.30
           : bright
-            ? 0.11
-            : 0.08;
+            ? 0.16
+            : 0.13;
 
         for (let i = 0; i < BAR_COUNT; i++) {
           const normX = i / (BAR_COUNT - 1);
-          const arch = 0.55 + 0.45 * Math.sin(normX * Math.PI);
+          const arch = 0.58 + 0.42 * Math.sin(normX * Math.PI);
           const target = active
             ? arch *
-              (0.28 +
+              (0.32 +
                 0.34 * (0.5 + 0.5 * Math.sin(t * speeds[i] + phases[i])) +
                 0.24 * (0.5 + 0.5 * Math.cos(t * (speeds[i] * 0.65) - i * 0.42)))
-            : 0.08 * arch;
+            : 0.12 * arch;
 
-          heights[i] += (target - heights[i]) * (active ? 0.16 : 0.09);
+          heights[i] += (target - heights[i]) * (active ? 0.18 : 0.10);
 
-          const barHeight = Math.max(segH * 2, heights[i] * h * 0.90);
-          const segCount = Math.max(1, Math.floor(barHeight / step));
+          const barHeight = Math.max(segH * 3, heights[i] * h * 0.92);
+          const segCount = Math.max(2, Math.floor(barHeight / step));
           const x = gap + i * (barW + gap);
 
           for (let s = 0; s < segCount; s++) {
             const y = h - (s + 1) * step;
-            const verticalFade = Math.pow(Math.max(0.02, 1 - (s * step) / (h * 0.94)), 1.25);
+            const verticalFade = Math.pow(Math.max(0.02, 1 - (s * step) / (h * 0.96)), 1.15);
             const alpha = baseAlpha * verticalFade;
             ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
             ctx.beginPath();
@@ -131,7 +131,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 bottom-0 h-[48vh] w-full z-[15]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 h-[50vh] w-full z-[15]"
     />
   );
 };

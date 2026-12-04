@@ -853,19 +853,27 @@ fn restore_playback(
 }
 
 #[tauri::command]
-async fn download_and_run_installer(url: String) -> Result<String, String> {
+async fn download_and_run_installer(app: AppHandle, url: String) -> Result<String, String> {
     let trimmed = url.trim().to_string();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
         return Err("Invalid download URL".to_string());
     }
 
-    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        let resp = ureq::get(&trimmed)
+    let launched_path = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let sep = if trimmed.contains('?') { '&' } else { '?' };
+        let bust_url = format!("{trimmed}{sep}t={stamp}");
+
+        let resp = ureq::get(&bust_url)
             .set("User-Agent", "hamzahxvi-music-player")
+            .set("Cache-Control", "no-cache")
             .call()
             .map_err(|e| format!("Failed to download installer: {e}"))?;
 
-        let dest = std::env::temp_dir().join("hamzahxvi-music-player-windows-setup.exe");
+        let dest = std::env::temp_dir().join(format!("hamzahxvi-music-player-setup-{stamp}.exe"));
         let mut reader = resp.into_reader();
         let mut file = std::fs::File::create(&dest)
             .map_err(|e| format!("Failed to create temporary installer file: {e}"))?;
@@ -880,7 +888,16 @@ async fn download_and_run_installer(url: String) -> Result<String, String> {
         Ok(dest.to_string_lossy().to_string())
     })
     .await
-    .map_err(|e| format!("Installer task failed: {e}"))?
+    .map_err(|e| format!("Installer task failed: {e}"))??;
+
+    // Close the currently running app after a brief beat so NSIS can cleanly replace the binary
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        app_clone.exit(0);
+    });
+
+    Ok(launched_path)
 }
 
 #[tauri::command]

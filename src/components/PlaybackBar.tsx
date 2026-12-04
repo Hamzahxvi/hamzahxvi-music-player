@@ -134,10 +134,13 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   };
 
   const dockContainerClass =
-    "bg-[#0A0C10]/76 backdrop-blur-lg border border-white/12 rounded-2xl shadow-xl shadow-black/50 text-white";
+    "bg-[#0A0C10]/68 backdrop-blur-md border border-white/14 rounded-2xl shadow-xl shadow-black/45 text-white";
 
   return (
-    <footer className="relative px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20">
+    <footer
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20"
+    >
       {/* Left Dark Rounded Container: Current Track Info (Right-click for Edit / Lyrics / Playlist) */}
       <div
         onContextMenu={(e) => {
