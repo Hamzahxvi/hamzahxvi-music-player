@@ -376,4 +376,32 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn test_romaji_lrc_formatting_and_delimiters() {
+        use hamzah_music_player_lib::lyrics_online::{
+            format_line_with_prefix, polish_romaji_line, split_lrc_prefix, split_pipe_delimited,
+        };
+
+        assert_eq!(
+            split_lrc_prefix("[00:13.92] この空の輝き"),
+            ("[00:13.92]".to_string(), "この空の輝き".to_string())
+        );
+        assert_eq!(
+            split_lrc_prefix("[00:18.37]君の胸に届いてる?"),
+            ("[00:18.37]".to_string(), "君の胸に届いてる?".to_string())
+        );
+        assert_eq!(
+            split_lrc_prefix("[ar:Eir Aoi]"),
+            ("[ar:Eir Aoi]".to_string(), String::new())
+        );
+
+        let rm = "Kono sora no kagayaki | | | kimi no mune ni todoi teru? | | | Yumemi teta shirabe";
+        let split = split_pipe_delimited(rm);
+        assert_eq!(split.len(), 3);
+        assert_eq!(
+            format_line_with_prefix("[00:18.37]", &polish_romaji_line(&split[1])),
+            "[00:18.37] Kimi no mune ni todoi teru?"
+        );
+    }
 }

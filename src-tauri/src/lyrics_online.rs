@@ -247,97 +247,332 @@ pub fn search_online_lyrics(
     Ok(results)
 }
 
-fn split_text_chunks(text: &str, max_chars: usize) -> Vec<String> {
-    let mut chunks = Vec::new();
-    let mut current = String::new();
+const LINE_SEP_QUERY: &str = "\n|||\n";
 
-    for line in text.replace("\r\n", "\n").split('\n') {
-        let needed = line.len() + if current.is_empty() { 0 } else { 1 };
-        if !current.is_empty() && current.len() + needed > max_chars {
-            chunks.push(current);
-            current = String::new();
-        }
-        if !current.is_empty() {
-            current.push('\n');
-        }
-        current.push_str(line);
+fn is_lrc_timestamp_tag(inner: &str) -> bool {
+    let mut parts = inner.splitn(2, ':');
+    let mins = match parts.next() {
+        Some(m) if !m.is_empty() && m.len() <= 3 && m.chars().all(|c| c.is_ascii_digit()) => m,
+        _ => return false,
+    };
+    let _ = mins;
+    let rest = match parts.next() {
+        Some(r) if !r.is_empty() => r,
+        _ => return false,
+    };
+    let mut sec_parts = rest.splitn(2, |c| c == '.' || c == ':');
+    let secs = match sec_parts.next() {
+        Some(s) if s.len() == 2 && s.chars().all(|c| c.is_ascii_digit()) => s,
+        _ => return false,
+    };
+    let _ = secs;
+    match sec_parts.next() {
+        None => true,
+        Some(frac) => !frac.is_empty() && frac.len() <= 3 && frac.chars().all(|c| c.is_ascii_digit()),
+    }
+}
+
+fn is_lrc_metadata_line(trimmed: &str) -> bool {
+    if !(trimmed.starts_with('[') && trimmed.ends_with(']')) {
+        return false;
+    }
+    let inner = &trimmed[1..trimmed.len() - 1];
+    if is_lrc_timestamp_tag(inner) {
+        return false;
+    }
+    if let Some((key, _)) = inner.split_once(':') {
+        let k = key.trim().to_ascii_lowercase();
+        matches!(
+            k.as_str(),
+            "ti" | "ar" | "al" | "au" | "by" | "length" | "offset" | "re" | "ve" | "la"
+        )
+    } else {
+        false
+    }
+}
+
+/// Splits leading LRC timestamps (e.g. `[00:13.92]` or `[00:13.92][01:20.00]`)
+/// from the lyric text body, preserving exact timestamps untouched.
+pub fn split_lrc_prefix(line: &str) -> (String, String) {
+    let trimmed = line.trim();
+    if is_lrc_metadata_line(trimmed) {
+        return (trimmed.to_string(), String::new());
     }
 
-    if !current.is_empty() {
-        chunks.push(current);
+    let mut rest = trimmed;
+    let mut prefix = String::new();
+    while rest.starts_with('[') {
+        if let Some(end) = rest.find(']') {
+            let inner = &rest[1..end];
+            if is_lrc_timestamp_tag(inner) {
+                prefix.push_str(&rest[..=end]);
+                rest = rest[end + 1..].trim_start();
+                continue;
+            }
+        }
+        break;
     }
-    chunks
+
+    (prefix, rest.to_string())
+}
+
+/// Splits a response string on any delimiter matching 3+ pipe characters with
+/// optional whitespace/newlines between them (e.g. `|||`, `| | |`, `\n|||\n`).
+pub fn split_pipe_delimited(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut parts = Vec::new();
+    let mut segment_start = 0usize;
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] == b'|' {
+            let mut j = i;
+            let mut pipe_count = 0usize;
+            let mut last_pipe_end = i;
+            while j < len {
+                if bytes[j] == b'|' {
+                    pipe_count += 1;
+                    j += 1;
+                    last_pipe_end = j;
+                } else if bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if pipe_count >= 3 {
+                parts.push(text[segment_start..i].trim().to_string());
+                segment_start = last_pipe_end;
+                i = last_pipe_end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    parts.push(text[segment_start..].trim().to_string());
+    parts
+}
+
+/// Cleans whitespace/punctuation artifacts from romanized lines and capitalizes
+/// the first ASCII letter so every line reads cleanly.
+pub fn polish_romaji_line(raw: &str) -> String {
+    let collapsed = raw
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(" ?", "?")
+        .replace(" !", "!")
+        .replace(" ,", ",")
+        .replace(" .", ".")
+        .replace("( ", "(")
+        .replace(" )", ")");
+
+    let mut chars = collapsed.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_lowercase() => {
+            let mut out = String::with_capacity(collapsed.len());
+            out.push(first.to_ascii_uppercase());
+            out.push_str(chars.as_str());
+            out
+        }
+        _ => collapsed,
+    }
+}
+
+pub fn format_line_with_prefix(prefix: &str, body: &str) -> String {
+    let clean_body = body.trim();
+    if prefix.is_empty() {
+        clean_body.to_string()
+    } else if clean_body.is_empty() {
+        prefix.to_string()
+    } else {
+        format!("{prefix} {clean_body}")
+    }
+}
+
+fn query_google_translate(
+    agent: &ureq::Agent,
+    query: &str,
+    target_lang_code: &str,
+) -> Result<(String, Option<String>, String), String> {
+    let url = format!(
+        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={}&dt=t&dt=rm&q={}",
+        urlencoding::encode(target_lang_code),
+        urlencoding::encode(query)
+    );
+
+    let resp = agent
+        .get(&url)
+        .call()
+        .map_err(|e| format!("Translation request failed: {e}"))?;
+
+    let json: Value = resp
+        .into_json()
+        .map_err(|e| format!("Failed to parse translation response: {e}"))?;
+
+    let detected = json
+        .get(2)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let mut translated = String::new();
+    let mut romaji = String::new();
+
+    if let Some(segments) = json.get(0).and_then(|v| v.as_array()) {
+        for seg in segments {
+            if let Some(arr) = seg.as_array() {
+                if let Some(t) = arr.first().and_then(|v| v.as_str()) {
+                    translated.push_str(t);
+                }
+                if let Some(rm) = arr.get(3).and_then(|v| v.as_str()) {
+                    if !rm.trim().is_empty() {
+                        if !romaji.is_empty() {
+                            romaji.push(' ');
+                        }
+                        romaji.push_str(rm.trim());
+                    }
+                }
+            }
+        }
+    }
+
+    let romaji_opt = if romaji.trim().is_empty() {
+        None
+    } else {
+        Some(romaji)
+    };
+
+    Ok((translated, romaji_opt, detected))
 }
 
 pub fn translate_lyrics(
     text: &str,
     target_lang_code: &str,
 ) -> Result<TranslateLyricsResult, String> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
+    let normalized = text.replace("\r\n", "\n");
+    if normalized.trim().is_empty() {
         return Err("No lyrics text to translate".to_string());
     }
 
+    let raw_lines: Vec<&str> = normalized.split('\n').collect();
+    let parsed: Vec<(String, String)> = raw_lines.iter().map(|l| split_lrc_prefix(l)).collect();
+
+    // Indices of lines that actually carry translatable lyric text
+    let translatable_indices: Vec<usize> = parsed
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, (_, body))| if body.trim().is_empty() { None } else { Some(idx) })
+        .collect();
+
+    if translatable_indices.is_empty() {
+        return Err("No lyrics text to translate".to_string());
+    }
+
+    // Group translatable lines into compact chunks so URL lengths stay safe and
+    // Google Translate returns complete `dt=rm` romanization for every chunk.
+    let mut chunks: Vec<Vec<usize>> = Vec::new();
+    let mut current_chunk: Vec<usize> = Vec::new();
+    let mut current_len = 0usize;
+    for idx in translatable_indices {
+        let line_len = parsed[idx].1.len() + LINE_SEP_QUERY.len();
+        if !current_chunk.is_empty() && (current_len + line_len > 700 || current_chunk.len() >= 14) {
+            chunks.push(current_chunk);
+            current_chunk = Vec::new();
+            current_len = 0;
+        }
+        current_chunk.push(idx);
+        current_len += line_len;
+    }
+    if !current_chunk.is_empty() {
+        chunks.push(current_chunk);
+    }
+
     let agent = http_agent();
-    let chunks = split_text_chunks(trimmed, 1000);
-    let mut translated_parts = Vec::with_capacity(chunks.len());
-    let mut romanized_parts = Vec::new();
+    let mut translated_bodies: Vec<String> = parsed.iter().map(|(_, b)| b.clone()).collect();
+    let mut romanized_bodies: Vec<Option<String>> = vec![None; parsed.len()];
+    let mut has_any_romaji = false;
     let mut detected_source = String::new();
 
-    for chunk in chunks {
-        let url = format!(
-            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={}&dt=t&dt=rm&q={}",
-            urlencoding::encode(target_lang_code),
-            urlencoding::encode(&chunk)
-        );
+    for chunk_indices in chunks {
+        let joined = chunk_indices
+            .iter()
+            .map(|&idx| parsed[idx].1.as_str())
+            .collect::<Vec<_>>()
+            .join(LINE_SEP_QUERY);
 
-        let resp = agent
-            .get(&url)
-            .call()
-            .map_err(|e| format!("Translation request failed: {e}"))?;
-
-        let json: Value = resp
-            .into_json()
-            .map_err(|e| format!("Failed to parse translation response: {e}"))?;
-
-        if detected_source.is_empty() {
-            if let Some(lang) = json.get(2).and_then(|v| v.as_str()) {
-                detected_source = lang.to_string();
-            }
+        let (chunk_t, chunk_rm, detected) =
+            query_google_translate(&agent, &joined, target_lang_code)?;
+        if detected_source.is_empty() && !detected.is_empty() {
+            detected_source = detected;
         }
 
-        let mut chunk_translated = String::new();
-        let mut chunk_romaji = String::new();
+        let t_parts = split_pipe_delimited(&chunk_t);
+        let rm_parts = chunk_rm.as_deref().map(split_pipe_delimited);
 
-        if let Some(segments) = json.get(0).and_then(|v| v.as_array()) {
-            for seg in segments {
-                if let Some(arr) = seg.as_array() {
-                    if let Some(t) = arr.first().and_then(|v| v.as_str()) {
-                        chunk_translated.push_str(t);
+        let t_matched = t_parts.len() == chunk_indices.len();
+        let rm_matched = rm_parts
+            .as_ref()
+            .map(|p| p.len() == chunk_indices.len())
+            .unwrap_or(true);
+
+        if t_matched && rm_matched {
+            for (pos, &idx) in chunk_indices.iter().enumerate() {
+                translated_bodies[idx] = t_parts[pos].replace('\n', " ").trim().to_string();
+                if let Some(ref rm_vec) = rm_parts {
+                    let polished = polish_romaji_line(&rm_vec[pos]);
+                    if !polished.is_empty() {
+                        has_any_romaji = true;
+                        romanized_bodies[idx] = Some(polished);
                     }
-                    if let Some(rm) = arr.get(3).and_then(|v| v.as_str()) {
-                        if !rm.trim().is_empty() {
-                            if !chunk_romaji.is_empty() {
-                                chunk_romaji.push('\n');
-                            }
-                            chunk_romaji.push_str(rm.trim());
-                        }
+                }
+            }
+        } else {
+            // Safe fallback: translate line-by-line if a delimiter was unexpectedly altered
+            for &idx in &chunk_indices {
+                let (line_t, line_rm, _) =
+                    query_google_translate(&agent, &parsed[idx].1, target_lang_code)?;
+                translated_bodies[idx] = line_t.replace('\n', " ").trim().to_string();
+                if let Some(rm) = line_rm {
+                    let polished = polish_romaji_line(&rm);
+                    if !polished.is_empty() {
+                        has_any_romaji = true;
+                        romanized_bodies[idx] = Some(polished);
                     }
                 }
             }
         }
-
-        translated_parts.push(chunk_translated);
-        if !chunk_romaji.is_empty() {
-            romanized_parts.push(chunk_romaji);
-        }
     }
 
-    let translated_text = translated_parts.join("\n").trim().to_string();
-    let romanized_text = if romanized_parts.is_empty() {
-        None
+    let translated_text = parsed
+        .iter()
+        .enumerate()
+        .map(|(idx, (prefix, _))| format_line_with_prefix(prefix, &translated_bodies[idx]))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string();
+
+    let romanized_text = if has_any_romaji {
+        Some(
+            parsed
+                .iter()
+                .enumerate()
+                .map(|(idx, (prefix, orig_body))| {
+                    let body = romanized_bodies[idx]
+                        .as_deref()
+                        .unwrap_or(orig_body.as_str());
+                    format_line_with_prefix(prefix, body)
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_string(),
+        )
     } else {
-        Some(romanized_parts.join("\n"))
+        None
     };
 
     Ok(TranslateLyricsResult {
@@ -345,4 +580,64 @@ pub fn translate_lyrics(
         romanized_text,
         detected_source_lang: detected_source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_split_lrc_prefix_preserves_timestamps_and_metadata() {
+        assert_eq!(
+            split_lrc_prefix("[00:13.92] この空の輝き"),
+            ("[00:13.92]".to_string(), "この空の輝き".to_string())
+        );
+        assert_eq!(
+            split_lrc_prefix("[00:18.37]君の胸に届いてる?"),
+            ("[00:18.37]".to_string(), "君の胸に届いてる?".to_string())
+        );
+        assert_eq!(
+            split_lrc_prefix("[00:13.92][01:20.00] Chorus line"),
+            ("[00:13.92][01:20.00]".to_string(), "Chorus line".to_string())
+        );
+        assert_eq!(
+            split_lrc_prefix("[ar:Eir Aoi]"),
+            ("[ar:Eir Aoi]".to_string(), String::new())
+        );
+        assert_eq!(
+            split_lrc_prefix("Plain unsynced line"),
+            (String::new(), "Plain unsynced line".to_string())
+        );
+    }
+
+    #[test]
+    fn test_split_pipe_delimited_handles_spaced_pipes_and_newlines() {
+        let rm = "Kono sora no kagayaki | | | kimi no mune ni todoi teru? | | | Yumemi teta shirabe";
+        assert_eq!(
+            split_pipe_delimited(rm),
+            vec![
+                "Kono sora no kagayaki",
+                "kimi no mune ni todoi teru?",
+                "Yumemi teta shirabe",
+            ]
+        );
+
+        let tr = "Line one\n|||\nLine two\n|||\nLine three";
+        assert_eq!(
+            split_pipe_delimited(tr),
+            vec!["Line one", "Line two", "Line three"]
+        );
+    }
+
+    #[test]
+    fn test_polish_romaji_line_capitalizes_and_cleans_spacing() {
+        assert_eq!(
+            polish_romaji_line("  kimi no   mune ni todoi teru ? "),
+            "Kimi no mune ni todoi teru?"
+        );
+        assert_eq!(
+            format_line_with_prefix("[00:18.37]", &polish_romaji_line("kimi no mune ni todoi teru?")),
+            "[00:18.37] Kimi no mune ni todoi teru?"
+        );
+    }
 }
