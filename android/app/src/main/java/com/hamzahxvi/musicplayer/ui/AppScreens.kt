@@ -387,8 +387,8 @@ fun HamzahxviApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xF2121316))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                            .background(Color(0xCC121316))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,

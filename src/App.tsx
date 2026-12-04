@@ -1049,6 +1049,7 @@ export const App: React.FC = () => {
       <DigitalEqualizerBackdrop
         isPlaying={playback.isPlaying}
         seedKey={playback.currentPath ?? ""}
+        themeId={themeId}
       />
 
       {/* Custom Dark Window Title Bar */}
@@ -1269,6 +1270,7 @@ export const App: React.FC = () => {
       <PlaybackBar
         currentTrack={currentPlayingTrack}
         playback={playback}
+        playlists={playlists}
         onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
         onNext={() => api.nextTrack().catch(console.error)}
         onPrevious={() => api.previousTrack().catch(console.error)}
@@ -1281,6 +1283,10 @@ export const App: React.FC = () => {
           if (currentPlayingTrack) setNowPlayingModalOpen(true);
         }}
         onOpenLyrics={handleOpenLyricsForCurrent}
+        onEditTrackDetails={handleEditTrackDetails}
+        onOpenTrackLyrics={handleOpenTrackLyrics}
+        onAddToPlaylist={handleAddToPlaylist}
+        onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
       />
     </div>
   );

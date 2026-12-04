@@ -700,8 +700,17 @@ fun DigitalEqualizerBackdrop(
         }
     }
 
-    val isLight = AppColors.activePalette.isLight
-    val barTint = if (isLight) Color(0xFF1F242D) else Color(0xFFEDE2CF)
+    val isBrightBg = AppColors.activeTheme == OldMoneyThemeId.WHITE ||
+        AppColors.activeTheme == OldMoneyThemeId.LIGHT_GREY ||
+        AppColors.activeTheme == OldMoneyThemeId.BEIGE ||
+        AppColors.activeTheme == OldMoneyThemeId.KHAKI
+    val barTint = if (isBrightBg) Color(0xFF181C24) else Color(0xFFEDE2CF)
+    val baseAlpha = when {
+        isPlaying && isBrightBg -> 0.28f
+        isPlaying -> 0.26f
+        isBrightBg -> 0.14f
+        else -> 0.11f
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -719,19 +728,19 @@ fun DigitalEqualizerBackdrop(
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
 
-            val padX = 12.dp.toPx()
+            val padX = 10.dp.toPx()
             val usableW = (w - padX * 2f).coerceAtLeast(1f)
             val stepW = usableW / barCount
-            val barW = (stepW * 0.52f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+            val barW = (stepW * 0.58f).coerceIn(3.dp.toPx(), 10.dp.toPx())
             val segH = 3.2.dp.toPx()
-            val segGap = 3.2.dp.toPx()
+            val segGap = 3.0.dp.toPx()
             val segPitch = segH + segGap
-            val corner = CornerRadius(barW * 0.35f, barW * 0.35f)
+            val corner = CornerRadius(barW * 0.3f, barW * 0.3f)
 
             for (i in 0 until barCount) {
                 val ratio = heights[i]
-                val barTotalH = ratio * h * 0.92f
-                val segments = (barTotalH / segPitch).toInt().coerceAtLeast(1)
+                val barTotalH = ratio * h * 0.94f
+                val segments = (barTotalH / segPitch).toInt().coerceAtLeast(2)
                 val x = padX + i * stepW + (stepW - barW) * 0.5f
 
                 for (s in 0 until segments) {
@@ -739,9 +748,8 @@ fun DigitalEqualizerBackdrop(
                     if (y < 0f) break
                     val verticalProgress = 1f - (y / h).coerceIn(0f, 1f)
                     // Smooth fade toward middle screen so it stays minimalist & never hurts legibility
-                    val fade = (1f - verticalProgress * 0.92f).coerceIn(0.04f, 1f)
-                    val baseAlpha = if (isPlaying) 0.16f else 0.08f
-                    val alpha = (baseAlpha * fade * (if (s == segments - 1) 1.25f else 1f)).coerceIn(0.01f, 0.24f)
+                    val fade = (1f - verticalProgress * 0.90f).coerceIn(0.04f, 1f)
+                    val alpha = (baseAlpha * fade * fade * (if (s == segments - 1) 1.25f else 1f)).coerceIn(0.02f, 0.36f)
                     drawRoundRect(
                         color = barTint.copy(alpha = alpha),
                         topLeft = Offset(x, y),

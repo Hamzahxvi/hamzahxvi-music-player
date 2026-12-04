@@ -134,10 +134,10 @@ struct ContentView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
-            .background(Color(hex: 0x121316).opacity(0.95))
+            .background(Color(hex: 0x121316).opacity(0.80))
             .overlay(
                 Capsule()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
             )
             .clipShape(Capsule())
             .shadow(color: Color.black.opacity(0.42), radius: 12, y: 4)
@@ -737,7 +737,7 @@ struct TrackRowView: View {
 
     var body: some View {
         let count = listenCount ?? 0
-        let displayCount = showListenCount || count > 0
+        let displayCount = showListenCount
 
         HStack(spacing: 12) {
             AlbumArtView(
@@ -887,10 +887,10 @@ struct MiniPlayerView: View {
         .padding(.trailing, 12)
         .padding(.top, 8)
         .padding(.bottom, 7)
-        .background(Color(hex: 0x121316).opacity(0.95))
+        .background(Color(hex: 0x121316).opacity(0.80))
         .overlay(
             Capsule()
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
         .clipShape(Capsule())
         .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)

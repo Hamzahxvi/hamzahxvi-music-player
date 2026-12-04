@@ -1,11 +1,22 @@
 import React, { useEffect, useRef } from "react";
+import type { OldMoneyThemeId } from "../lib/theme";
 
 interface DigitalEqualizerBackdropProps {
   isPlaying: boolean;
   seedKey?: string;
+  themeId?: OldMoneyThemeId;
 }
 
 const BAR_COUNT = 34;
+
+function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
+  return (
+    themeId === "white" ||
+    themeId === "light-grey" ||
+    themeId === "beige" ||
+    themeId === "khaki"
+  );
+}
 
 /**
  * Minimalist ambient digital music equalizer positioned behind the bottom dock,
@@ -14,10 +25,13 @@ const BAR_COUNT = 34;
 export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> = ({
   isPlaying,
   seedKey = "",
+  themeId = "black",
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
+  const brightRef = useRef(isBrightTheme(themeId));
+  brightRef.current = isBrightTheme(themeId);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -32,10 +46,10 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
     }
     const phases = Array.from({ length: BAR_COUNT }, (_, i) => ((seed + i * 97) % 628) / 100);
     const speeds = Array.from({ length: BAR_COUNT }, (_, i) => 1.8 + ((seed + i * 37) % 19) * 0.14);
-    const heights = new Float32Array(BAR_COUNT).fill(0.05);
+    const heights = new Float32Array(BAR_COUNT).fill(0.08);
 
     let rafId = 0;
-    let startTime = performance.now();
+    const startTime = performance.now();
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -57,6 +71,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         ctx.clearRect(0, 0, w, h);
         const t = (now - startTime) / 1000;
         const active = playingRef.current;
+        const bright = brightRef.current;
 
         const gap = Math.max(6, w * 0.008);
         const totalGap = gap * (BAR_COUNT + 1);
@@ -65,28 +80,36 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         const segGap = 4;
         const step = segH + segGap;
 
+        const rgb = bright ? "24, 28, 36" : "237, 226, 207";
+        const baseAlpha = active
+          ? bright
+            ? 0.24
+            : 0.21
+          : bright
+            ? 0.11
+            : 0.08;
+
         for (let i = 0; i < BAR_COUNT; i++) {
           const normX = i / (BAR_COUNT - 1);
-          // Subtle architectural bell curve peaking gently toward center
-          const arch = 0.52 + 0.48 * Math.sin(normX * Math.PI);
+          const arch = 0.55 + 0.45 * Math.sin(normX * Math.PI);
           const target = active
             ? arch *
-              (0.24 +
+              (0.28 +
                 0.34 * (0.5 + 0.5 * Math.sin(t * speeds[i] + phases[i])) +
                 0.24 * (0.5 + 0.5 * Math.cos(t * (speeds[i] * 0.65) - i * 0.42)))
-            : 0.045 * arch;
+            : 0.08 * arch;
 
-          heights[i] += (target - heights[i]) * (active ? 0.14 : 0.08);
+          heights[i] += (target - heights[i]) * (active ? 0.16 : 0.09);
 
-          const barHeight = Math.max(segH, heights[i] * h * 0.88);
+          const barHeight = Math.max(segH * 2, heights[i] * h * 0.90);
           const segCount = Math.max(1, Math.floor(barHeight / step));
           const x = gap + i * (barW + gap);
 
           for (let s = 0; s < segCount; s++) {
             const y = h - (s + 1) * step;
-            const verticalFade = Math.max(0.02, 1 - (s * step) / (h * 0.92));
-            const alpha = (active ? 0.14 : 0.055) * verticalFade;
-            ctx.fillStyle = `rgba(237, 226, 207, ${alpha.toFixed(3)})`;
+            const verticalFade = Math.pow(Math.max(0.02, 1 - (s * step) / (h * 0.94)), 1.25);
+            const alpha = baseAlpha * verticalFade;
+            ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.roundRect(x, y, barW, segH, 2);
             ctx.fill();
@@ -108,7 +131,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 bottom-0 h-[48vh] w-full z-[1]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 h-[48vh] w-full z-[15]"
     />
   );
 };

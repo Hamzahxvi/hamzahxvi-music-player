@@ -293,7 +293,7 @@ fun TrackRow(
 ) {
     val haptic = LocalHapticFeedback.current
     val count = listenCount ?: 0
-    val displayCount = showListenCount || count > 0
+    val displayCount = showListenCount
 
     Row(
         modifier = Modifier
@@ -405,6 +405,7 @@ fun ModernSeekBar(
     onScrubPreview: (Long?) -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    isLightSurface: Boolean = false,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
     var isDragging by remember { mutableStateOf(false) }
@@ -414,7 +415,7 @@ fun ModernSeekBar(
         ?: (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
     val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 8.dp else 5.5.dp,
+        targetValue = if (isDragging) 8.5.dp else 6.dp,
         animationSpec = tween(150),
         label = "seekThumbRadius",
     )
@@ -423,6 +424,9 @@ fun ModernSeekBar(
         animationSpec = tween(150),
         label = "seekTrackHeight",
     )
+    val inactiveTrackColor = if (isLightSurface) Color(0xFF181C24).copy(alpha = 0.20f) else Color.White.copy(alpha = 0.18f)
+    val activeTrackColor = if (isLightSurface) Color(0xFF181C24) else Color(0xFFEDE2CF)
+    val thumbColor = if (isLightSurface) Color(0xFF101218) else Color(0xFFF6EFE2)
 
     Box(
         modifier = modifier
@@ -483,7 +487,7 @@ fun ModernSeekBar(
 
             // Subtle background track
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.16f),
+                color = inactiveTrackColor,
                 topLeft = Offset(0f, cy - radius),
                 size = Size(w, trackH),
                 cornerRadius = CornerRadius(radius, radius),
@@ -493,7 +497,7 @@ fun ModernSeekBar(
             val fillW = (w * activeFraction).coerceAtLeast(0f)
             if (fillW > 0f) {
                 drawRoundRect(
-                    color = Color(0xFFEDE2CF),
+                    color = activeTrackColor,
                     topLeft = Offset(0f, cy - radius),
                     size = Size(fillW, trackH),
                     cornerRadius = CornerRadius(radius, radius),
@@ -502,14 +506,14 @@ fun ModernSeekBar(
 
             // Soft glow halo around thumb
             drawCircle(
-                color = Color(0xFFEDE2CF).copy(alpha = if (isDragging) 0.28f else 0.16f),
+                color = activeTrackColor.copy(alpha = if (isDragging) 0.28f else 0.16f),
                 radius = thumbR * 1.9f,
                 center = Offset(thumbX, cy),
             )
 
             // Crisp circular thumb
             drawCircle(
-                color = Color(0xFFF6EFE2),
+                color = thumbColor,
                 radius = thumbR,
                 center = Offset(thumbX, cy),
             )
@@ -544,8 +548,8 @@ fun MiniPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xF2121316))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                .background(Color(0xCC121316))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
                 .clickable(onClick = onClick)
                 .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),

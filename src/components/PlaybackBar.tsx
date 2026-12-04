@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Heart,
   Languages,
+  ListMusic,
   Music2,
   Pause,
+  Pencil,
   Play,
+  Plus,
   Repeat,
   Repeat1,
   Shuffle,
@@ -15,13 +18,14 @@ import {
   VolumeX,
 } from "lucide-react";
 
-import type { PlaybackState, RepeatMode, Track } from "../types/music";
+import type { PlaybackState, Playlist, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
   playback: PlaybackState;
+  playlists: Playlist[];
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -32,11 +36,16 @@ interface PlaybackBarProps {
   onToggleFavourite: (path: string) => void;
   onInspectCurrent: () => void;
   onOpenLyrics: () => void;
+  onEditTrackDetails: (paths: string[]) => void;
+  onOpenTrackLyrics: (path: string) => void;
+  onAddToPlaylist: (playlistId: number, paths: string[]) => void;
+  onCreatePlaylistAndAdd: (name: string, paths: string[]) => void;
 }
 
 export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   currentTrack,
   playback,
+  playlists,
   onTogglePlayPause,
   onNext,
   onPrevious,
@@ -47,11 +56,36 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   onToggleFavourite,
   onInspectCurrent,
   onOpenLyrics,
+  onEditTrackDetails,
+  onOpenTrackLyrics,
+  onAddToPlaylist,
+  onCreatePlaylistAndAdd,
 }) => {
   const [scrubPosMs, setScrubPosMs] = useState<number | null>(null);
   const [livePosMs, setLivePosMs] = useState<number>(playback.positionMs);
   const [liveDurationMs, setLiveDurationMs] = useState<number>(playback.durationMs);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [newPlaylistOpen, setNewPlaylistOpen] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState("");
   const lastNonZeroVolume = useRef<number>(0.85);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => {
+      setContextMenu(null);
+      setNewPlaylistOpen(false);
+      setNewPlaylistName("");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
 
   useEffect(() => {
     setLivePosMs(playback.positionMs);
@@ -100,12 +134,23 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   };
 
   const dockContainerClass =
-    "bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 rounded-2xl shadow-xl shadow-black/55 text-white";
+    "bg-[#0A0C10]/76 backdrop-blur-lg border border-white/12 rounded-2xl shadow-xl shadow-black/50 text-white";
 
   return (
-    <footer className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20">
-      {/* Left Dark Rounded Container: Current Track Info */}
+    <footer className="relative px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20">
+      {/* Left Dark Rounded Container: Current Track Info (Right-click for Edit / Lyrics / Playlist) */}
       <div
+        onContextMenu={(e) => {
+          if (!currentTrack) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setNewPlaylistOpen(false);
+          setNewPlaylistName("");
+          setContextMenu({
+            x: Math.min(e.clientX, window.innerWidth - 245),
+            y: Math.max(16, e.clientY),
+          });
+        }}
         className={`w-[28%] min-w-[205px] h-[68px] px-3 flex items-center gap-3 min-w-0 ${dockContainerClass}`}
       >
         <button
@@ -347,6 +392,110 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           {volumePercent}%
         </span>
       </div>
+
+      {/* Right-Click Context Menu for Currently Playing Song */}
+      {contextMenu && currentTrack && (
+        <div
+          style={{
+            left: contextMenu.x,
+            bottom: Math.max(12, window.innerHeight - contextMenu.y + 6),
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 w-56 py-1.5 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl shadow-black/70 text-xs text-slate-100"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onEditTrackDetails([currentTrack.path]);
+              setContextMenu(null);
+            }}
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5 text-slate-300" />
+            <span>Edit Music Details</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenTrackLyrics(currentTrack.path);
+              setContextMenu(null);
+            }}
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Languages className="w-3.5 h-3.5 text-slate-300" />
+            <span>Multi-Language Lyrics</span>
+          </button>
+
+          <div className="my-1 border-t border-slate-800" />
+          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Add to Playlist
+          </div>
+
+          {playlists.length === 0 ? (
+            <div className="px-3 py-1.5 text-[11px] text-slate-500">
+              No playlists yet
+            </div>
+          ) : (
+            <div className="max-h-40 overflow-y-auto">
+              {playlists.map((pl) => (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => {
+                    onAddToPlaylist(pl.id, [currentTrack.path]);
+                    setContextMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-200 hover:bg-slate-800 truncate transition-colors cursor-pointer"
+                >
+                  <ListMusic className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  <span className="truncate">{pl.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="my-1 border-t border-slate-800" />
+          {newPlaylistOpen ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = newPlaylistName.trim();
+                if (!trimmed) return;
+                onCreatePlaylistAndAdd(trimmed, [currentTrack.path]);
+                setContextMenu(null);
+                setNewPlaylistOpen(false);
+                setNewPlaylistName("");
+              }}
+              className="px-2.5 py-1.5 flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={newPlaylistName}
+                onChange={(e) => setNewPlaylistName(e.target.value)}
+                placeholder="Playlist name..."
+                className="flex-1 min-w-0 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-teal-400"
+              />
+              <button
+                type="submit"
+                className="px-2 py-1 rounded bg-teal-500 text-slate-950 font-semibold hover:bg-teal-400 cursor-pointer"
+              >
+                Add
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNewPlaylistOpen(true)}
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-slate-300" />
+              <span>New Playlist...</span>
+            </button>
+          )}
+        </div>
+      )}
     </footer>
   );
 };

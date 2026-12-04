@@ -423,9 +423,8 @@ export const TrackList: React.FC<TrackListProps> = ({
                     >
                       {track.title}
                     </div>
-                    {(() => {
+                    {sortField === "listens" && (() => {
                       const listens = listenCountByPath.get(track.path) ?? 0;
-                      if (sortField !== "listens" && listens <= 0) return null;
                       return (
                         <div className="text-[11px] font-bold text-teal-300 tabular-nums leading-tight">
                           {listens === 1 ? "1 listen" : `${listens} listens`}

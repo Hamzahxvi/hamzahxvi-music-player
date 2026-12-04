@@ -52,17 +52,11 @@ struct NowPlayingSheet: View {
 
                 Spacer()
 
-                VStack(spacing: 2) {
-                    Text(showLyricsView ? "LYRICS" : "NOW PLAYING")
+                if !showLyricsView {
+                    Text("NOW PLAYING")
                         .font(AppTheme.editorialFont(size: 11, weight: .semibold))
                         .tracking(1.4)
                         .foregroundColor(AppTheme.teal400)
-                    if showLyricsView {
-                        Text(track.title)
-                            .font(AppTheme.editorialFont(size: 13, weight: .medium))
-                            .foregroundColor(AppTheme.slate200)
-                            .lineLimit(1)
-                    }
                 }
 
                 Spacer()
@@ -78,60 +72,53 @@ struct NowPlayingSheet: View {
                     }
 
                     Button {
-                        showLyricsView.toggle()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showLyricsView.toggle()
+                        }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "text.quote")
                                 .font(AppTheme.editorialFont(size: 12))
                             Text("Lyrics")
-                                .font(AppTheme.editorialFont(size: 12, weight: .medium))
+                                .font(AppTheme.editorialFont(size: 12, weight: .semibold))
                         }
                         .foregroundColor(showLyricsView ? AppTheme.teal300 : AppTheme.slate300)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(showLyricsView ? AppTheme.teal500.opacity(0.2) : AppTheme.slate900)
+                        .background(showLyricsView ? AppTheme.teal500.opacity(0.22) : AppTheme.slate900.opacity(0.72))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(showLyricsView ? AppTheme.teal500.opacity(0.5) : AppTheme.slate800, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(showLyricsView ? AppTheme.teal500.opacity(0.55) : AppTheme.slate800, lineWidth: 1)
                         )
-                        .cornerRadius(8)
+                        .cornerRadius(10)
                     }
                 }
             }
             .padding(.top, 8)
 
-            // Main content: Cover Art or Multi-Language Lyrics
+            // Main content: Cover Art + 3-Line Lyrics Preview OR Full Lyrics
             if showLyricsView {
                 lyricsPane
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Spacer(minLength: 8)
-                VStack(spacing: 8) {
-                    AlbumArtView(
-                        url: track.fileURL,
-                        customCoverURL: track.customCoverURL,
-                        size: 280,
-                        cornerRadius: 16,
-                        maxDecodePx: 640
-                    )
-                    Text("Tap cover for lyrics")
-                        .font(AppTheme.editorialFont(size: 11))
-                        .foregroundColor(AppTheme.slate500)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    showLyricsView = true
-                }
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
+                AlbumArtView(
+                    url: track.fileURL,
+                    customCoverURL: track.customCoverURL,
+                    size: 236,
+                    cornerRadius: 22,
+                    maxDecodePx: 640
+                )
+                Spacer(minLength: 4)
 
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
-                            .font(AppTheme.editorialFont(size: 22))
+                            .font(AppTheme.editorialFont(size: 22, weight: .bold))
                             .foregroundColor(AppTheme.slate100)
                             .lineLimit(2)
-                        Text("\(track.artist) · \(track.album)")
-                            .font(AppTheme.editorialFont(size: 13))
+                        Text(track.artist)
+                            .font(AppTheme.editorialFont(size: 14, weight: .medium))
                             .foregroundColor(AppTheme.slate400)
                             .lineLimit(1)
                     }
@@ -140,31 +127,50 @@ struct NowPlayingSheet: View {
                         vm.toggleFavourite(track.relativeKey)
                     } label: {
                         let isFav = vm.favourites.contains(track.relativeKey)
-                        Image(systemName: isFav ? "heart.fill" : "heart")
-                            .font(AppTheme.editorialFont(size: 22))
-                            .foregroundColor(isFav ? AppTheme.teal400 : AppTheme.slate400)
+                        ZStack {
+                            Circle()
+                                .fill(AppTheme.slate900.opacity(0.55))
+                                .overlay(
+                                    Circle().stroke(AppTheme.slate700.opacity(0.85), lineWidth: 1)
+                                )
+                                .frame(width: 42, height: 42)
+                            Image(systemName: isFav ? "heart.fill" : "heart")
+                                .font(AppTheme.editorialFont(size: 18))
+                                .foregroundColor(isFav ? AppTheme.teal400 : AppTheme.slate300)
+                        }
                     }
                 }
+
+                // Compact 3-Line Synced Lyrics Preview Card (Tap to open Full Lyrics)
+                threeLineLyricsPreviewCard
             }
 
-            // Modern Dark Glass Media Control Dock with Sleek Thin Seek Bar
+            // Open, Modern Controls Floating Directly Over the Ambient Digital Equalizer
+            let isLightUi = AppTheme.isLight
+            let primaryCtrlTint: Color = isLightUi ? Color(hex: 0x14171F) : .white
+            let accentCtrlTint: Color = isLightUi ? Color(hex: 0x14171F) : Color(hex: 0xEDE2CF)
+            let mutedCtrlTint: Color = isLightUi ? Color(hex: 0x14171F).opacity(0.45) : Color.white.opacity(0.52)
+            let playBtnBg: Color = isLightUi ? Color(hex: 0x181C24) : Color(hex: 0xEDE2CF)
+            let playBtnIcon: Color = isLightUi ? Color(hex: 0xFAF9F6) : Color(hex: 0x0A0C10)
+
             VStack(spacing: 10) {
                 VStack(spacing: 2) {
                     ModernSeekBar(
                         positionSec: displayPosition,
                         durationSec: max(totalDuration, 1),
+                        isLightSurface: isLightUi,
                         onScrubPreview: { scrubPreviewSec = $0 },
                         onSeek: { vm.player.seek(to: $0) }
                     )
 
                     HStack {
                         Text(formatDuration(displayPosition))
-                            .font(AppTheme.editorialFont(size: 11, weight: .semibold))
-                            .foregroundColor(Color.white.opacity(0.85))
+                            .font(AppTheme.editorialFont(size: 11.5, weight: .semibold))
+                            .foregroundColor(primaryCtrlTint.opacity(0.86))
                         Spacer()
                         Text(formatDuration(totalDuration))
-                            .font(AppTheme.editorialFont(size: 11, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.58))
+                            .font(AppTheme.editorialFont(size: 11.5, weight: .medium))
+                            .foregroundColor(primaryCtrlTint.opacity(0.62))
                     }
                 }
 
@@ -172,51 +178,44 @@ struct NowPlayingSheet: View {
                 HStack {
                     Button { vm.player.toggleShuffle() } label: {
                         Image(systemName: "shuffle")
-                            .font(AppTheme.editorialFont(size: 18))
-                            .foregroundColor(vm.player.shuffleEnabled ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.48))
+                            .font(AppTheme.editorialFont(size: 19))
+                            .foregroundColor(vm.player.shuffleEnabled ? accentCtrlTint : mutedCtrlTint)
                     }
                     Spacer()
                     Button { vm.player.previousTrack() } label: {
                         Image(systemName: "backward.fill")
-                            .font(AppTheme.editorialFont(size: 25))
-                            .foregroundColor(.white)
+                            .font(AppTheme.editorialFont(size: 27))
+                            .foregroundColor(primaryCtrlTint)
                     }
                     Spacer()
                     Button { vm.player.togglePlayPause() } label: {
                         ZStack {
                             Circle()
-                                .fill(Color(hex: 0xEDE2CF))
-                                .frame(width: 58, height: 58)
+                                .fill(playBtnBg)
+                                .frame(width: 62, height: 62)
                             Image(systemName: vm.player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(AppTheme.editorialFont(size: 24))
-                                .foregroundColor(Color(hex: 0x0A0C10))
+                                .font(AppTheme.editorialFont(size: 26))
+                                .foregroundColor(playBtnIcon)
                                 .offset(x: vm.player.isPlaying ? 0 : 2)
                         }
                     }
                     Spacer()
                     Button { vm.player.nextTrack() } label: {
                         Image(systemName: "forward.fill")
-                            .font(AppTheme.editorialFont(size: 25))
-                            .foregroundColor(.white)
+                            .font(AppTheme.editorialFont(size: 27))
+                            .foregroundColor(primaryCtrlTint)
                     }
                     Spacer()
                     Button { vm.player.cycleRepeatMode() } label: {
                         Image(systemName: vm.player.repeatMode == .one ? "repeat.1" : "repeat")
-                            .font(AppTheme.editorialFont(size: 18))
-                            .foregroundColor(vm.player.repeatMode != .off ? Color(hex: 0xEDE2CF) : Color.white.opacity(0.48))
+                            .font(AppTheme.editorialFont(size: 19))
+                            .foregroundColor(vm.player.repeatMode != .off ? accentCtrlTint : mutedCtrlTint)
                     }
                 }
                 .padding(.horizontal, 6)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 15)
-            .background(Color(hex: 0x0C0E13).opacity(0.92))
-            .overlay(
-                RoundedRectangle(cornerRadius: 26)
-                    .stroke(Color.white.opacity(0.13), lineWidth: 1)
-            )
-            .cornerRadius(26)
-            .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
             .padding(.bottom, 10)
         }
         .padding(.horizontal, 20)
@@ -249,18 +248,124 @@ struct NowPlayingSheet: View {
         }
     }
 
-    private var lyricsPane: some View {
-        VStack(spacing: 0) {
-            // Toolbar
-            HStack(spacing: 6) {
-                pillButton("Single", selected: !sideBySide) { sideBySide = false }
-                if vm.currentLyrics.count >= 2 {
-                    pillButton("Side by Side", selected: sideBySide) { sideBySide = true }
-                    if sideBySide {
-                        pillButton(syncScroll ? "Sync On" : "Sync Off", selected: syncScroll) {
-                            syncScroll.toggle()
-                        }
+    private var threeLineLyricsPreviewCard: some View {
+        let isLight = AppTheme.isLight
+        let cardBg: Color = isLight ? Color.white.opacity(0.58) : Color(hex: 0x14151A).opacity(0.55)
+        let cardBorder: Color = isLight ? Color(hex: 0x181C24).opacity(0.22) : Color.white.opacity(0.24)
+        let highlightBg: Color = isLight ? Color(hex: 0x181C24).opacity(0.10) : Color.white.opacity(0.12)
+        let highlightBorder: Color = isLight ? Color(hex: 0x181C24).opacity(0.16) : Color.white.opacity(0.18)
+
+        let activeEntry = vm.currentLyrics.first(where: { $0.language == selectedLang }) ?? vm.currentLyrics.first
+        let content = activeEntry?.content ?? ""
+
+        let linesTriple: (String, String, String) = {
+            guard !content.isEmpty else { return ("", "", "") }
+            if let synced = Self.parseSyncedLyrics(content) {
+                let idx = Self.findActiveLyricIndex(lines: synced, positionSec: displayPosition)
+                let c = idx < 0 ? 0 : idx
+                let p = c > 0 ? (synced[c - 1].text.isEmpty ? "♪" : synced[c - 1].text) : ""
+                let cur = c < synced.count ? (synced[c].text.isEmpty ? "♪" : synced[c].text) : ""
+                let n = (c + 1) < synced.count ? (synced[c + 1].text.isEmpty ? "♪" : synced[c + 1].text) : ""
+                return (p, cur, n)
+            } else {
+                let plain = OnlineLyricsClient.stripTimestamps(content)
+                    .components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                if plain.isEmpty { return ("", "", "") }
+                return (
+                    plain.indices.contains(0) ? plain[0] : "",
+                    plain.indices.contains(1) ? plain[1] : plain[0],
+                    plain.indices.contains(2) ? plain[2] : ""
+                )
+            }
+        }()
+
+        let hasLyrics = !linesTriple.0.isEmpty || !linesTriple.1.isEmpty || !linesTriple.2.isEmpty
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showLyricsView = true
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                if !hasLyrics {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        Image(systemName: "text.quote")
+                            .font(AppTheme.editorialFont(size: 14))
+                            .foregroundColor(AppTheme.slate400)
+                        Text("Tap to view or find lyrics")
+                            .font(AppTheme.editorialFont(size: 13, weight: .medium))
+                            .foregroundColor(AppTheme.slate300)
+                        Spacer()
                     }
+                    .padding(.vertical, 14)
+                } else {
+                    Text(linesTriple.0.isEmpty ? " " : linesTriple.0)
+                        .font(AppTheme.editorialFont(size: 13, weight: .medium))
+                        .foregroundColor(AppTheme.slate400.opacity(0.62))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+
+                    Text(linesTriple.1)
+                        .font(AppTheme.editorialFont(size: 15, weight: .bold))
+                        .foregroundColor(AppTheme.slate100)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(highlightBg)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(highlightBorder, lineWidth: 0.8)
+                        )
+                        .cornerRadius(10)
+
+                    Text(linesTriple.2.isEmpty ? " " : linesTriple.2)
+                        .font(AppTheme.editorialFont(size: 13, weight: .medium))
+                        .foregroundColor(AppTheme.slate300.opacity(0.85))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardBg)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(cardBorder, lineWidth: 1)
+            )
+            .cornerRadius(18)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var lyricsPane: some View {
+        let isLight = AppTheme.isLight
+        let paneBg: Color = isLight ? Color.white.opacity(0.60) : AppTheme.slate900.opacity(0.62)
+        let paneBorder: Color = isLight ? AppTheme.slate800 : Color.white.opacity(0.14)
+
+        return VStack(spacing: 0) {
+            // Song Image + Title + Artist Header above Lyrics
+            HStack(spacing: 12) {
+                AlbumArtView(
+                    url: track.fileURL,
+                    customCoverURL: track.customCoverURL,
+                    size: 50,
+                    cornerRadius: 11,
+                    maxDecodePx: 192
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(AppTheme.editorialFont(size: 15.5, weight: .bold))
+                        .foregroundColor(AppTheme.slate100)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(AppTheme.editorialFont(size: 12.5, weight: .medium))
+                        .foregroundColor(AppTheme.slate400)
+                        .lineLimit(1)
                 }
                 Spacer()
                 pillButton("Find Online", selected: false) {
@@ -268,9 +373,25 @@ struct NowPlayingSheet: View {
                     vm.searchOnlineLyrics(for: track)
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
-            Divider().background(AppTheme.slate800)
+            if vm.currentLyrics.count >= 2 {
+                HStack(spacing: 6) {
+                    pillButton("Single", selected: !sideBySide) { sideBySide = false }
+                    pillButton("Side by Side", selected: sideBySide) { sideBySide = true }
+                    if sideBySide {
+                        pillButton(syncScroll ? "Sync On" : "Sync Off", selected: syncScroll) {
+                            syncScroll.toggle()
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+            }
+
+            Divider().background(paneBorder)
 
             if vm.currentLyrics.isEmpty {
                 VStack(spacing: 8) {
@@ -311,6 +432,9 @@ struct NowPlayingSheet: View {
                                     Button {
                                         vm.player.seek(to: line.timeSec)
                                     } label: {
+                                        let activeHighlightBg: Color = AppTheme.isLight
+                                            ? Color(hex: 0x181C24).opacity(0.09)
+                                            : Color.white.opacity(0.11)
                                         Text(line.text.isEmpty ? "♪" : line.text)
                                             .font(AppTheme.editorialFont(
                                                 size: isCurrentLine ? 18 : 14.5,
@@ -318,14 +442,14 @@ struct NowPlayingSheet: View {
                                             ))
                                             .foregroundColor(
                                                 isCurrentLine
-                                                    ? .white
-                                                    : (isPastLine ? AppTheme.slate400.opacity(0.48) : AppTheme.slate300.opacity(0.78))
+                                                    ? AppTheme.slate100
+                                                    : (isPastLine ? AppTheme.slate400.opacity(0.50) : AppTheme.slate300.opacity(0.80))
                                             )
                                             .multilineTextAlignment(.leading)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(.horizontal, 10)
-                                            .padding(.vertical, 6)
-                                            .background(isCurrentLine ? Color.white.opacity(0.08) : Color.clear)
+                                            .padding(.vertical, 7)
+                                            .background(isCurrentLine ? activeHighlightBg : Color.clear)
                                             .cornerRadius(10)
                                     }
                                     .buttonStyle(.plain)
@@ -401,12 +525,12 @@ struct NowPlayingSheet: View {
                 }
             }
         }
-        .background(AppTheme.slate900)
+        .background(paneBg)
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.slate800, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(paneBorder, lineWidth: 1)
         )
-        .cornerRadius(14)
+        .cornerRadius(20)
     }
 
     private func pillButton(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {

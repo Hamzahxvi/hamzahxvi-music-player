@@ -156,31 +156,28 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(
+                onClick = {
+                    if (showLyricsView) showLyricsView = false else onClose()
+                },
+            ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Minimize player",
+                    contentDescription = if (showLyricsView) "Back to Now Playing" else "Minimize player",
                     tint = AppColors.Slate200,
                 )
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            if (!showLyricsView) {
                 Text(
-                    text = if (showLyricsView) "LYRICS" else "NOW PLAYING",
+                    text = "NOW PLAYING",
                     color = AppColors.Teal400,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.5.sp,
                 )
-                if (showLyricsView) {
-                    Text(
-                        text = track.title,
-                        color = AppColors.Slate200,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -195,12 +192,12 @@ fun NowPlayingScreen(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (showLyricsView) AppColors.Teal500.copy(alpha = 0.2f) else AppColors.Slate900)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (showLyricsView) AppColors.Teal500.copy(alpha = 0.22f) else AppColors.Slate900.copy(alpha = 0.72f))
                         .border(
                             1.dp,
-                            if (showLyricsView) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
-                            RoundedCornerShape(8.dp),
+                            if (showLyricsView) AppColors.Teal500.copy(alpha = 0.55f) else AppColors.Slate800,
+                            RoundedCornerShape(10.dp),
                         )
                         .clickable { showLyricsView = !showLyricsView }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -210,20 +207,20 @@ fun NowPlayingScreen(
                             imageVector = Icons.Default.Lyrics,
                             contentDescription = "Toggle Lyrics",
                             tint = if (showLyricsView) AppColors.Teal300 else AppColors.Slate400,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                         Text(
                             text = "Lyrics",
                             color = if (showLyricsView) AppColors.Teal300 else AppColors.Slate300,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         AnimatedContent(
             targetState = showLyricsView,
@@ -233,6 +230,7 @@ fun NowPlayingScreen(
         ) { lyricsVisible ->
         if (lyricsVisible) {
             MultiLanguageLyricsPane(
+                track = track,
                 lyrics = lyrics,
                 positionMs = displayPos,
                 onSeek = onSeek,
@@ -253,35 +251,28 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            val activeLyricEntry = remember(lyrics, selectedLang) {
+                lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
+            }
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.SpaceEvenly,
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { showLyricsView = true },
-                ) {
-                    AlbumArtBox(
-                        contentUri = track.contentUri,
-                        customCoverPath = track.customCoverPath,
-                        size = 270.dp,
-                        cornerRadius = 16.dp,
-                        maxDecodePx = 640,
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Tap cover for lyrics",
-                    color = AppColors.Slate500,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable { showLyricsView = true },
+                // Song Cover Image
+                AlbumArtBox(
+                    contentUri = track.contentUri,
+                    customCoverPath = track.customCoverPath,
+                    size = 236.dp,
+                    cornerRadius = 22.dp,
+                    maxDecodePx = 640,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+
+                // Song Title + Artist + Circular Outlined Favourite Heart
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -289,41 +280,62 @@ fun NowPlayingScreen(
                             color = AppColors.Slate100,
                             fontSize = 22.sp,
                             fontFamily = EditorialSerif,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "${track.artist} · ${track.album}",
+                            text = track.artist,
                             color = AppColors.Slate400,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = onToggleFavourite) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.Slate900.copy(alpha = 0.55f))
+                            .border(1.dp, AppColors.Slate700.copy(alpha = 0.85f), CircleShape)
+                            .clickable(onClick = onToggleFavourite),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Favourite",
-                            tint = if (isFavourite) AppColors.Teal400 else AppColors.Slate400,
+                            tint = if (isFavourite) AppColors.Teal400 else AppColors.Slate300,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
+
+                // Compact 3-Line Synced Lyrics Preview Card (Tap to open Full Lyrics)
+                CompactThreeLineLyricsCard(
+                    lyricContent = activeLyricEntry?.content,
+                    positionMs = displayPos,
+                    onClick = { showLyricsView = true },
+                )
             }
         }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Modern Dark Glass Media Control Dock with Sleek Thin Seek Bar
+        // Open, Modern Controls Floating Directly Over the Ambient Digital Equalizer
+        val isLightUi = AppColors.IsLight
+        val primaryCtrlTint = if (isLightUi) Color(0xFF14171F) else Color.White
+        val accentCtrlTint = if (isLightUi) Color(0xFF14171F) else Color(0xFFEDE2CF)
+        val mutedCtrlTint = if (isLightUi) Color(0xFF14171F).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.52f)
+        val playBtnBg = if (isLightUi) Color(0xFF181C24) else Color(0xFFEDE2CF)
+        val playBtnIcon = if (isLightUi) Color(0xFFFAF9F6) else Color(0xFF0A0C10)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xEB0C0E13))
-                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(26.dp))
-                .padding(horizontal = 18.dp, vertical = 15.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             ModernSeekBar(
@@ -331,68 +343,69 @@ fun NowPlayingScreen(
                 durationMs = totalMs,
                 onScrubPreview = { scrubPreviewMs = it },
                 onSeek = onSeek,
+                isLightSurface = isLightUi,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatDuration(displayPos), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(formatDuration(totalMs), color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(formatDuration(displayPos), color = primaryCtrlTint.copy(alpha = 0.86f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(formatDuration(totalMs), color = primaryCtrlTint.copy(alpha = 0.62f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(42.dp)) {
+                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(44.dp)) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (shuffleEnabled) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.48f),
-                        modifier = Modifier.size(21.dp),
+                        tint = if (shuffleEnabled) accentCtrlTint else mutedCtrlTint,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onPrevious, modifier = Modifier.size(50.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "Previous",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        tint = primaryCtrlTint,
+                        modifier = Modifier.size(32.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(62.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFEDE2CF))
+                        .background(playBtnBg)
                         .clickable(onClick = onTogglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color(0xFF0A0C10),
-                        modifier = Modifier.size(30.dp),
+                        tint = playBtnIcon,
+                        modifier = Modifier.size(32.dp),
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(50.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        tint = primaryCtrlTint,
+                        modifier = Modifier.size(32.dp),
                     )
                 }
-                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(42.dp)) {
+                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
                     Icon(
                         imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         contentDescription = "Repeat",
-                        tint = if (repeatMode != RepeatMode.OFF) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.48f),
-                        modifier = Modifier.size(21.dp),
+                        tint = if (repeatMode != RepeatMode.OFF) accentCtrlTint else mutedCtrlTint,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -544,7 +557,132 @@ private fun findActiveLyricIndex(lines: List<SyncedLyricLine>, positionMs: Long)
 }
 
 @Composable
+private fun CompactThreeLineLyricsCard(
+    lyricContent: String?,
+    positionMs: Long,
+    onClick: () -> Unit,
+) {
+    val isLight = AppColors.IsLight
+    val cardBg = if (isLight) Color.White.copy(alpha = 0.56f) else Color(0x8814151A)
+    val cardBorder = if (isLight) Color(0xFF181C24).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.24f)
+    val highlightBg = if (isLight) Color(0xFF181C24).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.12f)
+    val highlightBorder = if (isLight) Color(0xFF181C24).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f)
+
+    val syncedLines = remember(lyricContent) {
+        lyricContent?.let { parseSyncedLyrics(it) }
+    }
+    val plainLines = remember(lyricContent) {
+        if (lyricContent.isNullOrBlank()) {
+            emptyList()
+        } else {
+            OnlineLyricsClient.stripTimestamps(lyricContent)
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        }
+    }
+
+    val (prevLine, currLine, nextLine) = remember(syncedLines, plainLines, positionMs) {
+        if (syncedLines != null) {
+            val activeIdx = findActiveLyricIndex(syncedLines, positionMs)
+            val centerIdx = if (activeIdx < 0) 0 else activeIdx
+            val prev = if (centerIdx > 0) syncedLines[centerIdx - 1].text.ifBlank { "♪" } else ""
+            val curr = syncedLines.getOrNull(centerIdx)?.text?.ifBlank { "♪" } ?: ""
+            val next = syncedLines.getOrNull(centerIdx + 1)?.text?.ifBlank { "♪" } ?: ""
+            Triple(prev, curr, next)
+        } else if (plainLines.isNotEmpty()) {
+            Triple(
+                plainLines.getOrNull(0) ?: "",
+                plainLines.getOrNull(1) ?: plainLines.getOrNull(0) ?: "",
+                plainLines.getOrNull(2) ?: "",
+            )
+        } else {
+            Triple("", "", "")
+        }
+    }
+
+    val hasLyrics = currLine.isNotEmpty() || prevLine.isNotEmpty() || nextLine.isNotEmpty()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (!hasLyrics) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lyrics,
+                    contentDescription = null,
+                    tint = AppColors.Slate400,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Tap to view or find lyrics",
+                    color = AppColors.Slate300,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        } else {
+            // Line 1: Previous lyric line (dimmed)
+            Text(
+                text = prevLine.ifEmpty { " " },
+                color = AppColors.Slate400.copy(alpha = 0.62f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+
+            // Line 2: Active lyric line (highlighted pill + bold)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(highlightBg)
+                    .border(0.8.dp, highlightBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = currLine,
+                    color = AppColors.Slate100,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            // Line 3: Next lyric line
+            Text(
+                text = nextLine.ifEmpty { " " },
+                color = AppColors.Slate300.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun MultiLanguageLyricsPane(
+    track: Track,
     lyrics: List<LyricEntry>,
     positionMs: Long,
     onSeek: (Long) -> Unit,
@@ -561,45 +699,51 @@ private fun MultiLanguageLyricsPane(
     onFindOnlineLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isLight = AppColors.IsLight
+    val paneBg = if (isLight) Color.White.copy(alpha = 0.60f) else AppColors.Slate900.copy(alpha = 0.62f)
+    val paneBorder = if (isLight) AppColors.Slate800 else Color.White.copy(alpha = 0.14f)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.Slate900)
-            .border(1.dp, AppColors.Slate800, RoundedCornerShape(14.dp)),
+            .clip(RoundedCornerShape(20.dp))
+            .background(paneBg)
+            .border(1.dp, paneBorder, RoundedCornerShape(20.dp)),
     ) {
-        // Lyrics Toolbar
+        // Song Image + Title + Artist Header above Lyrics
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                ModePill(
-                    label = "Single",
-                    selected = !sideBySide,
-                    onClick = { onToggleSideBySide(false) },
+            AlbumArtBox(
+                contentUri = track.contentUri,
+                customCoverPath = track.customCoverPath,
+                size = 50.dp,
+                cornerRadius = 11.dp,
+                maxDecodePx = 192,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    color = AppColors.Slate100,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (lyrics.size >= 2) {
-                    ModePill(
-                        label = "Side by Side",
-                        selected = sideBySide,
-                        icon = Icons.Default.ViewColumn,
-                        onClick = { onToggleSideBySide(true) },
-                    )
-                }
-                if (sideBySide && lyrics.size >= 2) {
-                    ModePill(
-                        label = "Sync",
-                        selected = syncScroll,
-                        icon = if (syncScroll) Icons.Default.Link else Icons.Default.LinkOff,
-                        onClick = onToggleSyncScroll,
-                    )
-                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = track.artist,
+                    color = AppColors.Slate400,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-
             ModePill(
                 label = "Find Online",
                 selected = false,
@@ -608,7 +752,38 @@ private fun MultiLanguageLyricsPane(
             )
         }
 
-        HorizontalDivider(color = AppColors.Slate800)
+        // Secondary Toolbar only when multi-language options exist
+        if (lyrics.size >= 2) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ModePill(
+                    label = "Single",
+                    selected = !sideBySide,
+                    onClick = { onToggleSideBySide(false) },
+                )
+                ModePill(
+                    label = "Side by Side",
+                    selected = sideBySide,
+                    icon = Icons.Default.ViewColumn,
+                    onClick = { onToggleSideBySide(true) },
+                )
+                if (sideBySide) {
+                    ModePill(
+                        label = "Sync",
+                        selected = syncScroll,
+                        icon = if (syncScroll) Icons.Default.Link else Icons.Default.LinkOff,
+                        onClick = onToggleSyncScroll,
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = paneBorder)
 
         if (lyrics.isEmpty()) {
             Box(
@@ -682,22 +857,27 @@ private fun MultiLanguageLyricsPane(
                     itemsIndexed(syncedLines) { idx, line ->
                         val isCurrentLine = idx == activeIdx
                         val isPastLine = activeIdx >= 0 && idx < activeIdx
+                        val activeHighlightBg = if (AppColors.IsLight) {
+                            Color(0xFF181C24).copy(alpha = 0.09f)
+                        } else {
+                            Color.White.copy(alpha = 0.11f)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isCurrentLine) Color.White.copy(alpha = 0.08f) else Color.Transparent,
+                                    if (isCurrentLine) activeHighlightBg else Color.Transparent,
                                 )
                                 .clickable { onSeek(line.timeMs) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                         ) {
                             Text(
                                 text = line.text.ifBlank { "♪" },
                                 color = when {
-                                    isCurrentLine -> Color.White
-                                    isPastLine -> AppColors.Slate400.copy(alpha = 0.48f)
-                                    else -> AppColors.Slate300.copy(alpha = 0.78f)
+                                    isCurrentLine -> AppColors.Slate100
+                                    isPastLine -> AppColors.Slate400.copy(alpha = 0.50f)
+                                    else -> AppColors.Slate300.copy(alpha = 0.80f)
                                 },
                                 fontSize = if (isCurrentLine) 18.sp else 14.5.sp,
                                 fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Medium,

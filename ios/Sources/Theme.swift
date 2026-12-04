@@ -795,7 +795,13 @@ struct DigitalEqualizerBackdrop: View {
     }
 
     var body: some View {
-        let tint: Color = AppTheme.isLight ? Color(hex: 0x1F242D) : Color(hex: 0xEDE2CF)
+        let theme = AppTheme.currentTheme
+        let isBrightBg = theme == .white || theme == .lightGrey || theme == .beige || theme == .khaki
+        let tint: Color = isBrightBg ? Color(hex: 0x181C24) : Color(hex: 0xEDE2CF)
+        let baseAlpha: Double = isPlaying
+            ? (isBrightBg ? 0.28 : 0.26)
+            : (isBrightBg ? 0.14 : 0.11)
+
         GeometryReader { geo in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -806,14 +812,14 @@ struct DigitalEqualizerBackdrop: View {
                         let h = size.height
                         guard w > 0, h > 0 else { return }
 
-                        let padX: CGFloat = 12
+                        let padX: CGFloat = 10
                         let usableW = max(1, w - padX * 2)
                         let stepW = usableW / CGFloat(barCount)
-                        let barW = min(max(stepW * 0.52, 3), 10)
+                        let barW = min(max(stepW * 0.58, 3), 10)
                         let segH: CGFloat = 3.2
-                        let segGap: CGFloat = 3.2
+                        let segGap: CGFloat = 3.0
                         let segPitch = segH + segGap
-                        let radius = barW * 0.35
+                        let radius = barW * 0.30
 
                         for i in 0..<barCount {
                             let nx = Double(i) / Double(max(1, barCount - 1))
@@ -825,23 +831,22 @@ struct DigitalEqualizerBackdrop: View {
                                 let w2 = sin(phase * 2.35 - Double(i) * 0.43 + seedOffset * 1.7) * 0.5 + 0.5
                                 let w3 = abs(sin(phase * 0.8 + Double(i) * 1.15))
                                 let raw = (w1 * 0.46 + w2 * 0.34 + w3 * 0.20) * centerBias
-                                ratio = min(max(0.08 + raw * 0.78, 0.06), 0.90)
+                                ratio = min(max(0.10 + raw * 0.80, 0.08), 0.92)
                             } else {
                                 let idle = sin(t * 0.45 + Double(i) * 0.45) * 0.5 + 0.5
-                                ratio = 0.04 + idle * 0.04 * centerBias
+                                ratio = 0.06 + idle * 0.04 * centerBias
                             }
 
-                            let barTotalH = CGFloat(ratio) * h * 0.92
-                            let segments = max(1, Int(barTotalH / segPitch))
+                            let barTotalH = CGFloat(ratio) * h * 0.94
+                            let segments = max(2, Int(barTotalH / segPitch))
                             let x = padX + CGFloat(i) * stepW + (stepW - barW) * 0.5
 
                             for s in 0..<segments {
                                 let y = h - CGFloat(s + 1) * segPitch
                                 if y < 0 { break }
                                 let verticalProgress = 1.0 - min(max(Double(y / h), 0), 1)
-                                let fade = min(max(1.0 - verticalProgress * 0.92, 0.04), 1.0)
-                                let baseAlpha = isPlaying ? 0.16 : 0.08
-                                let alpha = min(max(baseAlpha * fade * (s == segments - 1 ? 1.25 : 1.0), 0.01), 0.24)
+                                let fade = min(max(1.0 - verticalProgress * 0.90, 0.04), 1.0)
+                                let alpha = min(max(baseAlpha * fade * fade * (s == segments - 1 ? 1.25 : 1.0), 0.02), 0.36)
                                 let rect = CGRect(x: x, y: y, width: barW, height: segH)
                                 context.fill(
                                     Path(roundedRect: rect, cornerRadius: radius),
@@ -863,6 +868,7 @@ struct DigitalEqualizerBackdrop: View {
 struct ModernSeekBar: View {
     let positionSec: Double
     let durationSec: Double
+    var isLightSurface: Bool = false
     var onScrubPreview: ((Double?) -> Void)? = nil
     let onSeek: (Double) -> Void
 
@@ -876,29 +882,33 @@ struct ModernSeekBar: View {
     }
 
     var body: some View {
+        let inactiveColor = isLightSurface ? Color(hex: 0x181C24).opacity(0.20) : Color.white.opacity(0.18)
+        let activeColor = isLightSurface ? Color(hex: 0x181C24) : Color(hex: 0xEDE2CF)
+        let thumbColor = isLightSurface ? Color(hex: 0x101218) : Color(hex: 0xF6EFE2)
+
         GeometryReader { geo in
             let w = max(geo.size.width, 1)
             let trackH: CGFloat = isDragging ? 5.0 : 3.5
-            let thumbR: CGFloat = isDragging ? 8.0 : 5.5
+            let thumbR: CGFloat = isDragging ? 8.5 : 6.0
             let fillW = w * CGFloat(activeFraction)
             let thumbX = min(max(fillW, thumbR), max(w - thumbR, thumbR))
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.16))
+                    .fill(inactiveColor)
                     .frame(height: trackH)
 
                 Capsule()
-                    .fill(Color(hex: 0xEDE2CF))
+                    .fill(activeColor)
                     .frame(width: max(0, fillW), height: trackH)
 
                 Circle()
-                    .fill(Color(hex: 0xEDE2CF).opacity(isDragging ? 0.28 : 0.16))
+                    .fill(activeColor.opacity(isDragging ? 0.28 : 0.16))
                     .frame(width: thumbR * 3.6, height: thumbR * 3.6)
                     .position(x: thumbX, y: geo.size.height * 0.5)
 
                 Circle()
-                    .fill(Color(hex: 0xF6EFE2))
+                    .fill(thumbColor)
                     .frame(width: thumbR * 2, height: thumbR * 2)
                     .position(x: thumbX, y: geo.size.height * 0.5)
             }
