@@ -58,7 +58,13 @@ fn scan_and_persist_folder(state: &AppState, folder_root: &str) -> Result<(), St
 fn resolve_download_folder(state: &AppState) -> Result<String, String> {
     let db = state.db.lock().map_err(|_| "DB lock poisoned")?;
     if let Some(saved) = db.get_setting(SETTING_DOWNLOAD_FOLDER)? {
-        if !saved.trim().is_empty() {
+        let trimmed = saved.trim();
+        let is_legacy_default = trimmed
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_ascii_lowercase()
+            .ends_with("\\hamzah downloads");
+        if !trimmed.is_empty() && !is_legacy_default {
             return Ok(saved);
         }
     }
@@ -1056,8 +1062,7 @@ pub fn run() {
 
             let default_download_folder = app
                 .path()
-                .audio_dir()
-                .map(|d| d.join("Hamzah Downloads"))
+                .download_dir()
                 .unwrap_or_else(|_| app_data_dir.join("downloads"));
 
             let db = Database::open(&db_path).expect("Failed to open library database");

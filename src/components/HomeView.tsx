@@ -1,4 +1,5 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
@@ -531,97 +532,99 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Share Recap Poster Preview Modal (My Top Songs · My Top Artists · Summary) */}
-      {shareModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShareModalOpen(false)}
-        >
+      {/* Share Recap Poster Preview Modal (True Centered Popup Portal) */}
+      {shareModalOpen &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+            className="fixed inset-0 z-[100] bg-black/78 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setShareModalOpen(false)}
           >
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">Share Listening Recap</h3>
-              <button
-                type="button"
-                onClick={() => setShareModalOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-slate-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-pop-in w-full max-w-lg rounded-2xl bg-[#101218] border border-slate-700/80 shadow-2xl shadow-black/80 overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+                <h3 className="text-sm font-semibold text-white">Share Listening Recap</h3>
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            {/* 3 Recap Card Tabs */}
-            <div className="px-4 pt-3 pb-2 border-b border-slate-800/70 flex items-center gap-1.5 bg-slate-950/40">
-              {RECAP_CARD_OPTIONS.map((opt) => {
-                const active = selectedCard === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => void renderCardPreview(opt.id)}
-                    className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? "bg-teal-500 text-slate-950 font-semibold"
-                        : "bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+              {/* 3 Recap Card Tabs */}
+              <div className="px-5 pt-3 pb-2.5 border-b border-slate-800/80 flex items-center gap-2 bg-[#0c0e13] shrink-0">
+                {RECAP_CARD_OPTIONS.map((opt) => {
+                  const active = selectedCard === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => void renderCardPreview(opt.id)}
+                      className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#EDE2CF] text-[#0A0C10] no-text-shadow font-semibold"
+                          : "bg-slate-900 text-slate-200 border border-slate-800 hover:border-slate-700"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="p-4 flex-1 overflow-y-auto flex items-center justify-center bg-slate-950/60">
-              {rendering || !sharePreviewUrl ? (
-                <p className="text-xs text-slate-400 py-16">Rendering recap poster...</p>
-              ) : (
-                <img
-                  src={sharePreviewUrl}
-                  alt="Listening Recap"
-                  className="max-h-[54vh] rounded-xl border border-slate-800 shadow-xl"
-                />
-              )}
-            </div>
+              <div className="p-4 flex-1 min-h-0 overflow-y-auto flex items-center justify-center bg-[#0a0c10]">
+                {rendering || !sharePreviewUrl ? (
+                  <p className="text-xs text-slate-300 py-16">Rendering recap poster...</p>
+                ) : (
+                  <img
+                    src={sharePreviewUrl}
+                    alt="Listening Recap"
+                    className="max-h-[54vh] rounded-xl border border-slate-800 shadow-xl"
+                  />
+                )}
+              </div>
 
-            {/* Caption preview & copy */}
-            <div className="px-4 py-2.5 border-t border-slate-800/70 bg-slate-950/40 flex items-center gap-2">
-              <p className="flex-1 text-[11px] text-slate-400 truncate" title={RECAP_SHARE_CAPTION}>
-                {RECAP_SHARE_CAPTION}
-              </p>
-              <button
-                type="button"
-                onClick={handleCopyCaption}
-                className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 border border-slate-800 text-teal-300 shrink-0 cursor-pointer"
-              >
-                {copiedCaption ? "Copied Caption" : "Copy Caption"}
-              </button>
-            </div>
+              {/* Caption preview & copy */}
+              <div className="px-4 py-2.5 border-t border-slate-800 bg-[#0c0e13] flex items-center gap-2 shrink-0">
+                <p className="flex-1 text-[11px] text-slate-300 truncate" title={RECAP_SHARE_CAPTION}>
+                  {RECAP_SHARE_CAPTION}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyCaption}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[#EDE2CF] shrink-0 cursor-pointer"
+                >
+                  {copiedCaption ? "Copied Caption" : "Copy Caption"}
+                </button>
+              </div>
 
-            <div className="px-4 py-3 border-t border-slate-800 flex items-center gap-2">
-              <button
-                type="button"
-                disabled={!shareBlob}
-                onClick={handleCopyRecap}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#25D366] hover:bg-[#22c55e] text-[#08120c] transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {copiedNotice ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedNotice ? "Copied! Paste into WhatsApp" : "Copy Image for WhatsApp"}</span>
-              </button>
-              <button
-                type="button"
-                disabled={!sharePreviewUrl}
-                onClick={handleDownloadRecap}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Save PNG</span>
-              </button>
+              <div className="px-4 py-3 border-t border-slate-800 bg-[#101218] flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={!shareBlob}
+                  onClick={handleCopyRecap}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#25D366] hover:bg-[#22c55e] text-[#08120c] no-text-shadow transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {copiedNotice ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedNotice ? "Copied! Paste into WhatsApp" : "Copy Image for WhatsApp"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!sharePreviewUrl}
+                  onClick={handleDownloadRecap}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Save PNG</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

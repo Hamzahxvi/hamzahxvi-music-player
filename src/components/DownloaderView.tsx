@@ -14,7 +14,6 @@ import {
   Loader2,
   Music2,
   Play,
-  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -69,15 +68,12 @@ interface DownloaderViewProps {
   onCreatePlaylistAndAdd: (name: string, paths: string[]) => Promise<void>;
   onMoveTrack: (trackPath: string, destFolder: string) => Promise<void>;
   onDeleteTrack: (trackPath: string) => Promise<void>;
+  initialSearchQuery?: string | null;
+  onInitialSearchConsumed?: () => void;
 }
 
-const MP3_QUALITIES = [
-  { value: "best", label: "Best MP3 (V0)" },
-  { value: "320k", label: "320 kbps MP3" },
-  { value: "256k", label: "256 kbps MP3" },
-  { value: "192k", label: "192 kbps MP3" },
-  { value: "128k", label: "128 kbps MP3" },
-];
+const DEFAULT_QUALITY = "best";
+let autoUpdatedYtDlpOnce = false;
 
 export const DownloaderView: React.FC<DownloaderViewProps> = ({
   status,
@@ -103,9 +99,10 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
   onCreatePlaylistAndAdd,
   onMoveTrack,
   onDeleteTrack,
+  initialSearchQuery,
+  onInitialSearchConsumed,
 }) => {
   const [urlInput, setUrlInput] = useState("");
-  const [quality, setQuality] = useState("best");
   const [allowPlaylist, setAllowPlaylist] = useState(false);
   const [avoidMvLiveCover, setAvoidMvLiveCover] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -113,7 +110,6 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
   const [searchModal, setSearchModal] = useState<SongSearchResponse | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
-  const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
   const [notice, setNotice] = useState<{ type: "info" | "error"; text: string } | null>(
     null
   );
@@ -180,9 +176,58 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
   const isSongSearchMode = parsedLines.length > 0 && !isUrlInput;
 
   const toolsReady = Boolean(status?.ytDlpInstalled && status?.ffmpegInstalled);
-  const hasFinishedJobs = jobs.some(
-    (j) => j.status === "completed" || j.status === "failed"
+
+  // Only display active/pending/failed queue items (completed jobs auto-clear)
+  const visibleQueueJobs = useMemo(
+    () => jobs.filter((j) => j.status !== "completed"),
+    [jobs]
   );
+  const hasFailedJobs = visibleQueueJobs.some((j) => j.status === "failed");
+
+  // Automatically clear completed jobs from backend queue once finished
+  useEffect(() => {
+    const hasCompleted = jobs.some((j) => j.status === "completed");
+    if (hasCompleted) {
+      onClearFinishedJobs().catch(() => {});
+    }
+  }, [jobs, onClearFinishedJobs]);
+
+  // Silently update yt-dlp in the background once per session when opening Song Downloader
+  useEffect(() => {
+    if (!status?.ytDlpInstalled || autoUpdatedYtDlpOnce) return;
+    autoUpdatedYtDlpOnce = true;
+    onUpdateYtDlp().catch(() => {});
+  }, [status?.ytDlpInstalled, onUpdateYtDlp]);
+
+  const runSongSearch = async (query: string) => {
+    const clean = query.trim();
+    if (!clean || !toolsReady) return;
+    setNotice(null);
+    setSearchingSong(true);
+    try {
+      const res = await api.searchSongsForDownload(clean, avoidMvLiveCover);
+      setSearchModal(res);
+      setSelectedCandidateId(res.candidates[0]?.id ?? null);
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSearchingSong(false);
+    }
+  };
+
+  // Pre-fill and auto-search when navigated from an empty library search suggestion
+  useEffect(() => {
+    const q = initialSearchQuery?.trim();
+    if (!q) return;
+    setUrlInput(q);
+    onInitialSearchConsumed?.();
+    if (toolsReady) {
+      void runSongSearch(q);
+    }
+  }, [initialSearchQuery, toolsReady]);
 
   const handleDownloadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,27 +236,14 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
 
     // Song name search mode -> show confirmation popup with filtered studio results
     if (isSongSearchMode) {
-      const query = parsedLines.join(" ");
-      setSearchingSong(true);
-      try {
-        const res = await api.searchSongsForDownload(query, avoidMvLiveCover);
-        setSearchModal(res);
-        setSelectedCandidateId(res.candidates[0]?.id ?? null);
-      } catch (err) {
-        setNotice({
-          type: "error",
-          text: err instanceof Error ? err.message : String(err),
-        });
-      } finally {
-        setSearchingSong(false);
-      }
+      await runSongSearch(parsedLines.join(" "));
       return;
     }
 
-    // Direct URL(s) download mode
+    // Direct URL(s) download mode (always best quality)
     setSubmitting(true);
     try {
-      await onEnqueueDownloads(parsedLines, quality, allowPlaylist);
+      await onEnqueueDownloads(parsedLines, DEFAULT_QUALITY, allowPlaylist);
       setUrlInput("");
     } catch (err) {
       setNotice({
@@ -227,7 +259,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
     setSubmitting(true);
     setNotice(null);
     try {
-      await onEnqueueDownloads([candidate.url], quality, false);
+      await onEnqueueDownloads([candidate.url], DEFAULT_QUALITY, false);
       setSearchModal(null);
       setSelectedCandidateId(null);
       setUrlInput("");
@@ -242,7 +274,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
   };
 
   const handlePickDownloadFolder = async () => {
-    const picked = await pickMusicFolder("Select MP3 Downloads Folder");
+    const picked = await pickMusicFolder("Select Downloads Folder");
     if (!picked) return;
     try {
       await onChangeDownloadFolder(picked);
@@ -260,7 +292,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
     setNotice(null);
     try {
       await onInstallTools();
-      setNotice({ type: "info", text: "yt-dlp and ffmpeg installed successfully." });
+      setNotice({ type: "info", text: "Downloader tools installed successfully." });
     } catch (err) {
       setNotice({
         type: "error",
@@ -268,22 +300,6 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
       });
     } finally {
       setInstalling(false);
-    }
-  };
-
-  const handleUpdate = async () => {
-    setUpdatingYtDlp(true);
-    setNotice(null);
-    try {
-      const msg = await onUpdateYtDlp();
-      setNotice({ type: "info", text: msg });
-    } catch (err) {
-      setNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setUpdatingYtDlp(false);
     }
   };
 
@@ -317,66 +333,30 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-slate-950">
-      {/* Tools & Folder Status Card */}
+      {/* Song Downloader Header & Folder Card */}
       <div className="rounded-lg bg-slate-900/75 border border-slate-800/90 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-200">MP3 Audio Downloader</span>
-            <span className="px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/30 text-[11px] font-medium">
-              MP3 Only
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded text-[11px] border ${
-                status?.ytDlpInstalled
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                  : "bg-amber-500/10 text-amber-300 border-amber-500/30"
-              }`}
-            >
-              yt-dlp {status?.ytDlpInstalled ? status.ytDlpVersion ?? "ready" : "missing"}
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded text-[11px] border ${
-                status?.ffmpegInstalled
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                  : "bg-amber-500/10 text-amber-300 border-amber-500/30"
-              }`}
-            >
-              ffmpeg {status?.ffmpegInstalled ? "ready" : "missing"}
-            </span>
+            <span className="font-semibold text-slate-100">Song Downloader</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {!toolsReady ? (
-              <button
-                type="button"
-                onClick={handleInstall}
-                disabled={installing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                {installing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Wrench className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {installing ? "Installing Tools..." : "Install Tools (yt-dlp + ffmpeg)"}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleUpdate}
-                disabled={updatingYtDlp}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition-colors disabled:opacity-50 cursor-pointer"
-                title="Update yt-dlp to latest release"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${updatingYtDlp ? "animate-spin text-teal-400" : ""}`}
-                />
-                <span>{updatingYtDlp ? "Updating..." : "Update yt-dlp"}</span>
-              </button>
-            )}
-          </div>
+          {!toolsReady && (
+            <button
+              type="button"
+              onClick={handleInstall}
+              disabled={installing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 no-text-shadow disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {installing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Wrench className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {installing ? "Installing Tools..." : "Install Downloader Tools"}
+              </span>
+            </button>
+          )}
         </div>
 
         {setupProgress?.active && (
@@ -454,7 +434,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <label className="text-xs font-medium text-slate-200">
-            Type a song name to search, or paste URLs (one per line for bulk MP3 download)
+            Type a song name to search, or paste URLs (one per line for bulk download)
           </label>
           {parsedLines.length > 0 && (
             <span className="text-[11px] text-teal-400 font-medium tabular-nums shrink-0">
@@ -481,21 +461,6 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3.5">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-400">Quality:</span>
-              <select
-                value={quality}
-                onChange={(e) => setQuality(e.target.value)}
-                className="px-2.5 py-1.5 rounded-md bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-teal-500/60"
-              >
-                {MP3_QUALITIES.map((q) => (
-                  <option key={q.value} value={q.value}>
-                    {q.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <label
               className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer"
               title="Automatically hides Music Videos, Concerts/Live performances, Covers, Karaoke & Nightcore when searching by song name"
@@ -525,7 +490,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
           <button
             type="submit"
             disabled={!toolsReady || parsedLines.length === 0 || submitting || searchingSong}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 no-text-shadow disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
           >
             {searchingSong || submitting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -539,31 +504,31 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                 ? "Searching..."
                 : isSongSearchMode
                 ? "Search Song"
-                : `Download MP3${parsedLines.length > 1 ? ` (${parsedLines.length})` : ""}`}
+                : `Download Song${parsedLines.length > 1 ? `s (${parsedLines.length})` : ""}`}
             </span>
           </button>
         </div>
       </form>
 
-      {/* Active Download Queue */}
-      {jobs.length > 0 && (
+      {/* Active Download Queue (only active/queued/failed; completed items clear automatically) */}
+      {visibleQueueJobs.length > 0 && (
         <div className="rounded-lg bg-slate-900/75 border border-slate-800/90 overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-800/80 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-200">
-              Download Queue ({jobs.length})
+              Download Queue ({visibleQueueJobs.length})
             </span>
-            {hasFinishedJobs && (
+            {hasFailedJobs && (
               <button
                 type="button"
                 onClick={onClearFinishedJobs}
                 className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
               >
-                Clear finished
+                Clear failed
               </button>
             )}
           </div>
           <div className="divide-y divide-slate-800/60 max-h-56 overflow-y-auto">
-            {jobs.map((job) => (
+            {visibleQueueJobs.map((job) => (
               <div key={job.id} className="px-4 py-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0 flex-1">
@@ -930,7 +895,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
             <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-slate-100 truncate">
-                  Confirm Song to Download (MP3)
+                  Confirm Song to Download
                 </h3>
                 <p className="text-[11px] text-slate-400 truncate mt-0.5">
                   Results for &ldquo;{searchModal.query}&rdquo;
@@ -1031,9 +996,8 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
             )}
 
             <div className="px-5 py-3 bg-slate-950/70 border-t border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <span className="text-[11px] text-slate-500 truncate">
-                Format: <strong className="text-slate-300">MP3 ({quality})</strong> · Saves
-                to Downloads folder
+              <span className="text-[11px] text-slate-400 truncate">
+                Best quality · Saves to Downloads folder
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1063,7 +1027,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  <span>Confirm &amp; Download MP3</span>
+                  <span>Download Song</span>
                 </button>
               </div>
             </div>

@@ -48,17 +48,17 @@
   --app-accent: #e5d8c2;
   --app-accent-fg: #0a0b0d;
   --app-is-light: 0;
-  --app-text-shadow: 0 0 8px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(255, 255, 255, 0.14);
+  --app-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(255, 255, 255, 0.14);
 
   --color-slate-950: #000000;
   --color-slate-900: #111215;
   --color-slate-800: #1f2126;
   --color-slate-700: #2f3239;
-  --color-slate-600: #5a606c;
-  --color-slate-500: #939aa6;
-  --color-slate-400: #bac1cc;
-  --color-slate-300: #d9dee6;
-  --color-slate-200: #eff2f6;
+  --color-slate-600: #707786;
+  --color-slate-500: #a8b0be;
+  --color-slate-400: #cbd2de;
+  --color-slate-300: #e5eaf1;
+  --color-slate-200: #f5f7fa;
   --color-slate-100: #ffffff;
   --color-teal-500: #e5d8c2;
   --color-teal-400: #ede2cf;

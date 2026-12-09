@@ -386,7 +386,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ? "bg-teal-500/15 text-teal-300"
                 : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-100"
             }`}
-            title={`MP3 Downloader (${downloadedCount})`}
+            title={`Song Downloader (${downloadedCount})`}
           >
             <Download className="w-4 h-4" />
             {activeDownloadsCount > 0 && (
@@ -728,7 +728,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               activeView.type === "downloads" ? "text-teal-400" : "text-slate-400"
             }`}
           />
-          <span className="flex-1 text-left truncate">MP3 Downloader</span>
+          <span className="flex-1 text-left truncate">Song Downloader</span>
           {activeDownloadsCount > 0 ? (
             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-teal-500/20 text-teal-300 animate-pulse tabular-nums">
               {activeDownloadsCount}

@@ -195,11 +195,31 @@ export const App: React.FC = () => {
     layout: "single" | "side-by-side";
   } | null>(null);
 
-  // MP3 Downloader state
+  // Song Downloader state
   const [downloaderStatus, setDownloaderStatus] = useState<DownloaderStatus | null>(null);
   const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
   const [setupProgress, setSetupProgress] = useState<SetupProgressEvent | null>(null);
+  const [pendingDownloaderSearch, setPendingDownloaderSearch] = useState<string | null>(null);
   const seenCompletedJobsRef = useRef<Set<string>>(new Set());
+
+  // Suppress default WebView2 browser context menu ("Back", "Refresh", "Save as", "Print", "More tools")
+  // everywhere except editable inputs/textareas so Copy/Paste still works cleanly.
+  useEffect(() => {
+    const onGlobalContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onGlobalContextMenu);
+    return () => window.removeEventListener("contextmenu", onGlobalContextMenu);
+  }, []);
 
   const applySnapshot = useCallback(
     (snapshot: { folders: string[]; tracks: Track[]; playlists: Playlist[] }) => {
@@ -572,7 +592,7 @@ export const App: React.FC = () => {
         return { title: "Favourites", subtitle: countLabel };
       case "downloads":
         return {
-          title: "MP3 Downloader",
+          title: "Song Downloader",
           subtitle: `${countLabel} in Downloads folder`,
         };
       case "folder":
@@ -1144,6 +1164,8 @@ export const App: React.FC = () => {
               onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
               onMoveTrack={handleMoveTrack}
               onDeleteTrack={handleDeleteTrack}
+              initialSearchQuery={pendingDownloaderSearch}
+              onInitialSearchConsumed={() => setPendingDownloaderSearch(null)}
             />
           ) : (
             <>
@@ -1187,6 +1209,11 @@ export const App: React.FC = () => {
                 onReorderTracks={handleReorderTracks}
                 searchQuery={searchQuery}
                 listenCountByPath={listenCountByPath}
+                onSearchInDownloader={(query) => {
+                  setPendingDownloaderSearch(query);
+                  setSearchQuery("");
+                  setActiveView({ type: "downloads" });
+                }}
               />
             </>
           )}

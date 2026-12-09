@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Clock,
+  Download,
   Flame,
   FolderPlus,
   GripVertical,
@@ -53,6 +54,7 @@ interface TrackListProps {
   onReorderTracks: (fromIndex: number, insertIndex: number) => void;
   searchQuery: string;
   listenCountByPath: Map<string, number>;
+  onSearchInDownloader?: (query: string) => void;
 }
 
 const ROW_HEIGHT = 52;
@@ -80,6 +82,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   onReorderTracks,
   searchQuery,
   listenCountByPath,
+  onSearchInDownloader,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
@@ -153,17 +156,28 @@ export const TrackList: React.FC<TrackListProps> = ({
   }
 
   if (tracks.length === 0) {
+    const trimmedQuery = searchQuery.trim();
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
         <Music2 className="w-9 h-9 text-slate-700 mb-3" />
-        <p className="text-sm font-medium text-slate-300">
-          {searchQuery ? "No tracks match your filter" : "No tracks in this view"}
+        <p className="text-sm font-medium text-slate-200">
+          {trimmedQuery ? "No tracks match your filter" : "No tracks in this view"}
         </p>
-        <p className="text-xs text-slate-500 mt-1">
-          {searchQuery
-            ? `Try searching with a different title, artist, or album.`
+        <p className="text-xs text-slate-400 mt-1 max-w-sm">
+          {trimmedQuery
+            ? `"${trimmedQuery}" wasn't found in your library. Want to download it with Song Downloader?`
             : "Add tracks to this view or select another folder from the sidebar."}
         </p>
+        {trimmedQuery && onSearchInDownloader && (
+          <button
+            type="button"
+            onClick={() => onSearchInDownloader(trimmedQuery)}
+            className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-500 hover:bg-teal-400 text-slate-950 no-text-shadow transition-colors cursor-pointer shadow-md shadow-black/40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Search &ldquo;{trimmedQuery}&rdquo; in Song Downloader</span>
+          </button>
+        )}
       </div>
     );
   }

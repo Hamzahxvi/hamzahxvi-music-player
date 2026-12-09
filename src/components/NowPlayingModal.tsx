@@ -145,14 +145,14 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-6"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 md:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-pop-in w-full max-w-4xl h-[min(640px,86vh)] rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl shadow-black/80 flex flex-col overflow-hidden">
+      <div className="animate-pop-in w-full max-w-4xl h-[min(680px,92vh)] rounded-2xl bg-[#101218] border border-slate-800 shadow-2xl shadow-black/80 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div className="px-5 py-3 md:px-6 md:py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-400">
               Now Playing
@@ -173,12 +173,12 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
           </button>
         </div>
 
-        {/* Body: Left Cover + Info + Controls | Right Lyrics Beside Image */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[340px_1fr] divide-y md:divide-y-0 md:divide-x divide-slate-800">
-          {/* Left Column: Song Image, Title, Controls */}
-          <div className="p-6 flex flex-col items-center justify-between gap-4 bg-slate-950/40">
+        {/* Body: Left Cover + Info + Controls | Right Lyrics Beside Image (or 3-line visible pane on narrow/side-by-side screens) */}
+        <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[340px_1fr] divide-y md:divide-y-0 md:divide-x divide-slate-800 overflow-hidden">
+          {/* Left / Top Column: Song Image, Title, Controls */}
+          <div className="shrink-0 p-4 md:p-6 flex flex-col items-center justify-between gap-3 md:gap-4 bg-slate-950/40">
             <div className="w-full flex flex-col items-center">
-              <div className="w-64 h-64 rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-2xl shadow-black/60 flex items-center justify-center">
+              <div className="w-36 h-36 sm:w-44 sm:h-44 md:w-64 md:h-64 rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-2xl shadow-black/60 flex items-center justify-center">
                 {coverUrl ? (
                   <img
                     src={coverUrl}
@@ -186,22 +186,22 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Music2 className="w-16 h-16 text-slate-600" />
+                  <Music2 className="w-14 h-14 md:w-16 md:h-16 text-slate-600" />
                 )}
               </div>
 
-              <div className="w-full mt-5 text-center space-y-1">
+              <div className="w-full mt-3 md:mt-5 text-center space-y-0.5 md:space-y-1">
                 <h2
-                  className="font-editorial text-xl font-semibold text-slate-100 truncate"
+                  className="font-editorial text-lg md:text-xl font-semibold text-slate-100 truncate"
                   title={track.title}
                 >
                   {track.title}
                 </h2>
-                <p className="text-sm text-slate-300 truncate" title={track.artist}>
+                <p className="text-xs md:text-sm text-slate-300 truncate" title={track.artist}>
                   {track.artist}
                 </p>
                 {track.album && track.album !== "Unknown Album" && (
-                  <p className="text-xs text-slate-500 truncate" title={track.album}>
+                  <p className="hidden md:block text-xs text-slate-500 truncate" title={track.album}>
                     {track.album}
                   </p>
                 )}
@@ -209,7 +209,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
             </div>
 
             {/* Seek bar + Controls inside Dark Rounded Container */}
-            <div className="w-full rounded-2xl bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 p-3.5 shadow-xl shadow-black/50 space-y-3 text-white">
+            <div className="w-full rounded-2xl bg-[#0A0C10]/88 backdrop-blur-xl border border-white/12 p-2.5 md:p-3.5 shadow-xl shadow-black/50 space-y-2 md:space-y-3 text-white">
               <div className="space-y-1.5">
                 <div className="group relative w-full h-5 flex items-center">
                   <div className="w-full h-1.5 group-hover:h-2 transition-all duration-150 rounded-full bg-white/18 overflow-hidden">
@@ -326,9 +326,9 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Lyrics Beside Image */}
-          <div className="flex flex-col min-h-0">
-            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          {/* Right / Bottom Column: Lyrics (guaranteed 3+ lines visible even on narrow side-by-side screens) */}
+          <div className="flex-1 flex flex-col min-h-[152px] overflow-hidden">
+            <div className="px-4 py-2 md:px-5 md:py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-1.5 overflow-x-auto">
                 {track.lyricEntries.length > 0 ? (
                   track.lyricEntries.map((entry) => {
@@ -364,10 +364,10 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 md:px-6 md:py-5">
               {syncedLines && syncedLines.length > 0 ? (
-                <div className="space-y-3 py-8">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-500/15 text-teal-300 border border-teal-500/30 mb-2">
+                <div className="space-y-1.5 md:space-y-3 py-1 md:py-8">
+                  <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-500/15 text-teal-300 border border-teal-500/30 mb-2">
                     Time-Synced Lyrics · Click any line to jump
                   </div>
                   {syncedLines.map((line, idx) => {
@@ -379,12 +379,12 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                         ref={isActive ? activeLineRef : undefined}
                         type="button"
                         onClick={() => onSeek(line.timeMs)}
-                        className={`block w-full text-left rounded-xl px-3 py-1.5 transition-all duration-300 cursor-pointer ${
+                        className={`block w-full text-left rounded-xl px-3 py-1 md:py-1.5 transition-all duration-300 cursor-pointer ${
                           isActive
-                            ? "text-[20px] leading-8 font-bold text-white bg-white/[0.06] scale-[1.01] origin-left"
+                            ? "text-[16px] leading-6 md:text-[20px] md:leading-8 font-bold text-white bg-white/[0.08] scale-[1.01] origin-left"
                             : isPast
-                            ? "text-[15px] leading-7 font-medium text-white/35 hover:text-white/70"
-                            : "text-[15px] leading-7 font-medium text-white/50 hover:text-white/85"
+                            ? "text-[13.5px] leading-5 md:text-[15px] md:leading-7 font-medium text-white/45 hover:text-white/75"
+                            : "text-[13.5px] leading-5 md:text-[15px] md:leading-7 font-medium text-white/65 hover:text-white/90"
                         }`}
                       >
                         {line.text}
@@ -393,7 +393,7 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
                   })}
                 </div>
               ) : activeEntry && activeEntry.content.trim() ? (
-                <p className="whitespace-pre-wrap text-[15px] leading-8 text-slate-200 font-editorial">
+                <p className="whitespace-pre-wrap text-[14px] leading-7 md:text-[15px] md:leading-8 text-slate-200 font-editorial">
                   {activeEntry.content}
                 </p>
               ) : (
