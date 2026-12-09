@@ -21,12 +21,14 @@ import {
 import type { PlaybackState, Playlist, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
+import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
   playback: PlaybackState;
   playlists: Playlist[];
   isComicInk?: boolean;
+  isGlacial?: boolean;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -48,6 +50,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   playback,
   playlists,
   isComicInk = false,
+  isGlacial = false,
   onTogglePlayPause,
   onNext,
   onPrevious,
@@ -137,6 +140,8 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
 
   const dockContainerClass = isComicInk
     ? "comic-card rounded-2xl"
+    : isGlacial
+    ? "glacial-card rounded-lg text-[#F0F4F8]"
     : "bg-[#0A0C10]/68 backdrop-blur-md border border-white/14 rounded-2xl shadow-xl shadow-black/45 text-white";
 
   return (
@@ -248,6 +253,81 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
         className={`flex-1 max-w-2xl h-[68px] px-4 py-1.5 flex items-center gap-3.5 min-w-0 ${dockContainerClass}`}
       >
         {/* Transport Cluster */}
+        {isGlacial ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="glacial-diamond-tip" />
+            <div className="glacial-dock px-5 py-1.5 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onPrevious}
+                disabled={!currentTrack}
+                className="p-1 text-[#B8E1FF] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+                title="Previous"
+              >
+                <SkipBack className="w-4 h-4 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onTogglePlayPause}
+                disabled={!currentTrack && playback.queueLen === 0}
+                className="w-8 h-8 mx-1 glacial-gold-diamond flex items-center justify-center text-[#C8B282] cursor-pointer disabled:opacity-40"
+                title={playback.isPlaying ? "Pause" : "Play"}
+              >
+                <span className="-rotate-45 flex items-center justify-center">
+                  {playback.isPlaying ? (
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onNext}
+                disabled={!currentTrack}
+                className="p-1 text-[#B8E1FF] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
+                title="Next"
+              >
+                <SkipForward className="w-4 h-4 fill-current" />
+              </button>
+
+              <span className="w-px h-4 bg-[#A5D8FF]/25 mx-0.5" />
+
+              <button
+                type="button"
+                onClick={onToggleShuffle}
+                className={`p-1 transition-colors cursor-pointer ${
+                  playback.shuffle
+                    ? "text-[#88CCF1] drop-shadow-[0_0_6px_rgba(136,204,241,0.75)]"
+                    : "text-[#8FA3BF] hover:text-[#F0F4F8]"
+                }`}
+                title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onCycleRepeat}
+                className={`p-1 transition-colors cursor-pointer ${
+                  playback.repeatMode !== "off"
+                    ? "text-[#88CCF1] drop-shadow-[0_0_6px_rgba(136,204,241,0.75)]"
+                    : "text-[#8FA3BF] hover:text-[#F0F4F8]"
+                }`}
+                title={repeatTitle[playback.repeatMode]}
+              >
+                {playback.repeatMode === "one" ? (
+                  <Repeat1 className="w-3.5 h-3.5" />
+                ) : (
+                  <Repeat className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+            <span className="glacial-diamond-tip" />
+          </div>
+        ) : (
         <div
           className={
             isComicInk
@@ -339,8 +419,30 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             )}
           </button>
         </div>
+        )}
 
-        {/* Clean Straight-Line Seek Bar + Timestamps */}
+        {/* Scrubber: Glacial Luminous Waveform or Clean Straight-Line Seek Bar */}
+        {isGlacial ? (
+          <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
+            <WaveformSeekBar
+              seedKey={currentTrack?.path ?? "idle"}
+              positionMs={displayedPos}
+              durationMs={durationMs}
+              isPlaying={playback.isPlaying}
+              disabled={!currentTrack || durationMs <= 0}
+              barCount={44}
+              heightClass="h-6"
+              variant="glacial"
+              onSeek={onSeek}
+              onScrubPreview={setScrubPosMs}
+            />
+            <div className="flex justify-end text-[10px] font-medium text-[#8FA3BF] tabular-nums pr-1">
+              <span className="text-[#F0F4F8]">{formatDuration(displayedPos)}</span>
+              <span className="mx-1">/</span>
+              <span>{formatDuration(durationMs)}</span>
+            </div>
+          </div>
+        ) : (
         <div className="flex-1 min-w-0 flex items-center gap-2.5">
           <span
             className={`w-9 text-right text-[11px] tabular-nums shrink-0 ${
@@ -406,6 +508,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             {formatDuration(durationMs)}
           </span>
         </div>
+        )}
       </div>
 
       {/* Right Dark Rounded Container: Lyrics + Volume */}

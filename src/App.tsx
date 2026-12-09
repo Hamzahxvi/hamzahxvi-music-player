@@ -49,6 +49,7 @@ import {
   applyTheme,
   isComicInkTheme,
   isFrostedGlassTheme,
+  isGlacialCadenceTheme,
   isRichBackdropTheme,
   loadSavedTheme,
   type OldMoneyThemeId,
@@ -1235,11 +1236,21 @@ export const App: React.FC = () => {
             }
             isPlaying={playback.isPlaying}
             isComicInk={isComicInkTheme(themeId)}
+            isGlacial={isGlacialCadenceTheme(themeId)}
             trackNumber={
               lyricsSidebarTrack
                 ? Math.max(1, tracks.findIndex((t) => t.path === lyricsSidebarTrack.path) + 1)
                 : 1
             }
+            upNextTracks={(() => {
+              if (!lyricsSidebarTrack || tracks.length <= 1) return [];
+              const idx = tracks.findIndex((t) => t.path === lyricsSidebarTrack.path);
+              if (idx < 0) return tracks.slice(0, 3);
+              return [1, 2, 3]
+                .filter((off) => off < tracks.length)
+                .map((off) => tracks[(idx + off) % tracks.length]);
+            })()}
+            onPlayTrack={handlePlayTrack}
             onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
             onOpenSideBySide={(track) =>
               setLyricsStudio({
@@ -1312,6 +1323,7 @@ export const App: React.FC = () => {
         playback={playback}
         playlists={playlists}
         isComicInk={isComicInkTheme(themeId)}
+        isGlacial={isGlacialCadenceTheme(themeId)}
         onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
         onNext={() => api.nextTrack().catch(console.error)}
         onPrevious={() => api.previousTrack().catch(console.error)}

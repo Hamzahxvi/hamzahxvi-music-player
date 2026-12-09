@@ -3,6 +3,7 @@ export type OldMoneyThemeId =
   | "gradient-onyx-charcoal"
   | "gradient-yacht-ivy"
   | "gradient-estate-tweed"
+  | "glacial-cadence"
   | "comic-ink-light"
   | "comic-ink-dark"
   | "black"
@@ -74,6 +75,14 @@ export const OLD_MONEY_THEMES: OldMoneyThemeOption[] = [
     isLight: false,
   },
   {
+    id: "glacial-cadence",
+    label: "Glacial Cadence",
+    subtitle: "Midnight Navy · Ice & Gold",
+    category: "gradient",
+    swatch: "linear-gradient(135deg, #0B121E 0%, #162338 48%, #88CCF1 78%, #C8B282 100%)",
+    isLight: false,
+  },
+  {
     id: "comic-ink-light",
     label: "Comic Ink Light",
     subtitle: "Monochrome Comic Panel · Light",
@@ -107,12 +116,17 @@ export function isComicInkTheme(id?: OldMoneyThemeId): boolean {
   return id === "comic-ink-light" || id === "comic-ink-dark";
 }
 
+export function isGlacialCadenceTheme(id?: OldMoneyThemeId): boolean {
+  return id === "glacial-cadence";
+}
+
 export function isRichBackdropTheme(id: OldMoneyThemeId): boolean {
   return (
     id === "frosted-glass" ||
     id === "gradient-onyx-charcoal" ||
     id === "gradient-yacht-ivy" ||
-    id === "gradient-estate-tweed"
+    id === "gradient-estate-tweed" ||
+    id === "glacial-cadence"
   );
 }
 

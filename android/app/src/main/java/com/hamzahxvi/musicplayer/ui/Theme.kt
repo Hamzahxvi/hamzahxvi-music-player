@@ -143,6 +143,15 @@ enum class OldMoneyThemeId(
         swatchGradient = listOf(Color(0xFF1E160F), Color(0xFF3A2B1D), Color(0xFF3D3B26)),
         isLight = false,
     ),
+    GLACIAL_CADENCE(
+        id = "glacial-cadence",
+        label = "Glacial Cadence",
+        subtitle = "Midnight Navy · Ice & Gold",
+        category = ThemeCategory.GRADIENT,
+        swatch = Color(0xFF162338),
+        swatchGradient = listOf(Color(0xFF0B121E), Color(0xFF162338), Color(0xFF88CCF1), Color(0xFFC8B282)),
+        isLight = false,
+    ),
     COMIC_INK_LIGHT(
         id = "comic-ink-light",
         label = "Comic Ink Light",
@@ -172,6 +181,7 @@ enum class OldMoneyThemeId(
 
     val isFrostedGlass: Boolean get() = this == FROSTED_GLASS
     val isComicInk: Boolean get() = this == COMIC_INK_LIGHT || this == COMIC_INK_DARK
+    val isGlacialCadence: Boolean get() = this == GLACIAL_CADENCE
     val isRichBackdrop: Boolean get() = category == ThemeCategory.DYNAMIC || category == ThemeCategory.GRADIENT
 
     companion object {
@@ -184,6 +194,7 @@ data class OldMoneyPalette(
     val isLight: Boolean,
     val isFrostedGlass: Boolean = false,
     val isComicInk: Boolean = false,
+    val isGlacialCadence: Boolean = false,
     val isRichBackdrop: Boolean = false,
     val gradientStops: List<Color>? = null,
     val comicShadow: Color = Color(0xFF111111),
@@ -292,6 +303,28 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         rose400 = Color(0xFFEC8E9E),
         analyticsSurface = Color(0xB3241C14),
         analyticsBorder = Color(0x2BF0E2CA),
+    )
+
+    OldMoneyThemeId.GLACIAL_CADENCE -> OldMoneyPalette(
+        isLight = false,
+        isGlacialCadence = true,
+        isRichBackdrop = true,
+        gradientStops = listOf(Color(0xFF0B121E), Color(0xFF0F1929), Color(0xFF131E30)),
+        slate950 = Color(0xFF0B121E),
+        slate900 = Color(0xFF121D2F),
+        slate800 = Color(0x40A5D8FF),
+        slate700 = Color(0x59A5D8FF),
+        slate500 = Color(0xFF768DAB),
+        slate400 = Color(0xFF8FA3BF),
+        slate300 = Color(0xFFC7D6E8),
+        slate200 = Color(0xFFE2ECF5),
+        slate100 = Color(0xFFF0F4F8),
+        teal500 = Color(0xFF88CCF1),
+        teal400 = Color(0xFFB8E1FF),
+        teal300 = Color(0xFFF0F4F8),
+        rose400 = Color(0xFFC8B282),
+        analyticsSurface = Color(0xFF162338),
+        analyticsBorder = Color(0x40A5D8FF),
     )
 
     OldMoneyThemeId.COMIC_INK_LIGHT -> OldMoneyPalette(
@@ -509,6 +542,7 @@ object AppColors {
     val IsLight: Boolean get() = activePalette.isLight
     val IsFrostedGlass: Boolean get() = activePalette.isFrostedGlass
     val IsComicInk: Boolean get() = activePalette.isComicInk
+    val IsGlacialCadence: Boolean get() = activePalette.isGlacialCadence
     val IsRichBackdrop: Boolean get() = activePalette.isRichBackdrop
     val GradientStops: List<Color>? get() = activePalette.gradientStops
     val ComicShadow: Color get() = activePalette.comicShadow
@@ -745,7 +779,7 @@ fun DigitalEqualizerBackdrop(
     seedKey: String = "",
     modifier: Modifier = Modifier,
 ) {
-    if (AppColors.IsComicInk) return
+    if (AppColors.IsComicInk || AppColors.IsGlacialCadence) return
     val barCount = 26
     val seedOffset = remember(seedKey) {
         var h = 19
@@ -881,7 +915,7 @@ fun HamzahxviTheme(
         )
     }
 
-    val noTextShadow = p.isLight || p.isComicInk
+    val noTextShadow = p.isLight || p.isComicInk || p.isGlacialCadence
     val typography = remember(noTextShadow) { manropeTypography(noTextShadow) }
     val baseShadow = if (noTextShadow) null else BrightTextGlowShadow
 
@@ -907,6 +941,21 @@ fun comicDisplayStyle(
     fontStyle = FontStyle.Italic,
     fontSize = fontSize,
     letterSpacing = 0.6.sp,
+    color = color,
+    shadow = null,
+)
+
+/**
+ * Classical high-contrast serif display style for Glacial Cadence headers and track titles.
+ */
+fun glacialSerifStyle(
+    fontSize: TextUnit,
+    color: Color = Color(0xFFF0F4F8),
+): TextStyle = TextStyle(
+    fontFamily = FontFamily.Serif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = fontSize,
+    letterSpacing = 0.8.sp,
     color = color,
     shadow = null,
 )

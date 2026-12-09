@@ -375,6 +375,46 @@
   --color-rose-400: #8c2337;
 }
 
+/* Glacial Cadence — Aristocratic Tactical Minimalism (Midnight Navy, Ice Blue & Champagne Gold) */
+[data-theme="glacial-cadence"] {
+  --app-bg: #0b121e;
+  --app-bg-gradient: radial-gradient(circle at 50% 18%, rgba(136, 204, 241, 0.14) 0%, transparent 52%),
+    linear-gradient(180deg, #0b121e 0%, #0f1929 48%, #131e30 100%);
+  --app-titlebar: #0b121e;
+  --app-card: #162338;
+  --app-card-border: rgba(165, 216, 255, 0.25);
+  --app-accent: #88ccf1;
+  --app-accent-fg: #0b121e;
+  --app-is-light: 0;
+  --app-text-shadow: none;
+
+  --glacial-canvas: #0b121e;
+  --glacial-panel: #0e1726;
+  --glacial-panel-alt: #121d2f;
+  --glacial-card: #162338;
+  --glacial-border: rgba(165, 216, 255, 0.25);
+  --glacial-gold: #c8b282;
+  --glacial-cryo: #88ccf1;
+  --glacial-cryo-bright: #b8e1ff;
+  --glacial-text: #f0f4f8;
+  --glacial-muted: #8fa3bf;
+
+  --color-slate-950: #0b121e;
+  --color-slate-900: #0e1726;
+  --color-slate-800: rgba(165, 216, 255, 0.22);
+  --color-slate-700: rgba(165, 216, 255, 0.34);
+  --color-slate-600: #556b8a;
+  --color-slate-500: #768dab;
+  --color-slate-400: #8fa3bf;
+  --color-slate-300: #c7d6e8;
+  --color-slate-200: #e2ecf5;
+  --color-slate-100: #f0f4f8;
+  --color-teal-500: #88ccf1;
+  --color-teal-400: #b8e1ff;
+  --color-teal-300: #f0f4f8;
+  --color-rose-400: #c8b282;
+}
+
 /* Comic Ink — Light Mode (Monochrome Neo-Brutalist Comic Panel) */
 [data-theme="comic-ink-light"] {
   --app-bg: #e2e2e2;
@@ -802,3 +842,116 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 .comic-eq-3 { animation: comic-eq-3 0.80s ease-in-out infinite; }
 .comic-eq-4 { animation: comic-eq-4 0.66s ease-in-out infinite; }
 .comic-eq-5 { animation: comic-eq-5 0.76s ease-in-out infinite; }
+
+/* ============================================================================
+   GLACIAL CADENCE THEME (Aristocratic Tactical Minimalism)
+   Midnight navy surfaces, crisp 1px ice-blue hairline borders, champagne gold trim.
+   ============================================================================ */
+[data-theme="glacial-cadence"] .glacial-serif,
+[data-theme="glacial-cadence"] .font-editorial {
+  font-family: "Cinzel", Georgia, "Times New Roman", serif !important;
+  letter-spacing: 0.04em !important;
+  font-weight: 600 !important;
+}
+
+[data-theme="glacial-cadence"] .glacial-label {
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+  color: var(--glacial-muted);
+}
+
+[data-theme="glacial-cadence"] aside {
+  background: linear-gradient(180deg, #0e1726 0%, #121d2f 100%) !important;
+  border-color: var(--glacial-border) !important;
+}
+
+[data-theme="glacial-cadence"] header {
+  background: linear-gradient(180deg, rgba(11, 18, 30, 0.96) 0%, rgba(14, 23, 38, 0.92) 100%) !important;
+  border-bottom: 1px solid var(--glacial-border) !important;
+}
+
+/* Active sidebar item: 3px vertical ice-blue bar + subtle left-to-right cryo gradient */
+[data-theme="glacial-cadence"] aside button[class*="bg-teal-500"],
+[data-theme="glacial-cadence"] aside div[class*="bg-teal-500"] {
+  background: linear-gradient(90deg, rgba(136, 204, 241, 0.16) 0%, rgba(136, 204, 241, 0.03) 75%, transparent 100%) !important;
+  border-left: 3px solid #88ccf1 !important;
+  border-radius: 2px !important;
+  color: #f0f4f8 !important;
+  box-shadow: inset 3px 0 12px -4px rgba(136, 204, 241, 0.45);
+}
+
+/* Elevated Glacial Card with subtle top-left ice sheen */
+[data-theme="glacial-cadence"] .glacial-card {
+  background: linear-gradient(135deg, rgba(165, 216, 255, 0.09) 0%, #162338 34%, #111c2e 100%) !important;
+  border: 1px solid rgba(165, 216, 255, 0.25) !important;
+  box-shadow: 0 0 18px rgba(136, 204, 241, 0.08);
+}
+
+/* Double-Trim Album Art Frame (outer ice-blue + inner champagne gold) */
+[data-theme="glacial-cadence"] .glacial-album-frame {
+  position: relative;
+  padding: 5px;
+  border: 1px solid rgba(136, 204, 241, 0.42);
+  background: rgba(14, 23, 38, 0.85);
+  box-shadow: 0 0 22px rgba(136, 204, 241, 0.16);
+}
+
+[data-theme="glacial-cadence"] .glacial-album-inner {
+  border: 1px solid #c8b282;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+
+/* Elongated Chamfered Hexagonal Tactical Transport Dock */
+[data-theme="glacial-cadence"] .glacial-dock {
+  background: linear-gradient(180deg, #132035 0%, #0d1626 100%) !important;
+  border: 1px solid rgba(165, 216, 255, 0.30) !important;
+  clip-path: polygon(16px 0%, calc(100% - 16px) 0%, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0% 50%);
+  box-shadow: 0 0 16px rgba(136, 204, 241, 0.16);
+}
+
+/* Rotated Champagne-Gold Diamond Play/Pause Button */
+[data-theme="glacial-cadence"] .glacial-gold-diamond {
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #1a2a42 0%, #0f1a2c 100%);
+  border: 1.5px solid #c8b282;
+  box-shadow: 0 0 14px rgba(200, 178, 130, 0.34), inset 0 0 8px rgba(200, 178, 130, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="glacial-cadence"] .glacial-gold-diamond:hover {
+  box-shadow: 0 0 18px rgba(200, 178, 130, 0.52), inset 0 0 10px rgba(200, 178, 130, 0.28);
+}
+
+[data-theme="glacial-cadence"] .glacial-gold-diamond:active {
+  transform: rotate(45deg) scale(0.94);
+}
+
+[data-theme="glacial-cadence"] .glacial-diamond-tip {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: #b8e1ff;
+  box-shadow: 0 0 10px rgba(136, 204, 241, 0.75);
+  flex-shrink: 0;
+}
+
+/* Glacial Cadence Slider Thumb (Glowing Ice Diamond) */
+[data-theme="glacial-cadence"] input[type="range"].player-slider::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: #b8e1ff;
+  border: 1px solid #f0f4f8;
+  margin-top: -3.5px;
+  box-shadow: 0 0 10px rgba(136, 204, 241, 0.8);
+}
+
+[data-theme="glacial-cadence"] input[type="range"].player-slider:hover::-webkit-slider-thumb {
+  transform: rotate(45deg) scale(1.15);
+}

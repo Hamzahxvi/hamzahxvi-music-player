@@ -141,7 +141,7 @@ fun NowPlayingScreen(
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
 
-    if (AppColors.IsComicInk && !showLyricsView) {
+    if ((AppColors.IsComicInk || AppColors.IsGlacialCadence) && !showLyricsView) {
         val activeEntry = lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
         val liveLyricLine = remember(activeEntry?.content, displayPos) {
             val content = activeEntry?.content.orEmpty()
@@ -157,30 +157,55 @@ fun NowPlayingScreen(
                     .orEmpty()
             }
         }
-        ComicInkNowPlayingView(
-            track = track,
-            trackNumber = trackNumber,
-            nextTrack = nextTrack,
-            upNextTracks = upNextTracks,
-            activeLyricLine = liveLyricLine,
-            isPlaying = isPlaying,
-            isFavourite = isFavourite,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            shuffleEnabled = shuffleEnabled,
-            repeatMode = repeatMode,
-            onClose = onClose,
-            onEditDetails = onEditDetails,
-            onOpenFullLyrics = { showLyricsView = true },
-            onPlayTrack = onPlayQueueTrack,
-            onTogglePlayPause = onTogglePlayPause,
-            onPrevious = onPrevious,
-            onNext = onNext,
-            onSeek = onSeek,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onToggleFavourite = onToggleFavourite,
-        )
+        if (AppColors.IsGlacialCadence) {
+            GlacialCadenceNowPlayingView(
+                track = track,
+                upNextTracks = upNextTracks,
+                activeLyricLine = liveLyricLine,
+                isPlaying = isPlaying,
+                isFavourite = isFavourite,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                onClose = onClose,
+                onEditDetails = onEditDetails,
+                onOpenFullLyrics = { showLyricsView = true },
+                onPlayTrack = onPlayQueueTrack,
+                onTogglePlayPause = onTogglePlayPause,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                onSeek = onSeek,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleFavourite = onToggleFavourite,
+            )
+        } else {
+            ComicInkNowPlayingView(
+                track = track,
+                trackNumber = trackNumber,
+                nextTrack = nextTrack,
+                upNextTracks = upNextTracks,
+                activeLyricLine = liveLyricLine,
+                isPlaying = isPlaying,
+                isFavourite = isFavourite,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                onClose = onClose,
+                onEditDetails = onEditDetails,
+                onOpenFullLyrics = { showLyricsView = true },
+                onPlayTrack = onPlayQueueTrack,
+                onTogglePlayPause = onTogglePlayPause,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                onSeek = onSeek,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleFavourite = onToggleFavourite,
+            )
+        }
         return
     }
 
@@ -794,6 +819,7 @@ private fun MultiLanguageLyricsPane(
 ) {
     val isLight = AppColors.IsLight
     val isComic = AppColors.IsComicInk
+    val isGlacial = AppColors.IsGlacialCadence
     val paneGlassFill = if (isLight) {
         Brush.verticalGradient(
             colors = listOf(
@@ -829,6 +855,7 @@ private fun MultiLanguageLyricsPane(
     }
     val paneDividerColor = when {
         isComic -> AppColors.Slate100
+        isGlacial -> Color(0x40A5D8FF)
         isLight -> Color(0xFF181C24).copy(alpha = 0.12f)
         else -> Color.White.copy(alpha = 0.14f)
     }
@@ -843,6 +870,11 @@ private fun MultiLanguageLyricsPane(
                         .clip(RoundedCornerShape(18.dp))
                         .background(AppColors.Slate900)
                         .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(18.dp))
+                } else if (isGlacial) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF162338))
+                        .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(12.dp))
                 } else {
                     Modifier
                         .clip(RoundedCornerShape(22.dp))

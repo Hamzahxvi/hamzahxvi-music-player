@@ -8,6 +8,7 @@ interface WaveformSeekBarProps {
   disabled?: boolean;
   barCount?: number;
   heightClass?: string;
+  variant?: "default" | "glacial";
   onSeek: (positionMs: number) => void;
   onScrubPreview?: (positionMs: number | null) => void;
 }
@@ -50,9 +51,11 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
   disabled = false,
   barCount = 56,
   heightClass = "h-7",
+  variant = "default",
   onSeek,
   onScrubPreview,
 }) => {
+  const isGlacial = variant === "glacial";
   const containerRef = useRef<HTMLDivElement>(null);
   const [hoverFrac, setHoverFrac] = useState<number | null>(null);
   const [dragFrac, setDragFrac] = useState<number | null>(null);
@@ -154,7 +157,15 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
             className="flex-1 rounded-full transition-[background-color,transform] duration-100"
             style={{
               height: `${Math.round(amp * 100)}%`,
-              backgroundColor: isHead
+              backgroundColor: isGlacial
+                ? isHead
+                  ? "#F0F4F8"
+                  : isPlayed
+                  ? "#A5D8FF"
+                  : isHoverBetween
+                  ? "rgba(165, 216, 255, 0.48)"
+                  : "#263752"
+                : isHead
                 ? "#FFFFFF"
                 : isPlayed
                 ? "#E9DEC9"
@@ -167,11 +178,24 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
                   : isHoverBetween
                   ? "scaleY(1.06)"
                   : "scaleY(1)",
-              boxShadow: isHead ? "0 0 8px rgba(255, 255, 255, 0.65)" : undefined,
+              boxShadow: isGlacial
+                ? isPlayed
+                  ? "0 0 8px rgba(136, 204, 241, 0.45)"
+                  : undefined
+                : isHead
+                ? "0 0 8px rgba(255, 255, 255, 0.65)"
+                : undefined,
             }}
           />
         );
       })}
+      {isGlacial && durationMs > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E1FF] border border-[#F0F4F8] shadow-[0_0_12px_rgba(136,204,241,0.9)]"
+          style={{ left: `${Math.min(99, Math.max(1, progressFrac * 100))}%` }}
+        />
+      )}
     </div>
   );
 };

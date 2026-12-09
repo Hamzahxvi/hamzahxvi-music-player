@@ -565,8 +565,17 @@ fun MiniPlayerBar(
     }
 
     val isComic = AppColors.IsComicInk
-    val barText = if (isComic) AppColors.Slate100 else Color.White
-    val barSubText = if (isComic) AppColors.Slate400 else Color.White.copy(alpha = 0.72f)
+    val isGlacial = AppColors.IsGlacialCadence
+    val barText = when {
+        isComic -> AppColors.Slate100
+        isGlacial -> Color(0xFFF0F4F8)
+        else -> Color.White
+    }
+    val barSubText = when {
+        isComic -> AppColors.Slate400
+        isGlacial -> Color(0xFF8FA3BF)
+        else -> Color.White.copy(alpha = 0.72f)
+    }
 
     Box(
         modifier = Modifier
@@ -588,6 +597,11 @@ fun MiniPlayerBar(
                             .clip(RoundedCornerShape(999.dp))
                             .background(AppColors.Slate900)
                             .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
+                    } else if (isGlacial) {
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xF0162338))
+                            .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(14.dp))
                     } else {
                         Modifier
                             .clip(RoundedCornerShape(999.dp))

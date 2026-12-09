@@ -394,8 +394,9 @@ fun HamzahxviApp(
                     }
                 }
 
-                // Floating Pill Navigation Dock (Comic Ink bordered pill or standard translucent pill)
+                // Floating Pill Navigation Dock (Comic Ink, Glacial Cadence, or standard translucent pill)
                 val isComicDock = AppColors.IsComicInk
+                val isGlacialDock = AppColors.IsGlacialCadence
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -416,6 +417,11 @@ fun HamzahxviApp(
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(AppColors.Slate900)
                                         .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
+                                } else if (isGlacialDock) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xF00E1726))
+                                        .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(14.dp))
                                 } else {
                                     Modifier
                                         .clip(RoundedCornerShape(999.dp))
@@ -441,6 +447,8 @@ fun HamzahxviApp(
                                 targetValue = when {
                                     isComicDock && selected -> AppColors.Slate100
                                     isComicDock -> Color.Transparent
+                                    isGlacialDock && selected -> Color(0x2888CCF1)
+                                    isGlacialDock -> Color.Transparent
                                     selected -> Color(0xFF282B33)
                                     else -> Color.Transparent
                                 },
@@ -451,6 +459,8 @@ fun HamzahxviApp(
                                 targetValue = when {
                                     isComicDock && selected -> AppColors.Slate900
                                     isComicDock -> AppColors.Slate100
+                                    isGlacialDock && selected -> Color(0xFFB8E1FF)
+                                    isGlacialDock -> Color(0xFF8FA3BF)
                                     selected -> Color(0xFFEDE2CF)
                                     else -> Color.White.copy(alpha = 0.72f)
                                 },
