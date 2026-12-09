@@ -13,8 +13,8 @@ android {
         applicationId = "com.hamzahxvi.musicplayer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.6.6"
+        versionCode = 19
+        versionName = "0.6.7"
 
         ndk {
             abiFilters += setOf("arm64-v8a")

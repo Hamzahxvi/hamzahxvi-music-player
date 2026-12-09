@@ -564,6 +564,10 @@ fun MiniPlayerBar(
         0f
     }
 
+    val isComic = AppColors.IsComicInk
+    val barText = if (isComic) AppColors.Slate100 else Color.White
+    val barSubText = if (isComic) AppColors.Slate400 else Color.White.copy(alpha = 0.72f)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -572,9 +576,25 @@ fun MiniPlayerBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xCC121316))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                .then(
+                    if (isComic) {
+                        Modifier
+                            .comicHardShadow(
+                                cornerRadius = 999.dp,
+                                offsetX = 4.dp,
+                                offsetY = 4.dp,
+                                shadowColor = AppColors.ComicShadow,
+                            )
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AppColors.Slate900)
+                            .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xCC121316))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    },
+                )
                 .clickable(onClick = onClick)
                 .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -594,7 +614,7 @@ fun MiniPlayerBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        color = Color.White,
+                        color = barText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -602,7 +622,7 @@ fun MiniPlayerBar(
                     )
                     Text(
                         text = track.artist,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = barSubText,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -612,7 +632,7 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color.White,
+                        tint = barText,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -620,7 +640,7 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
-                        tint = Color.White,
+                        tint = barText,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -634,8 +654,8 @@ fun MiniPlayerBar(
                     .padding(horizontal = 16.dp)
                     .height(2.5.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = Color(0xFFEDE2CF),
-                trackColor = Color.White.copy(alpha = 0.16f),
+                color = if (isComic) AppColors.Slate100 else Color(0xFFEDE2CF),
+                trackColor = if (isComic) AppColors.ComicTrackBg else Color.White.copy(alpha = 0.16f),
             )
         }
     }

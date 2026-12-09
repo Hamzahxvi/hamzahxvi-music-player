@@ -375,6 +375,80 @@
   --color-rose-400: #8c2337;
 }
 
+/* Comic Ink — Light Mode (Monochrome Neo-Brutalist Comic Panel) */
+[data-theme="comic-ink-light"] {
+  --app-bg: #e2e2e2;
+  --app-bg-gradient: none;
+  --app-titlebar: #f7f7f7;
+  --app-card: #f7f7f7;
+  --app-card-border: #111111;
+  --app-accent: #111111;
+  --app-accent-fg: #f7f7f7;
+  --app-is-light: 1;
+  --app-text-shadow: none;
+
+  --comic-canvas: #e2e2e2;
+  --comic-surface: #f7f7f7;
+  --comic-ink: #111111;
+  --comic-ink-muted: #4a4a4a;
+  --comic-shadow: #111111;
+  --comic-track-bg: #ffffff;
+  --comic-inv-bg: #111111;
+  --comic-inv-fg: #f7f7f7;
+
+  --color-slate-950: #e2e2e2;
+  --color-slate-900: #f7f7f7;
+  --color-slate-800: #111111;
+  --color-slate-700: #2b2b2b;
+  --color-slate-600: #5c5c5c;
+  --color-slate-500: #4a4a4a;
+  --color-slate-400: #4a4a4a;
+  --color-slate-300: #222222;
+  --color-slate-200: #111111;
+  --color-slate-100: #111111;
+  --color-teal-500: #111111;
+  --color-teal-400: #111111;
+  --color-teal-300: #111111;
+  --color-rose-400: #111111;
+}
+
+/* Comic Ink — Dark Mode (Inverted Monochrome Comic Panel) */
+[data-theme="comic-ink-dark"] {
+  --app-bg: #121212;
+  --app-bg-gradient: none;
+  --app-titlebar: #1e1e1e;
+  --app-card: #1e1e1e;
+  --app-card-border: #f2f2f2;
+  --app-accent: #f2f2f2;
+  --app-accent-fg: #121212;
+  --app-is-light: 0;
+  --app-text-shadow: none;
+
+  --comic-canvas: #121212;
+  --comic-surface: #1e1e1e;
+  --comic-ink: #f2f2f2;
+  --comic-ink-muted: #a3a3a3;
+  --comic-shadow: #000000;
+  --comic-track-bg: #2a2a2a;
+  --comic-inv-bg: #f2f2f2;
+  --comic-inv-fg: #121212;
+
+  --color-slate-950: #121212;
+  --color-slate-900: #1e1e1e;
+  --color-slate-800: #f2f2f2;
+  --color-slate-700: #d4d4d4;
+  --color-slate-600: #8a8a8a;
+  --color-slate-500: #a3a3a3;
+  --color-slate-400: #a3a3a3;
+  --color-slate-300: #d9d9d9;
+  --color-slate-200: #f2f2f2;
+  --color-slate-100: #f2f2f2;
+  --color-teal-500: #f2f2f2;
+  --color-teal-400: #f2f2f2;
+  --color-teal-300: #f2f2f2;
+  --color-rose-400: #f2f2f2;
+}
+
 .font-editorial {
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: -0.02em;
@@ -540,3 +614,191 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 .eq-bar-3 {
   animation: eq-bar-3 0.95s ease-in-out infinite;
 }
+
+/* ============================================================================
+   COMIC INK THEME (Neo-Brutalist Monochrome Comic-Panel Overrides)
+   Zero glassmorphism, zero gradients, zero soft shadows.
+   ============================================================================ */
+[data-theme^="comic-ink"] {
+  --comic-shadow-sm: 3px 3px 0px var(--comic-shadow);
+  --comic-shadow-md: 4px 4px 0px var(--comic-shadow);
+  --comic-shadow-lg: 5px 5px 0px var(--comic-shadow);
+}
+
+[data-theme="comic-ink-dark"] {
+  --comic-shadow-sm: 3px 3px 0px #000000;
+  --comic-shadow-md: 5px 5px 0px #000000;
+  --comic-shadow-lg: 6px 6px 0px #000000;
+}
+
+[data-theme^="comic-ink"] *,
+[data-theme^="comic-ink"] aside,
+[data-theme^="comic-ink"] header,
+[data-theme^="comic-ink"] footer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+[data-theme^="comic-ink"] .comic-display,
+[data-theme^="comic-ink"] .font-editorial {
+  font-family: "Barlow Condensed", "Impact", "Arial Narrow", "Segoe UI", sans-serif !important;
+  font-weight: 800 !important;
+  font-style: italic !important;
+  text-transform: uppercase;
+  letter-spacing: 0.025em !important;
+}
+
+[data-theme^="comic-ink"] .comic-card {
+  background-color: var(--comic-surface) !important;
+  border: 2.5px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-md) !important;
+  color: var(--comic-ink) !important;
+}
+
+[data-theme^="comic-ink"] .comic-art-frame {
+  border: 2.5px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-lg) !important;
+  background-color: var(--comic-surface) !important;
+}
+
+[data-theme^="comic-ink"] .comic-btn {
+  background-color: var(--comic-surface) !important;
+  color: var(--comic-ink) !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease !important;
+}
+
+[data-theme^="comic-ink"] .comic-btn:hover:not(:disabled) {
+  background-color: var(--comic-surface) !important;
+}
+
+[data-theme^="comic-ink"] .comic-btn:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--comic-shadow) !important;
+}
+
+[data-theme^="comic-ink"] .comic-btn-active {
+  background-color: var(--comic-inv-bg) !important;
+  color: var(--comic-inv-fg) !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+}
+
+[data-theme^="comic-ink"] .comic-pill {
+  border-radius: 9999px !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+  background-color: var(--comic-surface) !important;
+  color: var(--comic-ink) !important;
+}
+
+[data-theme^="comic-ink"] .comic-pill-active {
+  border-radius: 9999px !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+  background-color: var(--comic-inv-bg) !important;
+  color: var(--comic-inv-fg) !important;
+}
+
+/* Comic Ink Panels & Dock Layout */
+[data-theme^="comic-ink"] aside {
+  background-color: var(--comic-surface) !important;
+  border-color: var(--comic-ink) !important;
+  border-width: 2.5px !important;
+  box-shadow: var(--comic-shadow-md);
+}
+
+[data-theme^="comic-ink"] aside button[class*="bg-teal-500"],
+[data-theme^="comic-ink"] aside div[class*="bg-teal-500"] {
+  background-color: var(--comic-inv-bg) !important;
+  color: var(--comic-inv-fg) !important;
+  border: 2px solid var(--comic-ink) !important;
+  border-radius: 9999px !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+}
+
+[data-theme^="comic-ink"] aside button[class*="bg-teal-500"] *,
+[data-theme^="comic-ink"] aside div[class*="bg-teal-500"] * {
+  color: var(--comic-inv-fg) !important;
+}
+
+[data-theme^="comic-ink"] header {
+  background-color: var(--comic-surface) !important;
+  border-bottom: 2.5px solid var(--comic-ink) !important;
+}
+
+[data-theme^="comic-ink"] header input {
+  background-color: var(--comic-track-bg) !important;
+  border: 2px solid var(--comic-ink) !important;
+  border-radius: 9999px !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+  color: var(--comic-ink) !important;
+}
+
+[data-theme^="comic-ink"] header button {
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+[data-theme^="comic-ink"] header button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px var(--comic-shadow);
+}
+
+/* Comic Ink Ringed Scrubber Thumb */
+[data-theme^="comic-ink"] input[type="range"].player-slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--comic-surface);
+  border: 3.5px solid var(--comic-ink);
+  margin-top: -7px;
+  box-shadow: 2px 2px 0px var(--comic-shadow);
+}
+
+[data-theme^="comic-ink"] input[type="range"].player-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+/* Comic Ink Active Track Row Inversion */
+[data-theme^="comic-ink"] .comic-track-current {
+  background-color: var(--comic-inv-bg) !important;
+  color: var(--comic-inv-fg) !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm) !important;
+}
+
+[data-theme^="comic-ink"] .comic-track-current * {
+  color: var(--comic-inv-fg) !important;
+}
+
+/* Comic 5-bar pill EQ animations */
+@keyframes comic-eq-1 {
+  0%, 100% { height: 32%; }
+  50% { height: 88%; }
+}
+@keyframes comic-eq-2 {
+  0%, 100% { height: 78%; }
+  50% { height: 28%; }
+}
+@keyframes comic-eq-3 {
+  0%, 100% { height: 48%; }
+  50% { height: 94%; }
+}
+@keyframes comic-eq-4 {
+  0%, 100% { height: 84%; }
+  50% { height: 36%; }
+}
+@keyframes comic-eq-5 {
+  0%, 100% { height: 40%; }
+  50% { height: 76%; }
+}
+
+.comic-eq-1 { animation: comic-eq-1 0.72s ease-in-out infinite; }
+.comic-eq-2 { animation: comic-eq-2 0.60s ease-in-out infinite; }
+.comic-eq-3 { animation: comic-eq-3 0.80s ease-in-out infinite; }
+.comic-eq-4 { animation: comic-eq-4 0.66s ease-in-out infinite; }
+.comic-eq-5 { animation: comic-eq-5 0.76s ease-in-out infinite; }

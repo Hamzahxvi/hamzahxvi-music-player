@@ -3,6 +3,8 @@ export type OldMoneyThemeId =
   | "gradient-onyx-charcoal"
   | "gradient-yacht-ivy"
   | "gradient-estate-tweed"
+  | "comic-ink-light"
+  | "comic-ink-dark"
   | "black"
   | "white"
   | "light-grey"
@@ -12,7 +14,7 @@ export type OldMoneyThemeId =
   | "navy-blue"
   | "maroon";
 
-export type ThemeCategory = "dynamic" | "gradient" | "solid";
+export type ThemeCategory = "dynamic" | "gradient" | "comic" | "solid";
 
 export interface OldMoneyThemeOption {
   id: OldMoneyThemeId;
@@ -71,6 +73,22 @@ export const OLD_MONEY_THEMES: OldMoneyThemeOption[] = [
     swatch: "linear-gradient(135deg, #1f1710 0%, #3a2b1d 52%, #3c3a25 100%)",
     isLight: false,
   },
+  {
+    id: "comic-ink-light",
+    label: "Comic Ink Light",
+    subtitle: "Monochrome Comic Panel · Light",
+    category: "comic",
+    swatch: "linear-gradient(135deg, #F7F7F7 0%, #F7F7F7 52%, #111111 52%, #111111 100%)",
+    isLight: true,
+  },
+  {
+    id: "comic-ink-dark",
+    label: "Comic Ink Dark",
+    subtitle: "Monochrome Comic Panel · Dark",
+    category: "comic",
+    swatch: "linear-gradient(135deg, #121212 0%, #121212 52%, #F2F2F2 52%, #F2F2F2 100%)",
+    isLight: false,
+  },
   { id: "black", label: "Pure Black", category: "solid", swatch: "#000000", isLight: false },
   { id: "white", label: "White", category: "solid", swatch: "#F5F5F2", isLight: true },
   { id: "light-grey", label: "Light Grey", category: "solid", swatch: "#C4C4BE", isLight: true },
@@ -83,6 +101,10 @@ export const OLD_MONEY_THEMES: OldMoneyThemeOption[] = [
 
 export function isFrostedGlassTheme(id: OldMoneyThemeId): boolean {
   return id === "frosted-glass";
+}
+
+export function isComicInkTheme(id?: OldMoneyThemeId): boolean {
+  return id === "comic-ink-light" || id === "comic-ink-dark";
 }
 
 export function isRichBackdropTheme(id: OldMoneyThemeId): boolean {

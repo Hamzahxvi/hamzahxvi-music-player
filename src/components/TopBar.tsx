@@ -4,7 +4,7 @@ import { Check, ChevronRight, PanelRight, RefreshCw, Search, Settings, X } from 
 import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.6.5";
+const APP_VERSION = "0.6.7";
 
 function isRemoteNewer(remote: string, current: string): boolean {
   const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
@@ -182,10 +182,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {settingsOpen && (
-            <div className="animate-pop-in absolute right-0 mt-2 w-[312px] rounded-2xl bg-[#0B0D12]/96 backdrop-blur-2xl border border-white/14 shadow-2xl shadow-black/80 p-3.5 z-50 space-y-3 text-white">
-              {/* Completely label-free combined swatch grid (Dynamic + Gradients + Solid Colors) */}
+            <div className="animate-pop-in absolute right-0 mt-2 w-[336px] rounded-2xl bg-[#0B0D12]/96 backdrop-blur-2xl border border-white/14 shadow-2xl shadow-black/80 p-3.5 z-50 space-y-3 text-white">
+              {/* Completely label-free combined swatch grid (Dynamic + Gradients + Comic Ink + Solid Colors) */}
               <div className="rounded-2xl bg-black/55 border border-white/10 p-3">
-                <div className="grid grid-cols-6 gap-2.5 justify-items-center">
+                <div className="grid grid-cols-7 gap-2 justify-items-center">
                   {OLD_MONEY_THEMES.map((opt) => {
                     const active = opt.id === themeId;
                     return (

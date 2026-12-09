@@ -369,10 +369,10 @@ export const TrackList: React.FC<TrackListProps> = ({
                 className={`group grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_64px_72px] items-center gap-3 px-3 rounded-md transition-colors cursor-default ${
                   isDraggingThis
                     ? "opacity-40 bg-slate-800/70"
+                    : isCurrent
+                    ? "bg-slate-900/90 comic-track-current"
                     : isSelected
                     ? "bg-teal-500/15 ring-1 ring-inset ring-teal-500/30"
-                    : isCurrent
-                    ? "bg-slate-900/90"
                     : "hover:bg-slate-900/60"
                 }`}
               >

@@ -200,6 +200,18 @@ fun HamzahxviApp(
     }
 
     if (showNowPlaying && currentTrack != null) {
+        val currentIdx = remember(ui.allTracks, currentTrack.relativeKey) {
+            ui.allTracks.indexOfFirst { it.relativeKey == currentTrack.relativeKey }
+        }
+        val upNext = remember(ui.allTracks, currentIdx) {
+            if (currentIdx >= 0 && ui.allTracks.size > 1) {
+                (1..4.coerceAtMost(ui.allTracks.size - 1)).map { offset ->
+                    ui.allTracks[(currentIdx + offset) % ui.allTracks.size]
+                }
+            } else {
+                emptyList()
+            }
+        }
         NowPlayingScreen(
             track = currentTrack,
             isPlaying = ui.isPlaying,
@@ -225,6 +237,10 @@ fun HamzahxviApp(
             onToggleShuffle = viewModel::toggleShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,
             onToggleFavourite = { viewModel.toggleFavourite(currentTrack.relativeKey) },
+            trackNumber = if (currentIdx >= 0) currentIdx + 1 else 1,
+            nextTrack = upNext.firstOrNull(),
+            upNextTracks = upNext,
+            onPlayQueueTrack = { t -> viewModel.playTrack(t, ui.allTracks) },
         )
         editingTrack?.let { editT ->
             EditTrackDetailsDialog(
@@ -378,7 +394,8 @@ fun HamzahxviApp(
                     }
                 }
 
-                // Floating Pill Navigation Dock (Reference style with optional dock labels)
+                // Floating Pill Navigation Dock (Comic Ink bordered pill or standard translucent pill)
+                val isComicDock = AppColors.IsComicInk
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -387,9 +404,25 @@ fun HamzahxviApp(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC121316))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                            .then(
+                                if (isComicDock) {
+                                    Modifier
+                                        .comicHardShadow(
+                                            cornerRadius = 999.dp,
+                                            offsetX = 4.dp,
+                                            offsetY = 4.dp,
+                                            shadowColor = AppColors.ComicShadow,
+                                        )
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(AppColors.Slate900)
+                                        .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xCC121316))
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                                },
+                            )
                             .padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
@@ -405,12 +438,22 @@ fun HamzahxviApp(
                         for ((tab, icon) in items) {
                             val selected = activeTab == tab
                             val pillBg by animateColorAsState(
-                                targetValue = if (selected) Color(0xFF282B33) else Color.Transparent,
+                                targetValue = when {
+                                    isComicDock && selected -> AppColors.Slate100
+                                    isComicDock -> Color.Transparent
+                                    selected -> Color(0xFF282B33)
+                                    else -> Color.Transparent
+                                },
                                 animationSpec = tween(220),
                                 label = "dockPillBg",
                             )
                             val tintColor by animateColorAsState(
-                                targetValue = if (selected) Color(0xFFEDE2CF) else Color.White.copy(alpha = 0.72f),
+                                targetValue = when {
+                                    isComicDock && selected -> AppColors.Slate900
+                                    isComicDock -> AppColors.Slate100
+                                    selected -> Color(0xFFEDE2CF)
+                                    else -> Color.White.copy(alpha = 0.72f)
+                                },
                                 animationSpec = tween(200),
                                 label = "dockTint",
                             )

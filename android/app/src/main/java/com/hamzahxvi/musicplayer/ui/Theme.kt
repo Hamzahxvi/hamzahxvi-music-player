@@ -5,10 +5,17 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Typography
@@ -23,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,8 +44,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
@@ -81,6 +94,7 @@ val OLD_MONEY_7_COLORS: List<Pair<String, Color>> = listOf(
 enum class ThemeCategory(val header: String) {
     DYNAMIC("DYNAMIC BACKGROUND"),
     GRADIENT("SMOOTH GRADIENT"),
+    COMIC("COMIC INK"),
     SOLID("BACKGROUND COLOR"),
 }
 
@@ -129,6 +143,24 @@ enum class OldMoneyThemeId(
         swatchGradient = listOf(Color(0xFF1E160F), Color(0xFF3A2B1D), Color(0xFF3D3B26)),
         isLight = false,
     ),
+    COMIC_INK_LIGHT(
+        id = "comic-ink-light",
+        label = "Comic Ink Light",
+        subtitle = "Monochrome Comic Panel · Light",
+        category = ThemeCategory.COMIC,
+        swatch = Color(0xFFF7F7F7),
+        swatchGradient = listOf(Color(0xFFF7F7F7), Color(0xFFF7F7F7), Color(0xFF111111), Color(0xFF111111)),
+        isLight = true,
+    ),
+    COMIC_INK_DARK(
+        id = "comic-ink-dark",
+        label = "Comic Ink Dark",
+        subtitle = "Monochrome Comic Panel · Dark",
+        category = ThemeCategory.COMIC,
+        swatch = Color(0xFF121212),
+        swatchGradient = listOf(Color(0xFF121212), Color(0xFF121212), Color(0xFFF2F2F2), Color(0xFFF2F2F2)),
+        isLight = false,
+    ),
     BLACK("black", "Pure Black", null, ThemeCategory.SOLID, Color(0xFF000000), null, false),
     WHITE("white", "White", null, ThemeCategory.SOLID, Color(0xFFF5F5F2), null, true),
     LIGHT_GREY("light-grey", "Light Grey", null, ThemeCategory.SOLID, Color(0xFFC4C4BE), null, true),
@@ -139,6 +171,7 @@ enum class OldMoneyThemeId(
     MAROON("maroon", "Maroon", null, ThemeCategory.SOLID, Color(0xFF6B2737), null, false);
 
     val isFrostedGlass: Boolean get() = this == FROSTED_GLASS
+    val isComicInk: Boolean get() = this == COMIC_INK_LIGHT || this == COMIC_INK_DARK
     val isRichBackdrop: Boolean get() = category == ThemeCategory.DYNAMIC || category == ThemeCategory.GRADIENT
 
     companion object {
@@ -150,8 +183,11 @@ enum class OldMoneyThemeId(
 data class OldMoneyPalette(
     val isLight: Boolean,
     val isFrostedGlass: Boolean = false,
+    val isComicInk: Boolean = false,
     val isRichBackdrop: Boolean = false,
     val gradientStops: List<Color>? = null,
+    val comicShadow: Color = Color(0xFF111111),
+    val comicTrackBg: Color = Color(0xFFFFFFFF),
     val slate950: Color,
     val slate900: Color,
     val slate800: Color,
@@ -256,6 +292,50 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         rose400 = Color(0xFFEC8E9E),
         analyticsSurface = Color(0xB3241C14),
         analyticsBorder = Color(0x2BF0E2CA),
+    )
+
+    OldMoneyThemeId.COMIC_INK_LIGHT -> OldMoneyPalette(
+        isLight = true,
+        isComicInk = true,
+        comicShadow = Color(0xFF111111),
+        comicTrackBg = Color(0xFFFFFFFF),
+        slate950 = Color(0xFFE2E2E2),
+        slate900 = Color(0xFFF7F7F7),
+        slate800 = Color(0xFF111111),
+        slate700 = Color(0xFF2B2B2B),
+        slate500 = Color(0xFF4A4A4A),
+        slate400 = Color(0xFF4A4A4A),
+        slate300 = Color(0xFF222222),
+        slate200 = Color(0xFF111111),
+        slate100 = Color(0xFF111111),
+        teal500 = Color(0xFF111111),
+        teal400 = Color(0xFF111111),
+        teal300 = Color(0xFF111111),
+        rose400 = Color(0xFF111111),
+        analyticsSurface = Color(0xFFF7F7F7),
+        analyticsBorder = Color(0xFF111111),
+    )
+
+    OldMoneyThemeId.COMIC_INK_DARK -> OldMoneyPalette(
+        isLight = false,
+        isComicInk = true,
+        comicShadow = Color(0xFF000000),
+        comicTrackBg = Color(0xFF2A2A2A),
+        slate950 = Color(0xFF121212),
+        slate900 = Color(0xFF1E1E1E),
+        slate800 = Color(0xFFF2F2F2),
+        slate700 = Color(0xFFD4D4D4),
+        slate500 = Color(0xFFA3A3A3),
+        slate400 = Color(0xFFA3A3A3),
+        slate300 = Color(0xFFD9D9D9),
+        slate200 = Color(0xFFF2F2F2),
+        slate100 = Color(0xFFF2F2F2),
+        teal500 = Color(0xFFF2F2F2),
+        teal400 = Color(0xFFF2F2F2),
+        teal300 = Color(0xFFF2F2F2),
+        rose400 = Color(0xFFF2F2F2),
+        analyticsSurface = Color(0xFF1E1E1E),
+        analyticsBorder = Color(0xFFF2F2F2),
     )
 
     OldMoneyThemeId.BLACK -> OldMoneyPalette(
@@ -428,8 +508,11 @@ object AppColors {
 
     val IsLight: Boolean get() = activePalette.isLight
     val IsFrostedGlass: Boolean get() = activePalette.isFrostedGlass
+    val IsComicInk: Boolean get() = activePalette.isComicInk
     val IsRichBackdrop: Boolean get() = activePalette.isRichBackdrop
     val GradientStops: List<Color>? get() = activePalette.gradientStops
+    val ComicShadow: Color get() = activePalette.comicShadow
+    val ComicTrackBg: Color get() = activePalette.comicTrackBg
     val Slate950: Color get() = activePalette.slate950
     val Slate900: Color get() = activePalette.slate900
     val Slate800: Color get() = activePalette.slate800
@@ -454,8 +537,8 @@ private val BrightTextGlowShadow = Shadow(
     blurRadius = 6f,
 )
 
-private fun manropeTypography(isLight: Boolean): Typography {
-    val textShadow = if (isLight) null else BrightTextGlowShadow
+private fun manropeTypography(noShadow: Boolean): Typography {
+    val textShadow = if (noShadow) null else BrightTextGlowShadow
     return Typography(
         displayLarge = DefaultTypography.displayLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
         displayMedium = DefaultTypography.displayMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
@@ -662,6 +745,7 @@ fun DigitalEqualizerBackdrop(
     seedKey: String = "",
     modifier: Modifier = Modifier,
 ) {
+    if (AppColors.IsComicInk) return
     val barCount = 26
     val seedOffset = remember(seedKey) {
         var h = 19
@@ -797,8 +881,9 @@ fun HamzahxviTheme(
         )
     }
 
-    val typography = remember(p.isLight) { manropeTypography(p.isLight) }
-    val baseShadow = if (p.isLight) null else BrightTextGlowShadow
+    val noTextShadow = p.isLight || p.isComicInk
+    val typography = remember(noTextShadow) { manropeTypography(noTextShadow) }
+    val baseShadow = if (noTextShadow) null else BrightTextGlowShadow
 
     MaterialTheme(
         colorScheme = colorScheme,
@@ -808,4 +893,83 @@ fun HamzahxviTheme(
             content()
         }
     }
+}
+
+/**
+ * Bold condensed uppercase italic display style for Comic Ink headers ("NOW PLAYING", track title, "UP NEXT").
+ */
+fun comicDisplayStyle(
+    fontSize: TextUnit,
+    color: Color = AppColors.Slate100,
+): TextStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.ExtraBold,
+    fontStyle = FontStyle.Italic,
+    fontSize = fontSize,
+    letterSpacing = 0.6.sp,
+    color = color,
+    shadow = null,
+)
+
+/**
+ * Draws a crisp zero-blur neo-brutalist hard offset shadow behind a rounded rectangle or pill.
+ */
+fun Modifier.comicHardShadow(
+    cornerRadius: Dp,
+    offsetX: Dp = 4.dp,
+    offsetY: Dp = 4.dp,
+    shadowColor: Color = AppColors.ComicShadow,
+): Modifier = this.drawBehind {
+    val r = cornerRadius.toPx()
+    drawRoundRect(
+        color = shadowColor,
+        topLeft = Offset(offsetX.toPx(), offsetY.toPx()),
+        size = size,
+        cornerRadius = CornerRadius(r, r),
+    )
+}
+
+/**
+ * Tactile comic-press container: thick solid ink border + zero-blur hard offset shadow
+ * that shifts by (2dp, 2dp) and shrinks to 1dp shadow on press.
+ */
+@Composable
+fun ComicPressableBox(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp,
+    borderWidth: Dp = 2.dp,
+    shadowOffset: Dp = 3.dp,
+    containerColor: Color = AppColors.Slate900,
+    borderColor: Color = AppColors.Slate100,
+    shadowColor: Color = AppColors.ComicShadow,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shift = if (pressed) 2.dp else 0.dp
+    val activeShadow = if (pressed) 1.dp else shadowOffset
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Box(
+        modifier = modifier
+            .offset(x = shift, y = shift)
+            .comicHardShadow(
+                cornerRadius = cornerRadius,
+                offsetX = activeShadow,
+                offsetY = activeShadow,
+                shadowColor = shadowColor,
+            )
+            .clip(shape)
+            .background(containerColor)
+            .border(borderWidth, borderColor, shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
 }

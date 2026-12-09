@@ -47,6 +47,7 @@ import {
 } from "./lib/analytics";
 import {
   applyTheme,
+  isComicInkTheme,
   isFrostedGlassTheme,
   isRichBackdropTheme,
   loadSavedTheme,
@@ -1232,6 +1233,13 @@ export const App: React.FC = () => {
               lyricsSidebarTrack !== null &&
               lyricsSidebarTrack.path === playback.currentPath
             }
+            isPlaying={playback.isPlaying}
+            isComicInk={isComicInkTheme(themeId)}
+            trackNumber={
+              lyricsSidebarTrack
+                ? Math.max(1, tracks.findIndex((t) => t.path === lyricsSidebarTrack.path) + 1)
+                : 1
+            }
             onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
             onOpenSideBySide={(track) =>
               setLyricsStudio({
@@ -1303,6 +1311,7 @@ export const App: React.FC = () => {
         currentTrack={currentPlayingTrack}
         playback={playback}
         playlists={playlists}
+        isComicInk={isComicInkTheme(themeId)}
         onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
         onNext={() => api.nextTrack().catch(console.error)}
         onPrevious={() => api.previousTrack().catch(console.error)}

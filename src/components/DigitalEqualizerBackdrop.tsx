@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import type { OldMoneyThemeId } from "../lib/theme";
+import { isComicInkTheme, type OldMoneyThemeId } from "../lib/theme";
 
 interface DigitalEqualizerBackdropProps {
   isPlaying: boolean;
@@ -14,7 +14,8 @@ function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
     themeId === "white" ||
     themeId === "light-grey" ||
     themeId === "beige" ||
-    themeId === "khaki"
+    themeId === "khaki" ||
+    themeId === "comic-ink-light"
   );
 }
 
@@ -27,6 +28,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
   seedKey = "",
   themeId = "black",
 }) => {
+  const comicInk = isComicInkTheme(themeId);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
@@ -34,6 +36,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
   brightRef.current = isBrightTheme(themeId);
 
   useEffect(() => {
+    if (comicInk) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -125,7 +128,9 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
     };
-  }, [seedKey]);
+  }, [seedKey, comicInk]);
+
+  if (comicInk) return null;
 
   return (
     <canvas

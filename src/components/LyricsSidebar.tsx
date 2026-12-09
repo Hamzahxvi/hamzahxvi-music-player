@@ -8,6 +8,9 @@ import { findActiveLyricIndex, parseSyncedLyrics } from "../lib/syncedLyrics";
 interface LyricsSidebarProps {
   track: Track | null;
   isCurrentTrack?: boolean;
+  isPlaying?: boolean;
+  isComicInk?: boolean;
+  trackNumber?: number;
   onSeek?: (positionMs: number) => void;
   onOpenSideBySide: (track: Track) => void;
   onQuickFetchLyrics: (track: Track) => Promise<boolean>;
@@ -17,6 +20,9 @@ interface LyricsSidebarProps {
 export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   track,
   isCurrentTrack = false,
+  isPlaying = false,
+  isComicInk = false,
+  trackNumber,
   onSeek,
   onOpenSideBySide,
   onQuickFetchLyrics,
@@ -89,8 +95,8 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
       <div className="h-14 px-4 border-b border-slate-800/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Languages className="w-4 h-4 text-teal-400 shrink-0" />
-          <span className="text-xs font-semibold text-slate-100 truncate">
-            Lyrics
+          <span className={`truncate ${isComicInk ? "comic-display text-sm text-[var(--comic-ink)]" : "text-xs font-semibold text-slate-100"}`}>
+            {isComicInk ? "NOW PLAYING" : "Lyrics"}
           </span>
         </div>
 
@@ -122,7 +128,13 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Top Song Image + Title */}
           <div className="p-4 pb-3 border-b border-slate-800/60 shrink-0 space-y-3">
-            <div className="w-[212px] aspect-square mx-auto rounded-xl bg-slate-950 border border-slate-800/90 overflow-hidden flex items-center justify-center shadow-lg shadow-black/30">
+            <div
+              className={`relative w-[212px] aspect-square mx-auto overflow-hidden flex items-center justify-center ${
+                isComicInk
+                  ? "rounded-[18px] comic-art-frame"
+                  : "rounded-xl bg-slate-950 border border-slate-800/90 shadow-lg shadow-black/30"
+              }`}
+            >
               {coverUrl ? (
                 <img
                   src={coverUrl}
@@ -132,19 +144,70 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
               ) : (
                 <Music2 className="w-12 h-12 text-slate-700" />
               )}
+              {isComicInk && (
+                <span className="absolute bottom-2 right-2 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase comic-pill">
+                  TRACK #{String(trackNumber ?? 1).padStart(2, "0")}
+                </span>
+              )}
             </div>
 
             <div className="text-center space-y-0.5 min-w-0">
               <h3
-                className="text-sm font-semibold text-slate-100 truncate"
+                className={`truncate ${
+                  isComicInk
+                    ? "comic-display text-lg text-[var(--comic-ink)] leading-tight"
+                    : "text-sm font-semibold text-slate-100"
+                }`}
                 title={track.title}
               >
                 {track.title}
               </h3>
-              <p className="text-xs text-slate-400 truncate" title={track.artist}>
+              <p
+                className={`truncate ${
+                  isComicInk
+                    ? "text-[11px] font-semibold uppercase tracking-wide text-[var(--comic-ink-muted)]"
+                    : "text-xs text-slate-400"
+                }`}
+                title={track.artist}
+              >
                 {track.artist}
               </p>
             </div>
+
+            {/* Comic Ink 5-Bar Vertical Pill Equalizer Card */}
+            {isComicInk && (
+              <div className="comic-card rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="comic-display text-[11px] leading-none text-[var(--comic-ink)]">
+                    EQ: COMIC PUNCH
+                  </div>
+                  <div className="text-[10px] font-semibold text-[var(--comic-ink-muted)] truncate mt-0.5">
+                    {track.genre?.trim() || "AUDIO"}
+                  </div>
+                </div>
+                <div className="flex items-end gap-1.5 h-8 shrink-0">
+                  {[
+                    { cls: "comic-eq-1", h: "42%" },
+                    { cls: "comic-eq-2", h: "76%" },
+                    { cls: "comic-eq-3", h: "56%" },
+                    { cls: "comic-eq-4", h: "82%" },
+                    { cls: "comic-eq-5", h: "48%" },
+                  ].map((bar, i) => (
+                    <div
+                      key={i}
+                      className="w-2.5 h-full rounded-full border-[2px] border-[var(--comic-ink)] bg-[var(--comic-track-bg)] flex items-end overflow-hidden p-[1px]"
+                    >
+                      <div
+                        className={`w-full rounded-full bg-[var(--comic-ink)] ${
+                          isCurrentTrack && isPlaying ? bar.cls : ""
+                        }`}
+                        style={{ height: isCurrentTrack && isPlaying ? undefined : bar.h }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Language Selector Pills (Read-Only Switcher) */}
             {entries.length > 1 && (
@@ -188,10 +251,16 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                           isCurrentTrack ? "cursor-pointer hover:bg-white/[0.05]" : "cursor-default"
                         } ${
                           isActive
-                            ? "text-[15px] font-bold text-white leading-6 bg-white/[0.06] scale-[1.01] origin-left"
+                            ? isComicInk
+                              ? "text-[14px] font-extrabold leading-6 bg-[var(--comic-inv-bg)] text-[var(--comic-inv-fg)] border-2 border-[var(--comic-ink)]"
+                              : "text-[15px] font-bold text-white leading-6 bg-white/[0.06] scale-[1.01] origin-left"
                             : isPast
-                              ? "text-[13px] font-medium text-slate-400/55 leading-6"
-                              : "text-[13px] font-medium text-slate-300/80 leading-6"
+                              ? isComicInk
+                                ? "text-[12.5px] font-medium text-[var(--comic-ink-muted)] opacity-60 leading-6"
+                                : "text-[13px] font-medium text-slate-400/55 leading-6"
+                              : isComicInk
+                                ? "text-[12.5px] font-semibold text-[var(--comic-ink)] leading-6"
+                                : "text-[13px] font-medium text-slate-300/80 leading-6"
                         }`}
                       >
                         {line.text || "♪"}

@@ -109,6 +109,10 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleFavourite: () -> Unit,
+    trackNumber: Int = 1,
+    nextTrack: Track? = null,
+    upNextTracks: List<Track> = emptyList(),
+    onPlayQueueTrack: ((Track) -> Unit)? = null,
 ) {
     var showLyricsView by remember { mutableStateOf(false) }
     var showOnlineLyricsDialog by remember { mutableStateOf(false) }
@@ -136,6 +140,49 @@ fun NowPlayingScreen(
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
+
+    if (AppColors.IsComicInk && !showLyricsView) {
+        val activeEntry = lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
+        val liveLyricLine = remember(activeEntry?.content, displayPos) {
+            val content = activeEntry?.content.orEmpty()
+            val synced = parseSyncedLyrics(content)
+            if (synced != null) {
+                val idx = findActiveLyricIndex(synced, displayPos)
+                synced.getOrNull(if (idx < 0) 0 else idx)?.text.orEmpty()
+            } else {
+                OnlineLyricsClient.stripTimestamps(content)
+                    .lines()
+                    .firstOrNull { it.isNotBlank() }
+                    ?.trim()
+                    .orEmpty()
+            }
+        }
+        ComicInkNowPlayingView(
+            track = track,
+            trackNumber = trackNumber,
+            nextTrack = nextTrack,
+            upNextTracks = upNextTracks,
+            activeLyricLine = liveLyricLine,
+            isPlaying = isPlaying,
+            isFavourite = isFavourite,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            onClose = onClose,
+            onEditDetails = onEditDetails,
+            onOpenFullLyrics = { showLyricsView = true },
+            onPlayTrack = onPlayQueueTrack,
+            onTogglePlayPause = onTogglePlayPause,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onSeek = onSeek,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onToggleFavourite = onToggleFavourite,
+        )
+        return
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AppBackdropLayer(currentTrack = track)
@@ -746,6 +793,7 @@ private fun MultiLanguageLyricsPane(
     modifier: Modifier = Modifier,
 ) {
     val isLight = AppColors.IsLight
+    val isComic = AppColors.IsComicInk
     val paneGlassFill = if (isLight) {
         Brush.verticalGradient(
             colors = listOf(
@@ -779,14 +827,29 @@ private fun MultiLanguageLyricsPane(
             ),
         )
     }
-    val paneDividerColor = if (isLight) Color(0xFF181C24).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.14f)
+    val paneDividerColor = when {
+        isComic -> AppColors.Slate100
+        isLight -> Color(0xFF181C24).copy(alpha = 0.12f)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(paneGlassFill)
-            .border(1.dp, paneGlassBorder, RoundedCornerShape(22.dp)),
+            .then(
+                if (isComic) {
+                    Modifier
+                        .comicHardShadow(cornerRadius = 18.dp, offsetX = 4.dp, offsetY = 4.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(AppColors.Slate900)
+                        .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(18.dp))
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(paneGlassFill)
+                        .border(1.dp, paneGlassBorder, RoundedCornerShape(22.dp))
+                },
+            ),
     ) {
         // Song Image + Title + Artist Header above Lyrics
         Row(
