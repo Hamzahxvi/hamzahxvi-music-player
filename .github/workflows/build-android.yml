@@ -31,7 +31,14 @@ jobs:
 
       - name: Run Android unit tests
         working-directory: android
-        run: gradle testDebugUnitTest
+        run: |
+          set -o pipefail
+          if ! gradle testDebugUnitTest --console=plain 2>&1 | tee /tmp/gradle-test.log; then
+            grep -E "^(e:|.*FAILED|.*Exception|.*Error)" /tmp/gradle-test.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Decode permanent Android signing keystore
         if: env.KEYSTORE_B64 != ''

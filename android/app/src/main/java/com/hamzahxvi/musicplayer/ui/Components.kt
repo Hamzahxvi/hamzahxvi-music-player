@@ -99,7 +99,6 @@ import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val playlistCoverCache = object : LruCache<String, Bitmap>(12 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
@@ -753,12 +752,14 @@ fun ImageCropDialog(
                         .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                         .pointerInput(bitmap) {
                             detectTransformGestures { _, pan, gestureZoom, _ ->
-                                val bmp = bitmap ?: return@detectTransformGestures
-                                val nextZoom = (zoom * gestureZoom).coerceIn(1f, 3.5f)
-                                val (cx, cy) = clampOffsets(bmp, nextZoom, panX + pan.x, panY + pan.y)
-                                zoom = nextZoom
-                                panX = cx
-                                panY = cy
+                                val bmp = bitmap
+                                if (bmp != null) {
+                                    val nextZoom = (zoom * gestureZoom).coerceIn(1f, 3.5f)
+                                    val (cx, cy) = clampOffsets(bmp, nextZoom, panX + pan.x, panY + pan.y)
+                                    zoom = nextZoom
+                                    panX = cx
+                                    panY = cy
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center,
