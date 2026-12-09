@@ -35,8 +35,10 @@ import {
   extractImageFromClipboardData,
   getCoverUrl,
   pickCoverImage,
+  readCoverImageFile,
   readImageFromClipboard,
 } from "../lib/api";
+import { ImageCropModal } from "./ImageCropModal";
 import { formatDuration, formatFileSize } from "../lib/format";
 import { LANGUAGE_PRESETS } from "./LyricsStudio";
 
@@ -89,6 +91,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
   const [lyricsDirty, setLyricsDirty] = useState(false);
   const [pendingCoverPath, setPendingCoverPath] = useState<string | null>(null);
   const [pastedCover, setPastedCover] = useState<ClipboardImage | null>(null);
+  const [cropCandidate, setCropCandidate] = useState<ClipboardImage | null>(null);
 
   // Online lyrics search state (single track)
   const [onlinePanelOpen, setOnlinePanelOpen] = useState(false);
@@ -220,12 +223,8 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
       const img = await extractImageFromClipboardData(e.clipboardData);
       if (img) {
         e.preventDefault();
-        setPastedCover(img);
-        setPendingCoverPath(null);
-        setStatus({
-          type: "success",
-          message: "Album art pasted from clipboard — click Save Tags",
-        });
+        setCropCandidate(img);
+        setStatus(null);
       }
     };
     window.addEventListener("paste", onPaste);
@@ -402,10 +401,14 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
 
   const handlePickCover = async () => {
     const picked = await pickCoverImage();
-    if (picked) {
+    if (!picked) return;
+    setStatus(null);
+    try {
+      const loaded = await readCoverImageFile(picked);
+      setCropCandidate(loaded);
+    } catch {
       setPendingCoverPath(picked);
       setPastedCover(null);
-      setStatus(null);
     }
   };
 
@@ -420,12 +423,7 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
         });
         return;
       }
-      setPastedCover(img);
-      setPendingCoverPath(null);
-      setStatus({
-        type: "success",
-        message: "Album art pasted from clipboard — click Save Tags",
-      });
+      setCropCandidate(img);
     } catch (err) {
       setStatus({
         type: "error",
@@ -1267,6 +1265,23 @@ export const TrackEditorModal: React.FC<TrackEditorModalProps> = ({
           )
         )}
       </div>
+
+      {cropCandidate && (
+        <ImageCropModal
+          image={cropCandidate}
+          title="Crop Song Cover"
+          onConfirm={(cropped) => {
+            setPastedCover(cropped);
+            setPendingCoverPath(null);
+            setCropCandidate(null);
+            setStatus({
+              type: "success",
+              message: "Cover image cropped — click Save Tags to embed",
+            });
+          }}
+          onCancel={() => setCropCandidate(null)}
+        />
+      )}
     </div>
   );
 };

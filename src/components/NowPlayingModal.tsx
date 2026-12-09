@@ -175,8 +175,8 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
 
         {/* Body: Left Cover + Info + Controls | Right Lyrics Beside Image (or 3-line visible pane on narrow/side-by-side screens) */}
         <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[340px_1fr] divide-y md:divide-y-0 md:divide-x divide-slate-800 overflow-hidden">
-          {/* Left / Top Column: Song Image, Title, Controls */}
-          <div className="shrink-0 p-4 md:p-6 flex flex-col items-center justify-between gap-3 md:gap-4 bg-slate-950/40">
+          {/* Left / Top Column: Song Image, Title, Controls (cleanly centered) */}
+          <div className="shrink-0 p-4 md:p-6 flex flex-col items-center justify-center gap-4 md:gap-6 bg-slate-950/40">
             <div className="w-full flex flex-col items-center">
               <div className="w-36 h-36 sm:w-44 sm:h-44 md:w-64 md:h-64 rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-2xl shadow-black/60 flex items-center justify-center">
                 {coverUrl ? (

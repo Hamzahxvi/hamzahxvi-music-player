@@ -1104,7 +1104,12 @@ export const App: React.FC = () => {
             title={viewHeader.title}
             subtitle={viewHeader.subtitle}
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(q) => {
+              setSearchQuery(q);
+              if (q.trim().length > 0 && activeView.type === "home") {
+                setActiveView({ type: "all" });
+              }
+            }}
             themeId={themeId}
             onSelectTheme={setThemeId}
             lyricsPanelOpen={lyricsPanelOpen}

@@ -907,6 +907,27 @@ async fn download_and_run_installer(app: AppHandle, url: String) -> Result<Strin
 }
 
 #[tauri::command]
+fn read_image_file(path: String) -> Result<(Vec<u8>, String), String> {
+    let p = Path::new(path.trim());
+    let bytes = std::fs::read(p).map_err(|e| format!("Failed to read image file: {e}"))?;
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "webp" => "image/webp",
+        _ => "image/png",
+    }
+    .to_string();
+    Ok((bytes, mime))
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -1156,6 +1177,7 @@ pub fn run() {
             play_track,
             restore_playback,
             download_and_run_installer,
+            read_image_file,
             open_external_url,
             toggle_play_pause,
             seek_track,

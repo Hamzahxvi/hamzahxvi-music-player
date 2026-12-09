@@ -21,9 +21,11 @@ import {
   extractImageFromClipboardData,
   getCoverUrl,
   pickCoverImage,
+  readCoverImageFile,
   readImageFromClipboard,
 } from "../lib/api";
 import { formatDuration, formatTotalDuration } from "../lib/format";
+import { ImageCropModal } from "./ImageCropModal";
 
 interface PlaylistHeaderProps {
   playlist: Playlist;
@@ -103,6 +105,7 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
   const [description, setDescription] = useState(playlist.description);
   const [pickedPath, setPickedPath] = useState<string | null>(null);
   const [pastedImage, setPastedImage] = useState<ClipboardImage | null>(null);
+  const [cropCandidate, setCropCandidate] = useState<ClipboardImage | null>(null);
   const [removeCover, setRemoveCover] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,9 +127,7 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
       const img = await extractImageFromClipboardData(e.clipboardData);
       if (img) {
         e.preventDefault();
-        setPastedImage(img);
-        setPickedPath(null);
-        setRemoveCover(false);
+        setCropCandidate(img);
         setError(null);
       }
     };
@@ -136,11 +137,15 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
 
   const handleChooseImage = async () => {
     const picked = await pickCoverImage();
-    if (picked) {
+    if (!picked) return;
+    setError(null);
+    try {
+      const loaded = await readCoverImageFile(picked);
+      setCropCandidate(loaded);
+    } catch {
       setPickedPath(picked);
       setPastedImage(null);
       setRemoveCover(false);
-      setError(null);
     }
   };
 
@@ -152,9 +157,7 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
         setError("No image found in clipboard. Copy an image first, then click Paste.");
         return;
       }
-      setPastedImage(img);
-      setPickedPath(null);
-      setRemoveCover(false);
+      setCropCandidate(img);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -674,6 +677,20 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {cropCandidate && (
+        <ImageCropModal
+          image={cropCandidate}
+          title="Crop Playlist Cover"
+          onConfirm={(cropped) => {
+            setPastedImage(cropped);
+            setPickedPath(null);
+            setRemoveCover(false);
+            setCropCandidate(null);
+          }}
+          onCancel={() => setCropCandidate(null)}
+        />
       )}
     </>
   );

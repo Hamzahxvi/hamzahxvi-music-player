@@ -53,11 +53,17 @@ export async function pickCoverImage(): Promise<string | null> {
     filters: [
       {
         name: "Images",
-        extensions: ["jpg", "jpeg", "png", "gif", "bmp"],
+        extensions: ["jpg", "jpeg", "png", "gif", "bmp", "webp"],
       },
     ],
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export async function readCoverImageFile(path: string): Promise<ClipboardImage> {
+  const [bytes, mime] = await invoke<[number[], string]>("read_image_file", { path });
+  const blob = new Blob([new Uint8Array(bytes)], { type: mime || "image/png" });
+  return blobToClipboardImage(blob);
 }
 
 const LOFTY_SAFE_MIMES = new Set([
