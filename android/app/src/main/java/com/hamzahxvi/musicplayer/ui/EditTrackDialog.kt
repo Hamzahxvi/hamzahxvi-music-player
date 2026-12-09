@@ -23,12 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -40,18 +45,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.hamzahxvi.musicplayer.data.OnlineLyricsClient
 import com.hamzahxvi.musicplayer.model.LyricEntry
 import com.hamzahxvi.musicplayer.model.Track
+import kotlinx.coroutines.launch
 
 private val QUICK_LANGUAGES = listOf("Japanese", "Romaji", "English", "Malay", "Korean", "Chinese")
+private val TRANSLATE_TARGETS = listOf(
+    "Romaji" to "romaji",
+    "English" to "en",
+    "Malay" to "ms",
+    "Indonesian" to "id",
+    "Japanese" to "ja",
+    "Korean" to "ko",
+    "Chinese" to "zh-CN",
+    "Arabic" to "ar",
+    "Spanish" to "es",
+    "French" to "fr",
+)
 
 @Composable
 fun EditTrackDetailsDialog(
@@ -74,6 +95,7 @@ fun EditTrackDetailsDialog(
     var album by remember(track.relativeKey) { mutableStateOf(track.album) }
     var genre by remember(track.relativeKey) { mutableStateOf(track.genre) }
     var pickedCoverUri by remember(track.relativeKey) { mutableStateOf<Uri?>(null) }
+    var pendingCropUri by remember(track.relativeKey) { mutableStateOf<Uri?>(null) }
     var removeCover by remember(track.relativeKey) { mutableStateOf(false) }
 
     var entries by remember(track.relativeKey, initialLyrics) {
@@ -87,12 +109,17 @@ fun EditTrackDetailsDialog(
     var confirmDeleteLang by remember { mutableStateOf<String?>(null) }
     var confirmDeleteSong by remember { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
+    var selectedTranslateTarget by remember { mutableStateOf(TRANSLATE_TARGETS.first()) }
+    var translateMenuExpanded by remember { mutableStateOf(false) }
+    var translatingLyrics by remember { mutableStateOf(false) }
+    var translateError by remember { mutableStateOf<String?>(null) }
+
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
-            pickedCoverUri = uri
-            removeCover = false
+            pendingCropUri = uri
         }
     }
 
@@ -275,6 +302,124 @@ fun EditTrackDetailsDialog(
                 }
 
                 if (activeEntry != null) {
+                    // Translate / Romaji Toolbar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AppColors.Slate950)
+                                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp))
+                                    .clickable { translateMenuExpanded = true }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = selectedTranslateTarget.first,
+                                    color = AppColors.Slate200,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Target language",
+                                    tint = AppColors.Teal400,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = translateMenuExpanded,
+                                onDismissRequest = { translateMenuExpanded = false },
+                                modifier = Modifier.background(AppColors.Slate900),
+                            ) {
+                                for (target in TRANSLATE_TARGETS) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = target.first,
+                                                color = if (selectedTranslateTarget == target) AppColors.Teal400 else AppColors.Slate200,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (selectedTranslateTarget == target) FontWeight.SemiBold else FontWeight.Normal,
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedTranslateTarget = target
+                                            translateMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val srcText = activeEntry.content.trim()
+                                if (srcText.isEmpty() || translatingLyrics) return@OutlinedButton
+                                translatingLyrics = true
+                                translateError = null
+                                scope.launch {
+                                    try {
+                                        val res = OnlineLyricsClient.translateLyrics(srcText, selectedTranslateTarget.second)
+                                        val targetLabel = selectedTranslateTarget.first
+                                        val existingIdx = entries.indexOfFirst { it.language.equals(targetLabel, ignoreCase = true) }
+                                        entries = if (existingIdx >= 0) {
+                                            entries.mapIndexed { idx, item ->
+                                                if (idx == existingIdx) item.copy(content = res.translatedText) else item
+                                            }
+                                        } else {
+                                            entries + LyricEntry(targetLabel, res.translatedText)
+                                        }
+                                        activeLang = entries.find { it.language.equals(targetLabel, ignoreCase = true) }?.language ?: targetLabel
+                                    } catch (e: Exception) {
+                                        translateError = e.message ?: "Translation failed. Check internet connection."
+                                    } finally {
+                                        translatingLyrics = false
+                                    }
+                                }
+                            },
+                            enabled = activeEntry.content.isNotBlank() && !translatingLyrics,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (translatingLyrics) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 2.dp,
+                                    color = AppColors.Teal400,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Translating...", color = AppColors.Teal300, fontSize = 11.5.sp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = null,
+                                    tint = AppColors.Teal400,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Translate Lyrics",
+                                    color = AppColors.Teal300,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+
+                    if (translateError != null) {
+                        Text(
+                            text = translateError ?: "",
+                            color = AppColors.Rose400,
+                            fontSize = 11.sp,
+                        )
+                    }
+
                     OutlinedTextField(
                         value = activeEntry.content,
                         onValueChange = { newText ->
@@ -358,6 +503,19 @@ fun EditTrackDetailsDialog(
             }
         },
     )
+
+    pendingCropUri?.let { cropSource ->
+        ImageCropDialog(
+            sourceUri = cropSource,
+            title = "Crop Album Art",
+            onConfirm = { croppedUri ->
+                pickedCoverUri = croppedUri
+                removeCover = false
+                pendingCropUri = null
+            },
+            onCancel = { pendingCropUri = null },
+        )
+    }
 
     if (showAddLangPrompt) {
         AlertDialog(

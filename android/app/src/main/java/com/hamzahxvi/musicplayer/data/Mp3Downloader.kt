@@ -26,7 +26,7 @@ data class DownloadedTrackResult(
 )
 
 object Mp3Downloader {
-    const val DEFAULT_DOWNLOAD_FOLDER = "Hamzah Downloads"
+    const val DEFAULT_DOWNLOAD_FOLDER = "Download"
 
     private val EXCLUDED_KEYWORDS = listOf(
         "music video",
@@ -280,7 +280,7 @@ object Mp3Downloader {
                 sourceFile = mp3File,
                 folderName = DEFAULT_DOWNLOAD_FOLDER,
                 displayName = cleanDisplayName,
-            ) ?: throw IllegalStateException("Could not save MP3 into Music/$DEFAULT_DOWNLOAD_FOLDER")
+            ) ?: throw IllegalStateException("Could not save song into $DEFAULT_DOWNLOAD_FOLDER")
 
             val _unused = savedUri
             val relKey = MediaScanner.buildPortableKey(DEFAULT_DOWNLOAD_FOLDER, cleanDisplayName)

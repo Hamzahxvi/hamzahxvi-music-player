@@ -240,8 +240,63 @@ object MediaScanner {
     ): Uri? {
         val cleanFolder = sanitizeFolderName(folderName)
         val mime = guessAudioMime(displayName)
+        val isDownloadRoot = cleanFolder.equals("Download", ignoreCase = true) ||
+            cleanFolder.equals("Downloads", ignoreCase = true)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (isDownloadRoot) {
+                val relPath = "${Environment.DIRECTORY_DOWNLOADS}/"
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                try {
+                    context.contentResolver.delete(
+                        collection,
+                        "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+                        arrayOf(displayName, relPath),
+                    )
+                } catch (_: Exception) {
+                }
+
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+
+                val uri = context.contentResolver.insert(collection, values) ?: return null
+                return try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        FileInputStream(sourceFile).use { inp ->
+                            inp.copyTo(out, bufferSize = 64 * 1024)
+                        }
+                    } ?: throw IllegalStateException("Could not open MediaStore Downloads output stream")
+
+                    val done = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    context.contentResolver.update(uri, done, null, null)
+
+                    // Trigger MediaScanner on the saved file so MediaStore.Audio indexes it immediately
+                    val publicFile = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        displayName,
+                    )
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(publicFile.absolutePath),
+                        arrayOf(mime),
+                        null,
+                    )
+                    uri
+                } catch (e: Exception) {
+                    try {
+                        context.contentResolver.delete(uri, null, null)
+                    } catch (_: Exception) {
+                    }
+                    null
+                }
+            }
+
             val relPath = if (cleanFolder.equals("Music", ignoreCase = true) || cleanFolder.isEmpty()) {
                 "${Environment.DIRECTORY_MUSIC}/"
             } else {
@@ -288,11 +343,15 @@ object MediaScanner {
                 null
             }
         } else {
-            val musicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-            val targetDir = if (cleanFolder.equals("Music", ignoreCase = true) || cleanFolder.isEmpty()) {
-                musicRoot
+            val targetDir = if (isDownloadRoot) {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             } else {
-                File(musicRoot, cleanFolder)
+                val musicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+                if (cleanFolder.equals("Music", ignoreCase = true) || cleanFolder.isEmpty()) {
+                    musicRoot
+                } else {
+                    File(musicRoot, cleanFolder)
+                }
             }
             targetDir.mkdirs()
             val dest = File(targetDir, displayName)

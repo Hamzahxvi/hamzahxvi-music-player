@@ -2,6 +2,9 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.RectF
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.animation.core.animateDpAsState
@@ -15,16 +18,39 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -614,4 +640,303 @@ fun MiniPlayerBar(
             )
         }
     }
+}
+
+@Composable
+fun ImageCropDialog(
+    sourceUri: Uri,
+    title: String = "Crop Cover Image",
+    onConfirm: (Uri) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val viewportDp = 260.dp
+    val viewportPx = with(density) { viewportDp.toPx() }
+
+    var bitmap by remember(sourceUri) { mutableStateOf<Bitmap?>(null) }
+    var loadError by remember(sourceUri) { mutableStateOf<String?>(null) }
+    var zoom by remember(sourceUri) { mutableFloatStateOf(1f) }
+    var panX by remember(sourceUri) { mutableFloatStateOf(0f) }
+    var panY by remember(sourceUri) { mutableFloatStateOf(0f) }
+    var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(sourceUri) {
+        bitmap = null
+        loadError = null
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        val decoded = withContext(Dispatchers.IO) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(sourceUri)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, bounds)
+                }
+                val maxSide = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                var sample = 1
+                while (maxSide / sample > 1600) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(sourceUri)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, opts)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (decoded != null) {
+            bitmap = decoded
+        } else {
+            loadError = "Unable to load selected image."
+        }
+    }
+
+    fun clampOffsets(bmp: Bitmap, z: Float, ox: Float, oy: Float): Pair<Float, Float> {
+        val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
+        val drawW = bmp.width * baseScale * z
+        val drawH = bmp.height * baseScale * z
+        val maxX = ((drawW - viewportPx) / 2f).coerceAtLeast(0f)
+        val maxY = ((drawH - viewportPx) / 2f).coerceAtLeast(0f)
+        return ox.coerceIn(-maxX, maxX) to oy.coerceIn(-maxY, maxY)
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onCancel() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        containerColor = AppColors.Slate900,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Crop,
+                        contentDescription = null,
+                        tint = AppColors.Teal400,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = title,
+                        color = AppColors.Slate100,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                IconButton(onClick = { if (!saving) onCancel() }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.Slate400)
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(viewportDp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clipToBounds()
+                        .background(Color(0xFF0A0C10))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                        .pointerInput(bitmap) {
+                            detectTransformGestures { _, pan, gestureZoom, _ ->
+                                val bmp = bitmap ?: return@detectTransformGestures
+                                val nextZoom = (zoom * gestureZoom).coerceIn(1f, 3.5f)
+                                val (cx, cy) = clampOffsets(bmp, nextZoom, panX + pan.x, panY + pan.y)
+                                zoom = nextZoom
+                                panX = cx
+                                panY = cy
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = bitmap
+                    when {
+                        bmp != null -> {
+                            val imgBmp = remember(bmp) { bmp.asImageBitmap() }
+                            val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
+                            val drawWDp = with(density) { (bmp.width * baseScale).toDp() }
+                            val drawHDp = with(density) { (bmp.height * baseScale).toDp() }
+
+                            Image(
+                                bitmap = imgBmp,
+                                contentDescription = "Crop preview",
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .size(width = drawWDp, height = drawHDp)
+                                    .graphicsLayer(
+                                        scaleX = zoom,
+                                        scaleY = zoom,
+                                        translationX = panX,
+                                        translationY = panY,
+                                    ),
+                            )
+
+                            // 3x3 rule-of-thirds crop guide overlay
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val lineColor = Color.White.copy(alpha = 0.26f)
+                                val thirdW = size.width / 3f
+                                val thirdH = size.height / 3f
+                                drawLine(lineColor, Offset(thirdW, 0f), Offset(thirdW, size.height), strokeWidth = 1f)
+                                drawLine(lineColor, Offset(thirdW * 2f, 0f), Offset(thirdW * 2f, size.height), strokeWidth = 1f)
+                                drawLine(lineColor, Offset(0f, thirdH), Offset(size.width, thirdH), strokeWidth = 1f)
+                                drawLine(lineColor, Offset(0f, thirdH * 2f), Offset(size.width, thirdH * 2f), strokeWidth = 1f)
+                            }
+                        }
+                        loadError != null -> {
+                            Text(loadError ?: "Error", color = AppColors.Rose400, fontSize = 12.sp)
+                        }
+                        else -> {
+                            CircularProgressIndicator(
+                                color = AppColors.Teal400,
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Drag or pinch to position your square cover",
+                    color = AppColors.Slate400,
+                    fontSize = 11.5.sp,
+                )
+
+                // Zoom Slider + Reset
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${"%.1f".format(zoom)}x",
+                        color = AppColors.Slate300,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.width(34.dp),
+                    )
+                    Slider(
+                        value = zoom,
+                        onValueChange = { next ->
+                            val bmp = bitmap ?: return@Slider
+                            val clamped = next.coerceIn(1f, 3.5f)
+                            val (cx, cy) = clampOffsets(bmp, clamped, panX, panY)
+                            zoom = clamped
+                            panX = cx
+                            panY = cy
+                        },
+                        valueRange = 1f..3.5f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = AppColors.Teal400,
+                            activeTrackColor = AppColors.Teal500,
+                            inactiveTrackColor = AppColors.Slate800,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            zoom = 1f
+                            panX = 0f
+                            panY = 0f
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Reset crop",
+                            tint = AppColors.Slate300,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { onConfirm(sourceUri) },
+                    enabled = !saving,
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text("Original", color = AppColors.Slate300, fontSize = 12.sp)
+                }
+                Button(
+                    onClick = {
+                        val bmp = bitmap ?: return@Button
+                        saving = true
+                        scope.launch {
+                            val croppedUri = withContext(Dispatchers.IO) {
+                                try {
+                                    val outSize = 640
+                                    val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+                                    val canvas = AndroidCanvas(outBmp)
+                                    val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
+                                    val drawW = bmp.width * baseScale * zoom
+                                    val drawH = bmp.height * baseScale * zoom
+                                    val imgLeft = (viewportPx - drawW) / 2f + panX
+                                    val imgTop = (viewportPx - drawH) / 2f + panY
+                                    val k = outSize.toFloat() / viewportPx
+                                    val dst = RectF(
+                                        imgLeft * k,
+                                        imgTop * k,
+                                        (imgLeft + drawW) * k,
+                                        (imgTop + drawH) * k,
+                                    )
+                                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
+                                    canvas.drawBitmap(bmp, null, dst, paint)
+
+                                    val outFile = File(context.cacheDir, "cropped_cover_${System.currentTimeMillis()}.jpg")
+                                    FileOutputStream(outFile).use { fos ->
+                                        outBmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                    }
+                                    outBmp.recycle()
+                                    Uri.fromFile(outFile)
+                                } catch (_: Exception) {
+                                    sourceUri
+                                }
+                            }
+                            saving = false
+                            onConfirm(croppedUri)
+                        }
+                    },
+                    enabled = bitmap != null && !saving,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Teal500,
+                        contentColor = Color(0xFF0A0C10),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    if (saving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF0A0C10),
+                        )
+                    } else {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Apply Crop", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (!saving) onCancel() }) {
+                Text("Cancel", color = AppColors.Slate400)
+            }
+        },
+    )
 }

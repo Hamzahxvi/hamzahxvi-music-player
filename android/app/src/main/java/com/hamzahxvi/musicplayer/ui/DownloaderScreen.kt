@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,11 +67,29 @@ fun DownloaderScreen(
     viewModel: PlayerViewModel,
     ui: PlayerUiState,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    initialSearchQuery: String? = null,
+    onInitialSearchConsumed: () -> Unit = {},
 ) {
     val engineState by viewModel.downloaderEngineState.collectAsState()
     var inputText by remember { mutableStateOf("") }
     var avoidMvLiveCover by remember { mutableStateOf(true) }
-    var qualityV0 by remember { mutableStateOf(true) }
+
+    LaunchedEffect(engineState.ready) {
+        if (engineState.ready) {
+            viewModel.autoUpdateYtDlpEngineSilently()
+        }
+    }
+
+    LaunchedEffect(initialSearchQuery, engineState.ready) {
+        val q = initialSearchQuery?.trim().orEmpty()
+        if (q.isNotEmpty()) {
+            inputText = q
+            if (engineState.ready) {
+                viewModel.searchSongsForDownload(q, avoidMvLiveCover)
+                onInitialSearchConsumed()
+            }
+        }
+    }
 
     val downloadedTracks = remember(ui.allTracks) {
         ui.allTracks.filter {
@@ -105,51 +124,20 @@ fun DownloaderScreen(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "MP3 Audio Downloader",
-                            color = AppColors.Slate100,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = when {
-                                engineState.initializing -> "Preparing yt-dlp & FFmpeg..."
-                                engineState.ready -> "MP3 Only · Saves to Music/${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}"
-                                else -> engineState.error ?: "Downloader unavailable"
-                            },
-                            color = if (engineState.ready) AppColors.Teal400 else AppColors.Slate400,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::updateYtDlpEngine,
-                        enabled = engineState.ready && !ui.ytDlpUpdating,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        if (ui.ytDlpUpdating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = AppColors.Teal400,
-                            )
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                        }
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Update", fontSize = 11.sp)
-                    }
-                }
-
-                if (ui.ytDlpUpdateMessage != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = ui.ytDlpUpdateMessage,
-                        color = AppColors.Teal300,
+                        text = "Song Downloader",
+                        color = AppColors.Slate100,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = when {
+                            engineState.initializing -> "Preparing downloader..."
+                            engineState.ready -> "Saves to ${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}"
+                            else -> engineState.error ?: "Downloader unavailable"
+                        },
+                        color = if (engineState.ready) AppColors.Teal400 else AppColors.Slate400,
                         fontSize = 11.sp,
                     )
                 }
@@ -179,48 +167,26 @@ fun DownloaderScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Filter toggle + Quality toggle
+                // Filter toggle (quality is always best automatically)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { avoidMvLiveCover = !avoidMvLiveCover },
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { avoidMvLiveCover = !avoidMvLiveCover },
-                    ) {
-                        Checkbox(
-                            checked = avoidMvLiveCover,
-                            onCheckedChange = { avoidMvLiveCover = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = AppColors.Teal500,
-                                checkmarkColor = AppColors.Slate950,
-                            ),
-                        )
-                        Text(
-                            text = "Avoid MV, Concert & Cover",
-                            color = AppColors.Slate300,
-                            fontSize = 12.sp,
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AppColors.Slate950)
-                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp))
-                            .clickable { qualityV0 = !qualityV0 }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (qualityV0) "MP3 V0" else "MP3 320k",
-                            color = AppColors.Teal300,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    Checkbox(
+                        checked = avoidMvLiveCover,
+                        onCheckedChange = { avoidMvLiveCover = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = AppColors.Teal500,
+                            checkmarkColor = AppColors.Slate950,
+                        ),
+                    )
+                    Text(
+                        text = "Avoid MV, Concert & Cover",
+                        color = AppColors.Slate300,
+                        fontSize = 12.sp,
+                    )
                 }
 
                 val trimmed = inputText.trim()
@@ -232,7 +198,7 @@ fun DownloaderScreen(
                         if (looksLikeUrl) {
                             val lines = trimmed.lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
                             lines.forEach { link ->
-                                viewModel.startMp3Download(link, link, qualityV0)
+                                viewModel.startMp3Download(link, link, true)
                             }
                             inputText = ""
                         } else {
@@ -263,7 +229,7 @@ fun DownloaderScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (looksLikeUrl) "Download MP3 Now" else "Find Song & Confirm Download",
+                            text = if (looksLikeUrl) "Download Song" else "Find & Download Song",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
                         )
@@ -363,7 +329,7 @@ fun DownloaderScreen(
             title = {
                 Column {
                     Text(
-                        text = "Confirm MP3 Download",
+                        text = "Select Song to Download",
                         color = AppColors.Slate100,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -433,14 +399,14 @@ fun DownloaderScreen(
                                 }
                             }
 
-                            // Confirm & Download MP3 button
+                            // Download Song button
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(AppColors.Teal500)
                                     .clickable {
-                                        viewModel.startMp3Download(cand.url, cand.title, qualityV0)
+                                        viewModel.startMp3Download(cand.url, cand.title, true)
                                         viewModel.dismissSongSearchResult()
                                         inputText = ""
                                     }
@@ -450,13 +416,13 @@ fun DownloaderScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Download,
-                                    contentDescription = "Download MP3",
+                                    contentDescription = "Download Song",
                                     tint = Color(0xFF0A0C10),
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Confirm & Download MP3",
+                                    text = "Download Song",
                                     color = Color(0xFF0A0C10),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,

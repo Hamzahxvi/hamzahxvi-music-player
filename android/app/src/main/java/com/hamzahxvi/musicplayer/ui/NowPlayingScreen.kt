@@ -563,10 +563,55 @@ private fun CompactThreeLineLyricsCard(
     onClick: () -> Unit,
 ) {
     val isLight = AppColors.IsLight
-    val cardBg = if (isLight) Color.White.copy(alpha = 0.56f) else Color(0x8814151A)
-    val cardBorder = if (isLight) Color(0xFF181C24).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.24f)
-    val highlightBg = if (isLight) Color(0xFF181C24).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.12f)
-    val highlightBorder = if (isLight) Color(0xFF181C24).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f)
+    val glassFill = if (isLight) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.72f),
+                Color.White.copy(alpha = 0.46f),
+                Color(0xFFE8ECF2).copy(alpha = 0.54f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color(0xFF1A1D26).copy(alpha = 0.40f),
+                Color(0xFF0E1016).copy(alpha = 0.52f),
+            ),
+        )
+    }
+    val glassBorder = if (isLight) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.92f),
+                Color(0xFF181C24).copy(alpha = 0.18f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.22f),
+            ),
+        )
+    }
+    val highlightFill = if (isLight) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.70f),
+                Color(0xFF181C24).copy(alpha = 0.08f),
+            ),
+        )
+    } else {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.09f),
+            ),
+        )
+    }
+    val highlightBorder = if (isLight) Color(0xFF181C24).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.26f)
 
     val syncedLines = remember(lyricContent) {
         lyricContent?.let { parseSyncedLyrics(it) }
@@ -606,11 +651,11 @@ private fun CompactThreeLineLyricsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(glassFill)
+            .border(1.dp, glassBorder, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (!hasLyrics) {
@@ -647,13 +692,13 @@ private fun CompactThreeLineLyricsCard(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 
-            // Line 2: Active lyric line (highlighted pill + bold)
+            // Line 2: Active lyric line (frosted glass pill + bold)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(highlightBg)
-                    .border(0.8.dp, highlightBorder, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(highlightFill)
+                    .border(0.8.dp, highlightBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
                 Text(
@@ -700,15 +745,47 @@ private fun MultiLanguageLyricsPane(
     modifier: Modifier = Modifier,
 ) {
     val isLight = AppColors.IsLight
-    val paneBg = if (isLight) Color.White.copy(alpha = 0.60f) else AppColors.Slate900.copy(alpha = 0.62f)
-    val paneBorder = if (isLight) AppColors.Slate800 else Color.White.copy(alpha = 0.14f)
+    val paneGlassFill = if (isLight) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.74f),
+                Color.White.copy(alpha = 0.52f),
+                Color(0xFFE8ECF2).copy(alpha = 0.58f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.14f),
+                Color(0xFF141720).copy(alpha = 0.44f),
+                Color(0xFF0C0E14).copy(alpha = 0.58f),
+            ),
+        )
+    }
+    val paneGlassBorder = if (isLight) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.92f),
+                Color(0xFF181C24).copy(alpha = 0.18f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.20f),
+            ),
+        )
+    }
+    val paneDividerColor = if (isLight) Color(0xFF181C24).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.14f)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(paneBg)
-            .border(1.dp, paneBorder, RoundedCornerShape(20.dp)),
+            .clip(RoundedCornerShape(22.dp))
+            .background(paneGlassFill)
+            .border(1.dp, paneGlassBorder, RoundedCornerShape(22.dp)),
     ) {
         // Song Image + Title + Artist Header above Lyrics
         Row(
@@ -783,7 +860,7 @@ private fun MultiLanguageLyricsPane(
             }
         }
 
-        HorizontalDivider(color = paneBorder)
+        HorizontalDivider(color = paneDividerColor)
 
         if (lyrics.isEmpty()) {
             Box(

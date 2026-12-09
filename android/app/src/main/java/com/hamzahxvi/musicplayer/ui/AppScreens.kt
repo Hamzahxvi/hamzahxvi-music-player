@@ -133,6 +133,7 @@ fun HamzahxviApp(
     var reorderSongsMode by remember { mutableStateOf(false) }
     var reorderFoldersMode by remember { mutableStateOf(false) }
     var reorderPlaylistsMode by remember { mutableStateOf(false) }
+    var pendingDownloaderQuery by remember { mutableStateOf<String?>(null) }
 
     val deleteSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -521,6 +522,12 @@ fun HamzahxviApp(
                             } else {
                                 "No music files found.\nUse the Download tab or Sync with your Windows PC!"
                             },
+                            searchQuery = ui.searchQuery,
+                            onSearchInDownloader = { q ->
+                                pendingDownloaderQuery = q
+                                viewModel.setSearchQuery("")
+                                activeTab = BottomTab.DOWNLOAD
+                            },
                             onPlay = { t -> viewModel.playTrack(t, tracks) },
                             onToggleFavourite = viewModel::toggleFavourite,
                             onLongClickTrack = { t ->
@@ -574,6 +581,8 @@ fun HamzahxviApp(
                             viewModel = viewModel,
                             ui = ui,
                             onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
+                            initialSearchQuery = pendingDownloaderQuery,
+                            onInitialSearchConsumed = { pendingDownloaderQuery = null },
                         )
                     }
 
@@ -993,20 +1002,57 @@ private fun TrackListPane(
     reorderMode: Boolean = false,
     onMoveUp: ((Track) -> Unit)? = null,
     onMoveDown: ((Track) -> Unit)? = null,
+    searchQuery: String = "",
+    onSearchInDownloader: ((String) -> Unit)? = null,
 ) {
     if (tracks.isEmpty()) {
+        val trimmedQuery = searchQuery.trim()
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = emptyMessage,
-                color = AppColors.Slate400,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-            )
+            if (trimmedQuery.isNotEmpty() && onSearchInDownloader != null) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "\"$trimmedQuery\" was not found in your library.",
+                        color = AppColors.Slate300,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Button(
+                        onClick = { onSearchInDownloader(trimmedQuery) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.Teal500,
+                            contentColor = Color(0xFF0A0C10),
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Search in Song Downloader",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = emptyMessage,
+                    color = AppColors.Slate400,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                )
+            }
         }
         return
     }
@@ -1580,14 +1626,14 @@ private fun PlaylistEditorDialog(
     var name by remember { mutableStateOf(initialName) }
     var desc by remember { mutableStateOf(initialDescription) }
     var pickedCoverUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var removeCover by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
-            pickedCoverUri = uri
-            removeCover = false
+            pendingCropUri = uri
         }
     }
 
@@ -1677,6 +1723,19 @@ private fun PlaylistEditorDialog(
             }
         },
     )
+
+    pendingCropUri?.let { cropSource ->
+        ImageCropDialog(
+            sourceUri = cropSource,
+            title = "Crop Playlist Cover",
+            onConfirm = { croppedUri ->
+                pickedCoverUri = croppedUri
+                removeCover = false
+                pendingCropUri = null
+            },
+            onCancel = { pendingCropUri = null },
+        )
+    }
 }
 
 @Composable
@@ -1806,3 +1865,4 @@ private fun AddMusicToPlaylistDialog(
         },
     )
 }
+

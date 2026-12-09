@@ -1759,6 +1759,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var ytDlpAutoUpdated = false
+
+    fun autoUpdateYtDlpEngineSilently() {
+        if (ytDlpAutoUpdated) return
+        ytDlpAutoUpdated = true
+        viewModelScope.launch {
+            try {
+                Mp3Downloader.updateEngine(getApplication())
+            } catch (_: Exception) {
+                // Silent background check; ignore offline errors
+            }
+        }
+    }
+
     override fun onCleared() {
         try {
             val ctrl = controller

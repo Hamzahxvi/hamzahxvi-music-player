@@ -138,4 +138,13 @@ class LyricsAndSyncTest {
         assertEquals("Japanese", OnlineLyricsClient.detectLanguageLabel("光の旋律が空に響くよ"))
         assertEquals("English", OnlineLyricsClient.detectLanguageLabel("Melody of light in the sky"))
     }
+
+    @Test
+    fun preservesPipeDelimitedLinesAndPolishesRomaji() {
+        val parts = OnlineLyricsClient.splitPipeDelimited("Line one ||| Line two ||| Line three", 3)
+        assertEquals(listOf("Line one", "Line two", "Line three"), parts)
+
+        val polished = OnlineLyricsClient.polishRomajiLine("-Kun no na wa  ,  hikari !")
+        assertEquals("Kimi no na wa, hikari!", polished)
+    }
 }
