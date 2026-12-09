@@ -274,7 +274,7 @@ object OnlineLyricsClient {
     internal fun polishRomajiLine(line: String): String {
         var s = line.replace(Regex("""\s+"""), " ").trim()
         // Fix common Japanese romanization artifacts from Google Translate
-        s = s.replace(Regex("""\b-?[Kk]un\b(?=\s+(?:no|ga|wa|wo|o|ni|to|mo|e|de)\b)"""), "Kimi")
+        s = s.replace(Regex("""(?:(?<=^)|(?<=\s))-?[Kk]un\b(?=\s+(?:no|ga|wa|wo|o|ni|to|mo|e|de)\b)"""), "Kimi")
         s = s.replace(Regex("""\s+([,!?.'"])"""), "$1")
         return s.trim()
     }
