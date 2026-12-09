@@ -831,12 +831,14 @@ fun ImageCropDialog(
                     Slider(
                         value = zoom,
                         onValueChange = { next ->
-                            val bmp = bitmap ?: return@Slider
-                            val clamped = next.coerceIn(1f, 3.5f)
-                            val (cx, cy) = clampOffsets(bmp, clamped, panX, panY)
-                            zoom = clamped
-                            panX = cx
-                            panY = cy
+                            val bmp = bitmap
+                            if (bmp != null) {
+                                val clamped = next.coerceIn(1f, 3.5f)
+                                val (cx, cy) = clampOffsets(bmp, clamped, panX, panY)
+                                zoom = clamped
+                                panX = cx
+                                panY = cy
+                            }
                         },
                         valueRange = 1f..3.5f,
                         colors = SliderDefaults.colors(
@@ -875,41 +877,43 @@ fun ImageCropDialog(
                 }
                 Button(
                     onClick = {
-                        val bmp = bitmap ?: return@Button
-                        saving = true
-                        scope.launch {
-                            val croppedUri = withContext(Dispatchers.IO) {
-                                try {
-                                    val outSize = 640
-                                    val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-                                    val canvas = AndroidCanvas(outBmp)
-                                    val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
-                                    val drawW = bmp.width * baseScale * zoom
-                                    val drawH = bmp.height * baseScale * zoom
-                                    val imgLeft = (viewportPx - drawW) / 2f + panX
-                                    val imgTop = (viewportPx - drawH) / 2f + panY
-                                    val k = outSize.toFloat() / viewportPx
-                                    val dst = RectF(
-                                        imgLeft * k,
-                                        imgTop * k,
-                                        (imgLeft + drawW) * k,
-                                        (imgTop + drawH) * k,
-                                    )
-                                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
-                                    canvas.drawBitmap(bmp, null, dst, paint)
+                        val bmp = bitmap
+                        if (bmp != null) {
+                            saving = true
+                            scope.launch {
+                                val croppedUri = withContext(Dispatchers.IO) {
+                                    try {
+                                        val outSize = 640
+                                        val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+                                        val canvas = AndroidCanvas(outBmp)
+                                        val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
+                                        val drawW = bmp.width * baseScale * zoom
+                                        val drawH = bmp.height * baseScale * zoom
+                                        val imgLeft = (viewportPx - drawW) / 2f + panX
+                                        val imgTop = (viewportPx - drawH) / 2f + panY
+                                        val k = outSize.toFloat() / viewportPx
+                                        val dst = RectF(
+                                            imgLeft * k,
+                                            imgTop * k,
+                                            (imgLeft + drawW) * k,
+                                            (imgTop + drawH) * k,
+                                        )
+                                        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
+                                        canvas.drawBitmap(bmp, null, dst, paint)
 
-                                    val outFile = File(context.cacheDir, "cropped_cover_${System.currentTimeMillis()}.jpg")
-                                    FileOutputStream(outFile).use { fos ->
-                                        outBmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                        val outFile = File(context.cacheDir, "cropped_cover_${System.currentTimeMillis()}.jpg")
+                                        FileOutputStream(outFile).use { fos ->
+                                            outBmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                        }
+                                        outBmp.recycle()
+                                        Uri.fromFile(outFile)
+                                    } catch (_: Exception) {
+                                        sourceUri
                                     }
-                                    outBmp.recycle()
-                                    Uri.fromFile(outFile)
-                                } catch (_: Exception) {
-                                    sourceUri
                                 }
+                                saving = false
+                                onConfirm(croppedUri)
                             }
-                            saving = false
-                            onConfirm(croppedUri)
                         }
                     },
                     enabled = bitmap != null && !saving,

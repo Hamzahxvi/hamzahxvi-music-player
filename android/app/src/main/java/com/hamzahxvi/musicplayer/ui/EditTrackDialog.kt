@@ -359,26 +359,27 @@ fun EditTrackDetailsDialog(
                         OutlinedButton(
                             onClick = {
                                 val srcText = activeEntry.content.trim()
-                                if (srcText.isEmpty() || translatingLyrics) return@OutlinedButton
-                                translatingLyrics = true
-                                translateError = null
-                                scope.launch {
-                                    try {
-                                        val res = OnlineLyricsClient.translateLyrics(srcText, selectedTranslateTarget.second)
-                                        val targetLabel = selectedTranslateTarget.first
-                                        val existingIdx = entries.indexOfFirst { it.language.equals(targetLabel, ignoreCase = true) }
-                                        entries = if (existingIdx >= 0) {
-                                            entries.mapIndexed { idx, item ->
-                                                if (idx == existingIdx) item.copy(content = res.translatedText) else item
+                                if (srcText.isNotEmpty() && !translatingLyrics) {
+                                    translatingLyrics = true
+                                    translateError = null
+                                    scope.launch {
+                                        try {
+                                            val res = OnlineLyricsClient.translateLyrics(srcText, selectedTranslateTarget.second)
+                                            val targetLabel = selectedTranslateTarget.first
+                                            val existingIdx = entries.indexOfFirst { it.language.equals(targetLabel, ignoreCase = true) }
+                                            entries = if (existingIdx >= 0) {
+                                                entries.mapIndexed { idx, item ->
+                                                    if (idx == existingIdx) item.copy(content = res.translatedText) else item
+                                                }
+                                            } else {
+                                                entries + LyricEntry(targetLabel, res.translatedText)
                                             }
-                                        } else {
-                                            entries + LyricEntry(targetLabel, res.translatedText)
+                                            activeLang = entries.find { it.language.equals(targetLabel, ignoreCase = true) }?.language ?: targetLabel
+                                        } catch (e: Exception) {
+                                            translateError = e.message ?: "Translation failed. Check internet connection."
+                                        } finally {
+                                            translatingLyrics = false
                                         }
-                                        activeLang = entries.find { it.language.equals(targetLabel, ignoreCase = true) }?.language ?: targetLabel
-                                    } catch (e: Exception) {
-                                        translateError = e.message ?: "Translation failed. Check internet connection."
-                                    } finally {
-                                        translatingLyrics = false
                                     }
                                 }
                             },
