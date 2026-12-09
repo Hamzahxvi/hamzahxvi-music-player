@@ -744,7 +744,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={onOpenSync}
           className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] text-slate-300 hover:bg-slate-800/70 hover:text-slate-100 border border-transparent transition-colors cursor-pointer"
-          title="Sync songs, playlists, favourites & lyrics with Android / iOS"
+          title="Sync songs, playlists, favourites & lyrics with Android"
         >
           <RefreshCw className="w-4 h-4 shrink-0 text-slate-400" />
           <span className="flex-1 text-left truncate">Sync with another device</span>

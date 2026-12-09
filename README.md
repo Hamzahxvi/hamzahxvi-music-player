@@ -4,14 +4,13 @@
 
 # hamzahxvi music player
 
-**A refined, 100% offline music player for Windows, Android & iOS**  
+**A refined, 100% offline music player for Windows & Android**  
 Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-style auto-tagging, 3-card listening recaps, multi-language lyrics, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
 
 <p>
   <img src="https://img.shields.io/badge/Version-v0.6.5-121316?style=flat-square&logo=github&logoColor=EDE2CF" alt="Version v0.6.5" />
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-121316?style=flat-square&logo=windows&logoColor=EDE2CF" alt="Windows" />
   <img src="https://img.shields.io/badge/Android-8.0%2B-121316?style=flat-square&logo=android&logoColor=EDE2CF" alt="Android 8.0+" />
-  <img src="https://img.shields.io/badge/iOS-16.0%2B-121316?style=flat-square&logo=apple&logoColor=EDE2CF" alt="iOS 16.0+" />
   <img src="https://img.shields.io/badge/100%25-Offline%20%26%20Private-121316?style=flat-square&logo=shield&logoColor=EDE2CF" alt="100% Offline & Private" />
 </p>
 
@@ -25,13 +24,9 @@ Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-
   <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk">
     <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20Android%20APK-One--Click%20Install-2F5947?style=for-the-badge&logo=android&logoColor=F5F5F2&labelColor=121316" alt="Download Android APK" height="44" />
   </a>
-  &nbsp;
-  <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-ios.ipa">
-    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download%20iOS%20IPA-Sideload%20(iPhone)-263B59?style=for-the-badge&logo=apple&logoColor=F5F5F2&labelColor=121316" alt="Download iOS IPA" height="44" />
-  </a>
 </p>
 
-<sub>One-click direct downloads · Windows 10/11 (Setup .exe) · Android 8.0+ (APK with in-app updates) · iOS 16.0+ (IPA) · No login or coding needed</sub>
+<sub>One-click direct downloads · Windows 10/11 (Setup .exe) · Android 8.0+ (APK with in-app updates) · No login or coding needed</sub>
 
 <br /><br />
 
@@ -44,7 +39,7 @@ Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-
 ## ✨ Feature Showcase
 
 ### 🎨 Frosted Glass, Smooth Gradients & Manrope Typography
-Customize your atmosphere on **Windows, Android, and iOS** from **Settings**:
+Customize your atmosphere on **Windows and Android** from **Settings**:
 - **Frosted Glass (Cover Glow)** — dynamically lit by the blurred colours of the currently playing album cover behind translucent frosted panels.
 - **3 Smooth Gradient Themes** — **Option 1: Onyx & Charcoal**, **Option 2: Yacht Club & Ivy**, and **Option 3: Estate & Tweed**.
 - **8 Solid Backgrounds** — Pure Black, White, Light Grey, Beige, Khaki, Dark Green, Navy Blue, and Maroon.
@@ -70,7 +65,7 @@ Track your listening habits privately on-device with **Minutes Listened** (Week 
 ---
 
 ### 🎵 Waveform Media Control Dock, Now Playing Popup & Multi-Language Lyrics
-- **Dark Rounded Control Containers & Waveform Seek Bar** — click or drag anywhere along the per-song waveform to scrub smoothly across Windows, Android, and iOS.
+- **Dark Rounded Control Containers & Sleek Seek Bar** — click or drag anywhere along the seek bar to scrub smoothly across Windows and Android.
 - **Now Playing Popup (Windows)** — click the currently playing song in the bottom dock to open a focused popup with large album artwork & waveform controls on the left and scrollable lyrics right beside the cover on the right.
 - **Multi-Language & Side-by-Side Lyrics** — save Japanese, Romaji, English, Malay, or any language directly inside your audio files, compare two languages in **Side-by-Side (Sync Scroll)** mode, or fetch lyrics automatically online via **LRCLIB**.
 - **Seamless Resume on Exit** — remembers your last played song, exact timestamp, queue, shuffle, and repeat state when reopening the app.
@@ -92,14 +87,14 @@ Track your listening habits privately on-device with **Minutes Listened** (Week 
 
 ---
 
-### 📱 1-Tap Direct Wi-Fi Sync & Native Android / iOS Apps
+### 📱 1-Tap Direct Wi-Fi Sync & Native Android App
 Keep your entire offline library in sync across devices over home Wi-Fi — **your PC never needs to stay on while listening on your phone**:
 - **Auto-Discovery + Direct IP Fallback** — discovers your PC automatically via LAN UDP beacon & active subnet scan (or enter the PC IP directly), secured with a **4-digit pairing code**.
-- **Complete Offline Transfer** — copies audio files, album covers, embedded multi-language lyrics, playlists, favourites, and custom song order directly to Android or iPhone.
-- **True Background & Lock-Screen Playback** — built natively with AndroidX Media3 (`ExoPlayer`) on Android and `AVFoundation` on iOS, plus in-app update checks and 1-tap self-updating.
+- **Complete Offline Transfer** — copies audio files, album covers, embedded multi-language lyrics, playlists, favourites, and custom song order directly to Android.
+- **True Background & Lock-Screen Playback** — built natively with AndroidX Media3 (`ExoPlayer`) on Android, plus in-app update checks and 1-tap self-updating.
 
 <p align="center">
-  <img src="docs/previews/06-wifi-sync-mobile.png" alt="1-Tap Direct Wi-Fi Sync & Native Android / iOS Apps" width="100%" />
+  <img src="docs/previews/06-wifi-sync-mobile.png" alt="1-Tap Direct Wi-Fi Sync & Native Android App" width="100%" />
 </p>
 
 ---
@@ -123,22 +118,20 @@ Keep your entire offline library in sync across devices over home Wi-Fi — **yo
 | :---: | :---: | :---: |
 | **Windows (Setup .exe)** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-windows-setup.exe"><img src="https://img.shields.io/badge/Download%20Setup-Windows%2010%2F11-EDE2CF?style=for-the-badge&logo=windows&logoColor=F5F5F2&labelColor=121316" alt="Download Windows Setup" /></a> | Windows 10 / 11 (64-bit) |
 | **Android (APK)** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Android%208.0%2B-2F5947?style=for-the-badge&logo=android&logoColor=F5F5F2&labelColor=121316" alt="Download Android APK" /></a> | Android 8.0+ (arm64) |
-| **iOS (IPA)** | <a href="https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-ios.ipa"><img src="https://img.shields.io/badge/Download%20IPA-iPhone%20%2F%20iPad-263B59?style=for-the-badge&logo=apple&logoColor=F5F5F2&labelColor=121316" alt="Download iOS IPA" /></a> | iOS 16.0+ (iPhone / iPad) |
 
 </div>
 
 > [!TIP]
 > **Install on Windows:** Click **Download Setup**, double-click `hamzahxvi-music-player-windows-setup.exe`, and click **Install** *(if Windows SmartScreen warns because the app is open-source/unsigned, click **More info → Run anyway**)*. Future updates install in 1 click from **Settings → Check for Updates**.  
-> **Install on Android:** Tap **Download APK**, open `hamzahxvi-music-player-android.apk`, and tap **Install**. Future updates notify you and install directly inside the app!  
-> **Install on iPhone (Free):** Download `hamzahxvi-music-player-ios.ipa` and install with **[SideStore](https://sidestore.io/)**, **[AltStore](https://altstore.io/)**, or **[Sideloadly](https://sideloadly.io/)**.
+> **Install on Android:** Tap **Download APK**, open `hamzahxvi-music-player-android.apk`, and tap **Install**. Future updates notify you and install directly inside the app!
 
 ---
 
-## 🔄 How to Sync Over Wi-Fi (Windows ↔ Android / iOS)
+## 🔄 How to Sync Over Wi-Fi (Windows ↔ Android)
 
 1. Connect your PC and phone to the **same home Wi-Fi**.
 2. **On Windows:** Click **Sync with another device** in the left sidebar → **Start Wi-Fi Sync** (a 4-digit pairing code and your PC address appear).
-3. **On Android / iOS:** Open the **Sync** tab → tap your PC (found automatically, or enter the PC address directly) → enter the 4-digit code → tap **Sync Now**.
+3. **On Android:** Open the **Sync** tab → tap your PC (found automatically, or enter the PC address directly) → enter the 4-digit code → tap **Sync Now**.
 
 ---
 
@@ -155,7 +148,6 @@ Keep your entire offline library in sync across devices over home Wi-Fi — **yo
 ### Tech Stack
 - **Windows:** Tauri v2 (Rust), React 19, TypeScript, Tailwind CSS v4, `rodio` + Symphonia, `lofty`, SQLite (WAL mode)
 - **Android (`android/`):** Kotlin, Jetpack Compose, AndroidX Media3 (`ExoPlayer` + `MediaSessionService`)
-- **iOS (`ios/`):** Swift 5.9, SwiftUI, AVFoundation, XcodeGen
 
 ### Commands
 ```powershell
@@ -175,6 +167,5 @@ cargo test --manifest-path src-tauri/Cargo.toml --bin hamzah-music-player
 ### Automated CI Releases
 - **Windows:** `.github/workflows/build-windows.yml` runs Rust unit tests, builds `hamzahxvi-music-player-windows-setup.exe`, and updates the latest GitHub Release.
 - **Android:** `.github/workflows/build-android.yml` runs unit tests, builds the permanently signed `hamzahxvi-music-player-android.apk`, and updates the latest GitHub Release.
-- **iOS:** `.github/workflows/build-ios.yml` runs Simulator XCTests, packages `hamzahxvi-music-player-ios.ipa`, and updates the latest GitHub Release.
 
 </details>
