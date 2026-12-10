@@ -143,25 +143,38 @@ fun NowPlayingScreen(
 
     if ((AppColors.IsComicInk || AppColors.IsGlacialCadence) && !showLyricsView) {
         val activeEntry = lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
-        val liveLyricLine = remember(activeEntry?.content, displayPos) {
+        val (prevLine, currLine, nextLine) = remember(activeEntry?.content, displayPos) {
             val content = activeEntry?.content.orEmpty()
             val synced = parseSyncedLyrics(content)
             if (synced != null) {
-                val idx = findActiveLyricIndex(synced, displayPos)
-                synced.getOrNull(if (idx < 0) 0 else idx)?.text.orEmpty()
+                val activeIdx = findActiveLyricIndex(synced, displayPos)
+                val centerIdx = if (activeIdx < 0) 0 else activeIdx
+                val prev = if (centerIdx > 0) synced[centerIdx - 1].text.ifBlank { "♪" } else ""
+                val curr = synced.getOrNull(centerIdx)?.text?.ifBlank { "♪" } ?: ""
+                val next = synced.getOrNull(centerIdx + 1)?.text?.ifBlank { "♪" } ?: ""
+                Triple(prev, curr, next)
             } else {
-                OnlineLyricsClient.stripTimestamps(content)
+                val plain = OnlineLyricsClient.stripTimestamps(content)
                     .lines()
-                    .firstOrNull { it.isNotBlank() }
-                    ?.trim()
-                    .orEmpty()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (plain.isNotEmpty()) {
+                    Triple(
+                        plain.getOrNull(0) ?: "",
+                        plain.getOrNull(1) ?: plain.getOrNull(0) ?: "",
+                        plain.getOrNull(2) ?: "",
+                    )
+                } else {
+                    Triple("", "", "")
+                }
             }
         }
         if (AppColors.IsGlacialCadence) {
             GlacialCadenceNowPlayingView(
                 track = track,
-                upNextTracks = upNextTracks,
-                activeLyricLine = liveLyricLine,
+                prevLyricLine = prevLine,
+                currLyricLine = currLine,
+                nextLyricLine = nextLine,
                 isPlaying = isPlaying,
                 isFavourite = isFavourite,
                 positionMs = positionMs,
@@ -171,7 +184,6 @@ fun NowPlayingScreen(
                 onClose = onClose,
                 onEditDetails = onEditDetails,
                 onOpenFullLyrics = { showLyricsView = true },
-                onPlayTrack = onPlayQueueTrack,
                 onTogglePlayPause = onTogglePlayPause,
                 onPrevious = onPrevious,
                 onNext = onNext,
@@ -184,9 +196,9 @@ fun NowPlayingScreen(
             ComicInkNowPlayingView(
                 track = track,
                 trackNumber = trackNumber,
-                nextTrack = nextTrack,
-                upNextTracks = upNextTracks,
-                activeLyricLine = liveLyricLine,
+                prevLyricLine = prevLine,
+                currLyricLine = currLine,
+                nextLyricLine = nextLine,
                 isPlaying = isPlaying,
                 isFavourite = isFavourite,
                 positionMs = positionMs,
@@ -196,7 +208,6 @@ fun NowPlayingScreen(
                 onClose = onClose,
                 onEditDetails = onEditDetails,
                 onOpenFullLyrics = { showLyricsView = true },
-                onPlayTrack = onPlayQueueTrack,
                 onTogglePlayPause = onTogglePlayPause,
                 onPrevious = onPrevious,
                 onNext = onNext,

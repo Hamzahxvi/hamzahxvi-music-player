@@ -79,9 +79,9 @@ import kotlin.math.sin
 fun ComicInkNowPlayingView(
     track: Track,
     trackNumber: Int,
-    nextTrack: Track?,
-    upNextTracks: List<Track>,
-    activeLyricLine: String,
+    prevLyricLine: String,
+    currLyricLine: String,
+    nextLyricLine: String,
     isPlaying: Boolean,
     isFavourite: Boolean,
     positionMs: Long,
@@ -91,7 +91,6 @@ fun ComicInkNowPlayingView(
     onClose: () -> Unit,
     onEditDetails: () -> Unit,
     onOpenFullLyrics: () -> Unit,
-    onPlayTrack: ((Track) -> Unit)? = null,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -113,7 +112,6 @@ fun ComicInkNowPlayingView(
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
-    var showQueueInline by remember { mutableStateOf(false) }
 
     val canvasBg = AppColors.Slate950
     val cardBg = AppColors.Slate900
@@ -497,7 +495,8 @@ fun ComicInkNowPlayingView(
             }
         }
 
-        // 7. Up Next / Lyrics Card with Lyrics & Queue Pill Toggles
+        // 7. 3-Line Synced Lyrics Card Only (Tap to open Full Lyrics)
+        val hasLyrics = currLyricLine.isNotEmpty() || prevLyricLine.isNotEmpty() || nextLyricLine.isNotEmpty()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -505,128 +504,64 @@ fun ComicInkNowPlayingView(
                 .clip(RoundedCornerShape(18.dp))
                 .background(cardBg)
                 .border(2.5.dp, ink, RoundedCornerShape(18.dp))
+                .clickable(onClick = onOpenFullLyrics)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                text = "UP NEXT",
-                style = comicDisplayStyle(15.sp, ink),
+                text = "LYRICS",
+                style = comicDisplayStyle(14.sp, ink),
             )
 
-            if (!showQueueInline) {
-                if (nextTrack != null) {
+            if (!hasLyrics) {
+                Text(
+                    text = "Tap to view or search lyrics...",
+                    color = mutedInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                // Line 1: Previous lyric line
+                Text(
+                    text = prevLyricLine.ifEmpty { " " },
+                    color = mutedInk.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+
+                // Line 2: Active lyric line (inverted bold comic highlight)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ink)
+                        .border(2.dp, ink, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
                     Text(
-                        text = "${nextTrack.title} — ${nextTrack.artist} (${formatDuration(nextTrack.durationMs)})",
-                        color = ink,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = currLyricLine,
+                        color = cardBg,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    Text(
-                        text = "End of queue",
-                        color = mutedInk,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
                 }
 
+                // Line 3: Next lyric line
                 Text(
-                    text = activeLyricLine.ifBlank { "Tap Lyrics to view or search time-synced lyrics..." },
-                    color = mutedInk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    text = nextLyricLine.ifEmpty { " " },
+                    color = ink.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onOpenFullLyrics),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
-            } else {
-                if (upNextTracks.isEmpty()) {
-                    Text(
-                        text = "No upcoming tracks in queue.",
-                        color = mutedInk,
-                        fontSize = 12.sp,
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (t in upNextTracks.take(4)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(trackBg)
-                                    .border(1.5.dp, ink, RoundedCornerShape(10.dp))
-                                    .clickable { onPlayTrack?.invoke(t) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = t.title,
-                                        color = ink,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = t.artist,
-                                        color = mutedInk,
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    text = formatDuration(t.durationMs),
-                                    color = mutedInk,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ComicPressableBox(
-                    onClick = onOpenFullLyrics,
-                    cornerRadius = 999.dp,
-                    borderWidth = 2.dp,
-                    shadowOffset = 3.dp,
-                    containerColor = if (!showQueueInline) cardBg else trackBg,
-                ) {
-                    Text(
-                        text = "Lyrics",
-                        color = ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-
-                ComicPressableBox(
-                    onClick = { showQueueInline = !showQueueInline },
-                    cornerRadius = 999.dp,
-                    borderWidth = 2.dp,
-                    shadowOffset = 3.dp,
-                    containerColor = if (showQueueInline) ink else cardBg,
-                ) {
-                    Text(
-                        text = "Queue",
-                        color = if (showQueueInline) cardBg else ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
             }
         }
 

@@ -90,8 +90,9 @@ private val ChamferHexShape = GenericShape { size, _ ->
 @Composable
 fun GlacialCadenceNowPlayingView(
     track: Track,
-    upNextTracks: List<Track>,
-    activeLyricLine: String,
+    prevLyricLine: String,
+    currLyricLine: String,
+    nextLyricLine: String,
     isPlaying: Boolean,
     isFavourite: Boolean,
     positionMs: Long,
@@ -101,7 +102,6 @@ fun GlacialCadenceNowPlayingView(
     onClose: () -> Unit,
     onEditDetails: () -> Unit,
     onOpenFullLyrics: () -> Unit,
-    onPlayTrack: ((Track) -> Unit)? = null,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -434,21 +434,22 @@ fun GlacialCadenceNowPlayingView(
                 )
             }
 
-            // 6. Ice-Bordered UP NEXT & LYRICS Tactical Card
+            // 6. Ice-Bordered 3-Line Synced LYRICS Card Only (Tap to open Full Lyrics)
+            val hasLyrics = currLyricLine.isNotEmpty() || prevLyricLine.isNotEmpty() || nextLyricLine.isNotEmpty()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(Color(0xFF1B2B44), Color(0xFF162338), Color(0xFF111C2E)),
                         ),
                     )
-                    .border(1.dp, GlacialIceBorder, RoundedCornerShape(10.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .border(1.dp, GlacialIceBorder, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenFullLyrics)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                // UP NEXT numbered list
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -457,10 +458,10 @@ fun GlacialCadenceNowPlayingView(
                         modifier = Modifier
                             .size(6.dp)
                             .rotate(45f)
-                            .background(GlacialIceGlow),
+                            .background(GlacialGold),
                     )
                     Text(
-                        text = "UP NEXT",
+                        text = "LYRICS",
                         color = GlacialMuted,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -468,83 +469,53 @@ fun GlacialCadenceNowPlayingView(
                     )
                 }
 
-                if (upNextTracks.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        upNextTracks.take(3).forEachIndexed { idx, nextT ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onPlayTrack?.invoke(nextT) }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "${idx + 1}.  ${nextT.title}",
-                                    color = GlacialText,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "(${formatDuration(nextT.durationMs)})",
-                                    color = GlacialMuted,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-                } else {
+                if (!hasLyrics) {
                     Text(
-                        text = "End of tactical queue",
+                        text = "Tap to view or search time-synced lyrics...",
                         color = GlacialMuted,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
-                }
+                } else {
+                    // Line 1: Previous lyric line
+                    Text(
+                        text = prevLyricLine.ifEmpty { " " },
+                        color = GlacialMuted.copy(alpha = 0.68f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(GlacialIceBorder),
-                )
-
-                // LYRICS preview (tap to open full synced lyrics)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenFullLyrics),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // Line 2: Active lyric line (cryo luminous highlight)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x2288CCF1))
+                            .border(1.dp, Color(0x5588CCF1), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .rotate(45f)
-                                .background(GlacialGold),
-                        )
                         Text(
-                            text = "LYRICS",
-                            color = GlacialMuted,
-                            fontSize = 10.5.sp,
+                            text = currLyricLine,
+                            color = GlacialText,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    // Line 3: Next lyric line
                     Text(
-                        text = activeLyricLine.ifBlank { "Tap to view or search time-synced lyrics..." },
-                        color = if (activeLyricLine.isNotBlank()) GlacialText else GlacialMuted,
-                        fontSize = 13.5.sp,
-                        fontWeight = if (activeLyricLine.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 2,
+                        text = nextLyricLine.ifEmpty { " " },
+                        color = Color(0xFFC7D6E8).copy(alpha = 0.88f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
             }
