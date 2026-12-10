@@ -73,23 +73,25 @@ val ManropeFont: FontFamily = FontFamily(
 )
 
 /**
- * Bundled Comic Neue font family applied across the entire app when Comic Ink theme is active.
+ * Bundled Impact Oblique (condensed heavy italic) font family applied across the app in Comic Ink themes.
  */
-val ComicNeueFont: FontFamily = FontFamily(
-    Font(R.font.comic_neue_regular, FontWeight.Normal),
-    Font(R.font.comic_neue_regular, FontWeight.Medium),
-    Font(R.font.comic_neue_bold, FontWeight.SemiBold),
-    Font(R.font.comic_neue_bold, FontWeight.Bold),
-    Font(R.font.comic_neue_bold, FontWeight.ExtraBold),
-    Font(R.font.comic_neue_bold_italic, FontWeight.Bold, FontStyle.Italic),
-    Font(R.font.comic_neue_bold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+val ImpactObliqueFont: FontFamily = FontFamily(
+    Font(R.font.impact_oblique_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.impact_oblique_regular, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.impact_oblique_bold, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.impact_oblique_bold, FontWeight.Bold, FontStyle.Normal),
+    Font(R.font.impact_oblique_black, FontWeight.ExtraBold, FontStyle.Normal),
+    Font(R.font.impact_oblique_black, FontWeight.Black, FontStyle.Normal),
+    Font(R.font.impact_oblique_regular, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.impact_oblique_bold, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.impact_oblique_black, FontWeight.ExtraBold, FontStyle.Italic),
 )
 
 /**
- * Dynamic display font alias: uses Comic Neue in Comic Ink themes, Manrope otherwise.
+ * Dynamic display font alias: uses Impact Oblique in Comic Ink themes, Manrope otherwise.
  */
 val EditorialSerif: FontFamily
-    get() = if (AppColors.IsComicInk) ComicNeueFont else ManropeFont
+    get() = if (AppColors.IsComicInk) ImpactObliqueFont else ManropeFont
 
 /**
  * Recommended 7-Color Old Money Sequence (Ordered by Luminance):
@@ -930,7 +932,7 @@ fun HamzahxviTheme(
     }
 
     val noTextShadow = p.isLight || p.isComicInk || p.isGlacialCadence
-    val activeFont = if (p.isComicInk) ComicNeueFont else ManropeFont
+    val activeFont = if (p.isComicInk) ImpactObliqueFont else ManropeFont
     val typography = remember(activeFont, noTextShadow) { appTypography(activeFont, noTextShadow) }
     val baseShadow = if (noTextShadow) null else BrightTextGlowShadow
 
@@ -945,13 +947,13 @@ fun HamzahxviTheme(
 }
 
 /**
- * Bold comic uppercase italic display style for Comic Ink headers ("NOW PLAYING", track title, "LYRICS").
+ * Bold condensed Impact Oblique display style for Comic Ink headers ("NOW PLAYING", track title, "LYRICS").
  */
 fun comicDisplayStyle(
     fontSize: TextUnit,
     color: Color = AppColors.Slate100,
 ): TextStyle = TextStyle(
-    fontFamily = ComicNeueFont,
+    fontFamily = ImpactObliqueFont,
     fontWeight = FontWeight.ExtraBold,
     fontStyle = FontStyle.Italic,
     fontSize = fontSize,
