@@ -88,10 +88,25 @@ val ImpactObliqueFont: FontFamily = FontFamily(
 )
 
 /**
- * Dynamic display font alias: uses Impact Oblique in Comic Ink themes, Manrope otherwise.
+ * Bundled Cinzel serif font family applied across the app in Glacial Cadence (Cryo) theme.
+ */
+val CinzelFont: FontFamily = FontFamily(
+    Font(R.font.cinzel_regular, FontWeight.Normal),
+    Font(R.font.cinzel_regular, FontWeight.Medium),
+    Font(R.font.cinzel_semibold, FontWeight.SemiBold),
+    Font(R.font.cinzel_bold, FontWeight.Bold),
+    Font(R.font.cinzel_bold, FontWeight.ExtraBold),
+)
+
+/**
+ * Dynamic display font alias: uses Impact Oblique in Comic Ink, Cinzel in Glacial Cadence, Manrope otherwise.
  */
 val EditorialSerif: FontFamily
-    get() = if (AppColors.IsComicInk) ImpactObliqueFont else ManropeFont
+    get() = when {
+        AppColors.IsComicInk -> ImpactObliqueFont
+        AppColors.IsGlacialCadence -> CinzelFont
+        else -> ManropeFont
+    }
 
 /**
  * Recommended 7-Color Old Money Sequence (Ordered by Luminance):
@@ -769,7 +784,11 @@ fun HamzahxviTheme(
     }
 
     val noTextShadow = p.isLight || p.isComicInk || p.isGlacialCadence
-    val activeFont = if (p.isComicInk) ImpactObliqueFont else ManropeFont
+    val activeFont = when {
+        p.isComicInk -> ImpactObliqueFont
+        p.isGlacialCadence -> CinzelFont
+        else -> ManropeFont
+    }
     val typography = remember(activeFont, noTextShadow) { appTypography(activeFont, noTextShadow) }
     val baseShadow = if (noTextShadow) null else BrightTextGlowShadow
 
@@ -806,7 +825,7 @@ fun glacialSerifStyle(
     fontSize: TextUnit,
     color: Color = Color(0xFFF0F4F8),
 ): TextStyle = TextStyle(
-    fontFamily = FontFamily.Serif,
+    fontFamily = CinzelFont,
     fontWeight = FontWeight.SemiBold,
     fontSize = fontSize,
     letterSpacing = 0.8.sp,

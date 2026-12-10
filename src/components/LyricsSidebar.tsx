@@ -101,22 +101,20 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
       {/* Header */}
       <div className="h-14 px-4 border-b border-slate-800/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          {isGlacial ? (
-            <span className="inline-block w-2 h-2 rotate-45 bg-[#88CCF1] shadow-[0_0_8px_rgba(136,204,241,0.7)] shrink-0" />
-          ) : (
-            <Languages className="w-4 h-4 text-teal-400 shrink-0" />
+          {!isGlacial && (
+            <>
+              <Languages className="w-4 h-4 text-teal-400 shrink-0" />
+              <span
+                className={`truncate ${
+                  isComicInk
+                    ? "comic-display text-sm text-[var(--comic-ink)]"
+                    : "text-xs font-semibold text-slate-100"
+                }`}
+              >
+                {isComicInk ? "NOW PLAYING" : "Lyrics"}
+              </span>
+            </>
           )}
-          <span
-            className={`truncate ${
-              isComicInk
-                ? "comic-display text-sm text-[var(--comic-ink)]"
-                : isGlacial
-                ? "glacial-serif text-xs uppercase text-[#F0F4F8]"
-                : "text-xs font-semibold text-slate-100"
-            }`}
-          >
-            {isComicInk ? "NOW PLAYING" : isGlacial ? "TACTICAL QUEUE & LYRICS" : "Lyrics"}
-          </span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -212,34 +210,6 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                 {track.artist}
               </p>
             </div>
-
-            {/* Glacial Cadence Numbered UP NEXT Queue */}
-            {isGlacial && upNextTracks.length > 0 && (
-              <div className="pt-1.5 border-t border-[#A5D8FF]/20 space-y-1.5">
-                <div className="glacial-label flex items-center gap-1.5">
-                  <span className="inline-block w-1.5 h-1.5 rotate-45 bg-[#88CCF1]" />
-                  <span>UP NEXT</span>
-                </div>
-                <div className="space-y-1">
-                  {upNextTracks.slice(0, 3).map((t, i) => (
-                    <button
-                      key={t.path}
-                      type="button"
-                      onClick={() => onPlayTrack?.(t)}
-                      className="w-full flex items-center justify-between gap-2 text-left text-[11.5px] px-1.5 py-1 rounded hover:bg-[#88CCF1]/10 transition-colors cursor-pointer"
-                    >
-                      <span className="truncate text-[#E2ECF5]">
-                        <span className="text-[#88CCF1] font-semibold mr-1.5">{i + 1}.</span>
-                        {t.title}
-                      </span>
-                      <span className="text-[11px] text-[#8FA3BF] tabular-nums shrink-0">
-                        ({formatDuration(t.durationMs)})
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Comic Ink 5-Bar Vertical Pill Equalizer Card */}
             {isComicInk && (
@@ -389,6 +359,34 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
               </div>
             )}
           </div>
+
+          {/* Glacial Cadence Numbered UP NEXT Queue (Below Lyrics) */}
+          {isGlacial && upNextTracks.length > 0 && (
+            <div className="px-4 py-3 border-t border-[#A5D8FF]/20 shrink-0 space-y-1.5">
+              <div className="glacial-label flex items-center gap-1.5">
+                <span className="inline-block w-1.5 h-1.5 rotate-45 bg-[#88CCF1]" />
+                <span>UP NEXT</span>
+              </div>
+              <div className="space-y-1">
+                {upNextTracks.slice(0, 3).map((t, i) => (
+                  <button
+                    key={t.path}
+                    type="button"
+                    onClick={() => onPlayTrack?.(t)}
+                    className="w-full flex items-center justify-between gap-2 text-left text-[11.5px] px-1.5 py-1 rounded hover:bg-[#88CCF1]/10 transition-colors cursor-pointer"
+                  >
+                    <span className="truncate text-[#E2ECF5]">
+                      <span className="text-[#88CCF1] font-semibold mr-1.5">{i + 1}.</span>
+                      {t.title}
+                    </span>
+                    <span className="text-[11px] text-[#8FA3BF] tabular-nums shrink-0">
+                      ({formatDuration(t.durationMs)})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-500">
