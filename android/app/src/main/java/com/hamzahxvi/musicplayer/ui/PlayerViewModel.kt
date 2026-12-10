@@ -777,6 +777,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             .map { it.key to it.value }
     }
 
+    fun visibleOrderedFolders(): List<Pair<String, Int>> {
+        val hidden = _ui.value.hiddenFolders
+        return orderedFolders().filterNot { (name, _) -> name in hidden }
+    }
+
     fun toggleFolderHidden(folderName: String) {
         _ui.update { state ->
             val next = state.hiddenFolders.toMutableSet()
@@ -784,6 +789,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             state.copy(hiddenFolders = next)
         }
         persistCurrentState()
+    }
+
+    fun removeFolderFromLibrary(folderName: String) {
+        _ui.update { state ->
+            state.copy(hiddenFolders = state.hiddenFolders + folderName)
+        }
+        persistCurrentState()
+    }
+
+    fun restoreFolderToLibrary(folderName: String) {
+        _ui.update { state ->
+            state.copy(hiddenFolders = state.hiddenFolders - folderName)
+        }
+        persistCurrentState()
+    }
+
+    fun addFolderFromTreeUri(treeUri: Uri) {
+        viewModelScope.launch {
+            val resolved = MediaScanner.resolveFolderFromTreeUri(treeUri)
+            if (resolved != null) {
+                val (folderName, dir) = resolved
+                _ui.update { state ->
+                    state.copy(hiddenFolders = state.hiddenFolders - folderName)
+                }
+                persistCurrentState()
+                if (dir != null) {
+                    withContext(Dispatchers.IO) {
+                        MediaScanner.scanDirectoryForAudio(getApplication(), dir)
+                    }
+                }
+            }
+            scanLibrary(triggerSystemScan = true)
+        }
     }
 
     /**
@@ -1680,6 +1718,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
                 _ui.update { state ->
                     state.copy(
+                        hiddenFolders = state.hiddenFolders - Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER,
                         trackOverrides = state.trackOverrides + (dl.relativeKey to enrichedOverride),
                         downloadJobs = state.downloadJobs.map { j ->
                             if (j.id == jobId) {
@@ -1687,7 +1726,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                     title = dl.title,
                                     status = DownloadStatus.COMPLETED,
                                     progress = 1f,
-                                    detail = "Saved \"${dl.displayName}\" (${dl.artist})",
+                                    detail = "Saved to ${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}/\"${dl.displayName}\"",
                                     savedRelativeKey = dl.relativeKey,
                                 )
                             } else {
@@ -1697,8 +1736,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 persistCurrentState()
-                // Auto-refresh library immediately just like Windows!
-                scanLibrary(triggerSystemScan = false)
+                // Trigger MediaStore scan so files saved into Download/ appear immediately
+                scanLibrary(triggerSystemScan = true)
             } catch (e: Exception) {
                 _ui.update { state ->
                     state.copy(

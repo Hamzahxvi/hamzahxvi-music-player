@@ -1195,7 +1195,22 @@ private fun FoldersScreen(
         return
     }
 
-    val folders = remember(ui.allTracks, ui.folderOrder) { viewModel.orderedFolders() }
+    val visibleFolders = remember(ui.allTracks, ui.folderOrder, ui.hiddenFolders) {
+        viewModel.visibleOrderedFolders()
+    }
+    val allDeviceFolders = remember(ui.allTracks, ui.folderOrder) {
+        viewModel.orderedFolders()
+    }
+    var showManageFoldersDialog by remember { mutableStateOf(false) }
+    var confirmRemoveFolder by remember { mutableStateOf<String?>(null) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            viewModel.addFolderFromTreeUri(treeUri)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1206,106 +1221,303 @@ private fun FoldersScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "FOLDERS (${folders.size})",
+                text = "FOLDERS (${visibleFolders.size})",
                 color = AppColors.Slate400,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.sp,
             )
-            TextButton(onClick = onToggleReorderFolders) {
-                Text(
-                    text = if (reorderFoldersMode) "Done" else "Reorder Folders",
-                    color = AppColors.Teal400,
-                    fontSize = 12.sp,
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = { showManageFoldersDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = AppColors.Teal400,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "Add / Manage",
+                        color = AppColors.Teal400,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(onClick = onToggleReorderFolders) {
+                    Text(
+                        text = if (reorderFoldersMode) "Done" else "Reorder",
+                        color = AppColors.Slate300,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
 
-        if (folders.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No music folders found yet.", color = AppColors.Slate400, fontSize = 13.sp)
-            }
-            return
-        }
-
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(folders, key = { _, (name, _) -> name }) { idx, (name, count) ->
-                val isHidden = name in ui.hiddenFolders
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !reorderFoldersMode) { onSelectFolder(name) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        if (visibleFolders.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
+                    Text(
+                        text = "No active music folders selected.",
+                        color = AppColors.Slate400,
+                        fontSize = 13.sp,
+                    )
+                    Button(
+                        onClick = { showManageFoldersDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.Teal500,
+                            contentColor = Color(0xFF0A0C10),
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Choose Music Folders", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(visibleFolders, key = { _, (name, _) -> name }) { idx, (name, count) ->
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(AppColors.Slate900)
-                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clickable(enabled = !reorderFoldersMode) { onSelectFolder(name) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AppColors.Slate900)
+                                .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Folder,
+                                contentDescription = null,
+                                tint = AppColors.Teal400,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = name,
+                                color = AppColors.Slate100,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "$count songs",
+                                color = AppColors.Slate400,
+                                fontSize = 12.sp,
+                            )
+                        }
+
+                        if (reorderFoldersMode) {
+                            IconButton(
+                                onClick = { viewModel.moveFolderOrder(name, -1) },
+                                enabled = idx > 0,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowUpward,
+                                    contentDescription = "Move up",
+                                    tint = if (idx > 0) AppColors.Teal400 else AppColors.Slate700,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.moveFolderOrder(name, +1) },
+                                enabled = idx < visibleFolders.lastIndex,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowDownward,
+                                    contentDescription = "Move down",
+                                    tint = if (idx < visibleFolders.lastIndex) AppColors.Teal400 else AppColors.Slate700,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            IconButton(onClick = { confirmRemoveFolder = name }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove folder from library",
+                                    tint = AppColors.Slate400,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = AppColors.Slate900)
+                }
+            }
+        }
+    }
+
+    if (showManageFoldersDialog) {
+        AlertDialog(
+            onDismissRequest = { showManageFoldersDialog = false },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Manage Music Folders",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { folderPicker.launch(null) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
-                            Icons.Default.Folder,
+                            imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = if (isHidden) AppColors.Slate500 else AppColors.Teal400,
+                            tint = AppColors.Teal400,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Add Folder from Phone Storage",
+                            color = AppColors.Teal300,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+
+                    if (allDeviceFolders.isEmpty()) {
                         Text(
-                            text = name,
-                            color = if (isHidden) AppColors.Slate500 else AppColors.Slate100,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = if (isHidden) "$count songs · Hidden from Songs tab" else "$count songs",
+                            text = "No audio folders detected yet. Tap above to pick a folder from storage.",
                             color = AppColors.Slate400,
                             fontSize = 12.sp,
                         )
-                    }
-
-                    if (reorderFoldersMode) {
-                        IconButton(
-                            onClick = { viewModel.moveFolderOrder(name, -1) },
-                            enabled = idx > 0,
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowUpward,
-                                contentDescription = "Move up",
-                                tint = if (idx > 0) AppColors.Teal400 else AppColors.Slate700,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { viewModel.moveFolderOrder(name, +1) },
-                            enabled = idx < folders.lastIndex,
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowDownward,
-                                contentDescription = "Move down",
-                                tint = if (idx < folders.lastIndex) AppColors.Teal400 else AppColors.Slate700,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     } else {
-                        IconButton(onClick = { viewModel.toggleFolderHidden(name) }) {
-                            Icon(
-                                imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (isHidden) "Show folder in Songs" else "Hide folder from Songs",
-                                tint = if (isHidden) AppColors.Rose400 else AppColors.Slate500,
-                                modifier = Modifier.size(19.dp),
-                            )
+                        Text(
+                            text = "Select folders to include in your library:",
+                            color = AppColors.Slate400,
+                            fontSize = 11.5.sp,
+                        )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            itemsIndexed(allDeviceFolders, key = { _, (name, _) -> name }) { _, (name, count) ->
+                                val included = name !in ui.hiddenFolders
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.Slate950)
+                                        .border(1.dp, AppColors.Slate800, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            if (included) {
+                                                viewModel.removeFolderFromLibrary(name)
+                                            } else {
+                                                viewModel.restoreFolderToLibrary(name)
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = included,
+                                        onCheckedChange = { checked ->
+                                            if (checked) {
+                                                viewModel.restoreFolderToLibrary(name)
+                                            } else {
+                                                viewModel.removeFolderFromLibrary(name)
+                                            }
+                                        },
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = AppColors.Teal500,
+                                            checkmarkColor = Color(0xFF0A0C10),
+                                        ),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = name,
+                                            color = AppColors.Slate100,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "$count songs",
+                                            color = AppColors.Slate400,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                HorizontalDivider(color = AppColors.Slate900)
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = { showManageFoldersDialog = false }) {
+                    Text("Done", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
+    }
+
+    confirmRemoveFolder?.let { folderToRemove ->
+        AlertDialog(
+            onDismissRequest = { confirmRemoveFolder = null },
+            containerColor = AppColors.Slate900,
+            title = {
+                Text(
+                    text = "Remove Folder?",
+                    color = AppColors.Slate100,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Remove \"$folderToRemove\" from your library? Your audio files on the phone will NOT be deleted — you can add it back anytime via Add / Manage.",
+                    color = AppColors.Slate300,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.removeFolderFromLibrary(folderToRemove)
+                        confirmRemoveFolder = null
+                    },
+                ) {
+                    Text("Remove", color = AppColors.Rose400, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveFolder = null }) {
+                    Text("Cancel", color = AppColors.Slate400)
+                }
+            },
+        )
     }
 }
 

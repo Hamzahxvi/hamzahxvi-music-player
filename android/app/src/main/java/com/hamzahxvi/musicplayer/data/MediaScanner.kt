@@ -9,6 +9,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.hamzahxvi.musicplayer.model.Track
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -60,7 +61,56 @@ object MediaScanner {
         }
         if (pathsToScan.isEmpty()) return
 
-        withTimeoutOrNull(2500L) {
+        scanPathsBlocking(context, pathsToScan)
+    }
+
+    /**
+     * Resolves an Android SAF OpenDocumentTree URI (e.g. primary:Music/Japanese or primary:Download)
+     * into (folderName, physicalDirOrNull) so it can be scanned and added to the library.
+     */
+    fun resolveFolderFromTreeUri(treeUri: Uri): Pair<String, File?>? {
+        return try {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri) ?: return null
+            val parts = docId.split(":", limit = 2)
+            val volume = parts.getOrNull(0).orEmpty()
+            val relPath = parts.getOrNull(1).orEmpty().trim('/')
+            val folderName = relPath.substringAfterLast('/', "").ifBlank {
+                if (volume.equals("primary", ignoreCase = true)) "Internal Storage" else volume
+            }
+            val dir = if (volume.equals("primary", ignoreCase = true)) {
+                if (relPath.isEmpty()) {
+                    Environment.getExternalStorageDirectory()
+                } else {
+                    File(Environment.getExternalStorageDirectory(), relPath)
+                }
+            } else {
+                null
+            }
+            folderName to dir
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun scanDirectoryForAudio(context: Context, dir: File) {
+        if (!dir.exists() || !dir.isDirectory) return
+        val paths = mutableListOf(dir.absolutePath)
+        dir.listFiles()?.forEach { child ->
+            if (child.isFile) {
+                val ext = child.extension.lowercase()
+                if (ext in SUPPORTED_EXT) {
+                    paths.add(child.absolutePath)
+                }
+            } else if (child.isDirectory) {
+                paths.add(child.absolutePath)
+            }
+        }
+        scanPathsBlocking(context, paths)
+    }
+
+    private suspend fun scanPathsBlocking(context: Context, pathsToScan: List<String>) {
+        if (pathsToScan.isEmpty()) return
+        withTimeoutOrNull(3000L) {
             suspendCancellableCoroutine { cont ->
                 val remaining = AtomicInteger(pathsToScan.size)
                 MediaScannerConnection.scanFile(
