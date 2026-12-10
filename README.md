@@ -5,12 +5,11 @@
 # hamzahxvi music player
 
 **A refined, 100% offline music player for Windows & Android**  
-Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-style auto-tagging, 3-card listening recaps, multi-language lyrics, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
+7 curated themes (Frosted Glass, Smooth Gradients, Glacial Cadence, and Comic Ink Light & Dark), time-synced `.lrc` lyrics with built-in translation & Romaji, Spotify-accurate Song Downloader, interactive cover cropper, 3-card listening recaps, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v0.6.5-121316?style=flat-square&logo=github&logoColor=EDE2CF" alt="Version v0.6.5" />
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-121316?style=flat-square&logo=windows&logoColor=EDE2CF" alt="Windows" />
-  <img src="https://img.shields.io/badge/Android-8.0%2B-121316?style=flat-square&logo=android&logoColor=EDE2CF" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Windows-v0.6.13-121316?style=flat-square&logo=windows&logoColor=EDE2CF" alt="Windows v0.6.13" />
+  <img src="https://img.shields.io/badge/Android-v0.6.14-121316?style=flat-square&logo=android&logoColor=EDE2CF" alt="Android v0.6.14" />
   <img src="https://img.shields.io/badge/100%25-Offline%20%26%20Private-121316?style=flat-square&logo=shield&logoColor=EDE2CF" alt="100% Offline & Private" />
 </p>
 
@@ -30,7 +29,7 @@ Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-
 
 <br /><br />
 
-<img src="docs/previews/01-hero-overview.png" alt="hamzahxvi music player — Frosted Glass Overview & Waveform Control Dock" width="100%" />
+<img src="docs/previews/windows-frosted-home.jpg" alt="hamzahxvi music player — Windows Frosted Glass Listening Recap & Synced Lyrics" width="100%" />
 
 </div>
 
@@ -38,25 +37,47 @@ Frosted glass cover glow, smooth gradients, waveform playback controls, Spotify-
 
 ## ✨ Feature Showcase
 
-### 🎨 Frosted Glass, Smooth Gradients & Manrope Typography
-Customize your atmosphere on **Windows and Android** from **Settings**:
-- **Frosted Glass (Cover Glow)** — dynamically lit by the blurred colours of the currently playing album cover behind translucent frosted panels.
-- **3 Smooth Gradient Themes** — **Option 1: Onyx & Charcoal**, **Option 2: Yacht Club & Ivy**, and **Option 3: Estate & Tweed**.
-- **8 Solid Backgrounds** — Pure Black, White, Light Grey, Beige, Khaki, Dark Green, Navy Blue, and Maroon.
-- **Bundled Manrope Font** — offline-bundled Manrope typography everywhere with brighter dark-mode text, subtle luminous text glow on dark themes, and crisp shadow-free dark ink on light surfaces & buttons.
+### 🎨 7 Signature Themes Across Windows & Android
+Switch atmosphere instantaneously from **Settings** on both desktop and mobile:
+- **Frosted Glass (Cover Glow)** — translucent glassmorphism dynamically lit by the blurred colours of the currently playing album cover.
+- **3 Smooth Gradients** — **Onyx & Charcoal**, **Yacht Club & Ivy**, and **Estate & Tweed** with bundled **Manrope** typography.
+- **Glacial Cadence (Cryo)** — aristocratic midnight navy with `1px` frosted ice-blue hairline borders, champagne-gold double-trimmed album frame, glowing waveform scrubber with `◆` diamond playhead, chamfered hexagonal transport dock, and bundled **Cinzel** serif typography.
+- **Comic Ink (Light & Dark)** — monochrome neo-brutalist comic panels with uniform `2px` ink borders, crisp zero-blur hard offset shadows, tactile press physics, 5-bar pill `EQ: COMIC PUNCH`, and **Impact Oblique** typography.
 
 <p align="center">
-  <img src="docs/previews/02-themes-showcase.png" alt="Frosted Glass, Smooth Gradients & Solid Themes Showcase" width="100%" />
+  <img src="docs/previews/windows-comic-ink-dark.jpg" alt="Windows — Comic Ink Dark Theme" width="49%" />
+  &nbsp;
+  <img src="docs/previews/windows-glacial-cadence.jpg" alt="Windows — Glacial Cadence (Cryo) Theme" width="49%" />
+</p>
+
+<div align="center">
+
+| Frosted Glass | Glacial Cadence | Comic Ink Light | Comic Ink Dark |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/previews/android-frosted-now-playing.jpg" alt="Android Frosted Glass" width="190" /> | <img src="docs/previews/android-glacial-cadence.jpg" alt="Android Glacial Cadence" width="190" /> | <img src="docs/previews/android-comic-ink-light.jpg" alt="Android Comic Ink Light" width="190" /> | <img src="docs/previews/android-comic-ink-dark.jpg" alt="Android Comic Ink Dark" width="190" /> |
+
+</div>
+
+---
+
+### 🎵 Time-Synced `.lrc` Lyrics, Glassmorphism Cards & Built-In Translation / Romaji
+- **Live Time-Synced `.lrc` Lyrics** — click or tap any lyric line to jump straight to that timestamp, with smooth auto-scrolling on both Windows and Android.
+- **3-Line Lyrics Cards (Mobile & Side-by-Side)** — compact 3-line lyrics preview cards (frosted glass, cryo-bordered, or inverted comic ink) that expand into full multi-language lyrics with one tap.
+- **Built-In Lyrics Translation & Romaji** — translate or romanize lyrics directly inside **Edit Music Details** on both Windows and Android (preserving every `.lrc` timestamp and line break), or fetch synced lyrics online via **LRCLIB**.
+- **Seamless Resume on Exit** — remembers your last played song, exact timestamp, queue, shuffle, and repeat state when reopening the app.
+
+<p align="center">
+  <img src="docs/previews/windows-now-playing-lyrics.jpg" alt="Windows Now Playing Popup with Time-Synced Lyrics" width="90%" />
 </p>
 
 ---
 
 ### 📊 3-Card Listening Recap & Visual Share Picker
-Track your listening habits privately on-device with **Minutes Listened** (Week / Month), trend sparklines, **Top Genre**, and **#1 Hero + Secondary Top Tracks**. Tap **Share Recap** to visually preview and choose between 3 shareable high-resolution cards (with the small app logo watermark):
-- **My Top Songs** — vertical Top 5 songs poster with cover art and minutes listened.
+Track your listening habits privately on-device with **Hours & Minutes Listened** (Week / Month), trend sparklines, **Top Genre**, and **#1 Hero + Secondary Top Tracks** (ranked by listen count). Tap **Share Recap** to preview and choose between 3 shareable high-resolution cards:
+- **My Top Songs** — vertical Top 5 songs poster with cover art and listens.
 - **My Top Artists** — 2-over-3 collectible artist cards plus a ranked 1–5 list.
-- **Summary** — all-in-one poster combining hero artwork, Top Artists, Top Songs, Minutes Listened, and Top Genre.
-- **One-Tap WhatsApp Sharing** — copies or shares the selected card along with a ready-to-post caption.
+- **Summary** — all-in-one poster combining hero artwork, Top Artists, Top Songs, Time Listened, and Top Genre.
+- **One-Tap WhatsApp Sharing** — copies or shares the selected card with a ready-to-post caption.
 
 <p align="center">
   <img src="docs/previews/03-share-recap-cards.png" alt="3-Card Shareable Listening Recap — My Top Songs, My Top Artists & Summary" width="100%" />
@@ -64,26 +85,19 @@ Track your listening habits privately on-device with **Minutes Listened** (Week 
 
 ---
 
-### 🎵 Waveform Media Control Dock, Now Playing Popup & Multi-Language Lyrics
-- **Dark Rounded Control Containers & Sleek Seek Bar** — click or drag anywhere along the seek bar to scrub smoothly across Windows and Android.
-- **Now Playing Popup (Windows)** — click the currently playing song in the bottom dock to open a focused popup with large album artwork & waveform controls on the left and scrollable lyrics right beside the cover on the right.
-- **Multi-Language & Side-by-Side Lyrics** — save Japanese, Romaji, English, Malay, or any language directly inside your audio files, compare two languages in **Side-by-Side (Sync Scroll)** mode, or fetch lyrics automatically online via **LRCLIB**.
-- **Seamless Resume on Exit** — remembers your last played song, exact timestamp, queue, shuffle, and repeat state when reopening the app.
-
-<p align="center">
-  <img src="docs/previews/04-now-playing-lyrics.png" alt="Now Playing Popup with Waveform Seek Bar & Multi-Language Side-by-Side Lyrics" width="100%" />
-</p>
+### ⬇️ Built-In Song Downloader & Spotify-Accurate Auto-Tagging
+- **Clean Song Search (Windows & Android)** — search by song name (automatically filters out MV, Live, Concert, and Cover uploads) or paste a link; saves directly into your public **`Downloads` / `Download`** folder at best audio quality with silent automatic `yt-dlp` updates.
+- **Smart Library Search Fallback** — searching for a song that isn't in your library yet suggests searching for it directly in **Song Downloader** with one click.
+- **Spotify-Accurate Studio Metadata** — automatically matches official **Title, Artist, Album, Genre, and 600×600 square studio cover art** via the iTunes catalog and saves cleanly as `<Title>.mp3`.
+- **Automatic File Rename on Title Edit** — rename any song's title (e.g., `Sentuhan Kecundang`) and the file on disk automatically renames to `Sentuhan Kecundang.mp3` while preserving playlists, favourites, lyrics, and listening history.
 
 ---
 
-### ⬇️ Built-in MP3 Downloader & Spotify-Accurate Auto-Tagging
-- **Clean Song Search (Windows & Android)** — search by song name (automatically hides MV, Live, Concert, and Cover uploads) and download straight into your offline library.
-- **Spotify-Accurate Studio Metadata** — instead of raw YouTube video titles and uploader names, downloads automatically match official **Title, Artist, Album, Genre, and 600×600 square studio cover art** via the iTunes catalog and save cleanly as `<Title>.mp3`.
-- **Automatic File Rename on Title Edit** — rename any song's title (e.g., `Sentuhan Kecundang`) and the audio file on disk automatically renames to `Sentuhan Kecundang.mp3` while preserving all playlists, favourites, lyrics, and listening history.
-
-<p align="center">
-  <img src="docs/previews/05-mp3-downloader-autotag.png" alt="Built-in MP3 Downloader, Spotify-Accurate Auto-Tagging & Auto File Rename" width="100%" />
-</p>
+### 📂 Custom Folders, Interactive Cover Cropper & Embedded Tag Editor
+- **Formats Supported** — plays `MP3`, `FLAC`, `WAV`, `OGG`, and `M4A` 100% offline, with automatic library refresh and media-key support.
+- **Add / Remove Music Folders (Windows & Android)** — choose exactly which folders appear in your library (including Android's folder manager & phone storage picker), plus custom **Playlists**, drag-to-reorder **Custom Order**, **Name**, **Recently Added**, and **Listen Count** sorting.
+- **Interactive Square Cover Cropper** — pick or paste (`Ctrl+V` on Windows) any image for a song or playlist cover and drag/zoom with a 3×3 grid to export a crisp `640×640` square cover.
+- **Full Embedded Tag Editor** — edit Title, Artist, Album, Genre, cover art, and multi-language lyrics (long-press any track on Android or right-click on Windows).
 
 ---
 
@@ -91,21 +105,10 @@ Track your listening habits privately on-device with **Minutes Listened** (Week 
 Keep your entire offline library in sync across devices over home Wi-Fi — **your PC never needs to stay on while listening on your phone**:
 - **Auto-Discovery + Direct IP Fallback** — discovers your PC automatically via LAN UDP beacon & active subnet scan (or enter the PC IP directly), secured with a **4-digit pairing code**.
 - **Complete Offline Transfer** — copies audio files, album covers, embedded multi-language lyrics, playlists, favourites, and custom song order directly to Android.
-- **True Background & Lock-Screen Playback** — built natively with AndroidX Media3 (`ExoPlayer`) on Android, plus in-app update checks and 1-tap self-updating.
+- **True Background & Lock-Screen Playback** — built natively with AndroidX Media3 (`ExoPlayer`) on Android, with in-app update notifications and 1-tap self-updating.
 
 <p align="center">
   <img src="docs/previews/06-wifi-sync-mobile.png" alt="1-Tap Direct Wi-Fi Sync & Native Android App" width="100%" />
-</p>
-
----
-
-### 📂 Library Management, Custom Drag-Reorder, Folders & Embedded Tag Editor
-- **Formats Supported** — plays `MP3`, `FLAC`, `WAV`, `OGG`, and `M4A` completely offline, with automatic library refresh and keyboard media-key support.
-- **Flexible Organization** — browse by **All Tracks**, **Folders** (add or remove display folders anytime), or custom **Playlists** with cover photos, plus **Custom Order** drag-to-reorder, **Name**, and **Recently Added** sorting.
-- **Full Embedded Tag & Cover Editor** — edit **Title** (auto-renames file), **Artist**, **Album**, **Genre** (powers Top Genre analytics), multi-language lyrics, or paste cover art straight from your clipboard with `Ctrl+V` (supports batch editing too).
-
-<p align="center">
-  <img src="docs/previews/07-library-tags-playlists.png" alt="All Tracks Custom Order, Folders, Playlists & Track Tag Editor" width="100%" />
 </p>
 
 ---
