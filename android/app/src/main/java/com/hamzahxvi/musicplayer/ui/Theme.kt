@@ -73,9 +73,23 @@ val ManropeFont: FontFamily = FontFamily(
 )
 
 /**
- * Legacy alias kept so all existing screen references render in Manrope.
+ * Bundled Comic Neue font family applied across the entire app when Comic Ink theme is active.
  */
-val EditorialSerif: FontFamily = ManropeFont
+val ComicNeueFont: FontFamily = FontFamily(
+    Font(R.font.comic_neue_regular, FontWeight.Normal),
+    Font(R.font.comic_neue_regular, FontWeight.Medium),
+    Font(R.font.comic_neue_bold, FontWeight.SemiBold),
+    Font(R.font.comic_neue_bold, FontWeight.Bold),
+    Font(R.font.comic_neue_bold, FontWeight.ExtraBold),
+    Font(R.font.comic_neue_bold_italic, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.comic_neue_bold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+)
+
+/**
+ * Dynamic display font alias: uses Comic Neue in Comic Ink themes, Manrope otherwise.
+ */
+val EditorialSerif: FontFamily
+    get() = if (AppColors.IsComicInk) ComicNeueFont else ManropeFont
 
 /**
  * Recommended 7-Color Old Money Sequence (Ordered by Luminance):
@@ -571,24 +585,24 @@ private val BrightTextGlowShadow = Shadow(
     blurRadius = 6f,
 )
 
-private fun manropeTypography(noShadow: Boolean): Typography {
+private fun appTypography(fontFamily: FontFamily, noShadow: Boolean): Typography {
     val textShadow = if (noShadow) null else BrightTextGlowShadow
     return Typography(
-        displayLarge = DefaultTypography.displayLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
-        displayMedium = DefaultTypography.displayMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
-        displaySmall = DefaultTypography.displaySmall.copy(fontFamily = ManropeFont, shadow = textShadow),
-        headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
-        headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
-        headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
-        titleLarge = DefaultTypography.titleLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
-        titleMedium = DefaultTypography.titleMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
-        titleSmall = DefaultTypography.titleSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
-        bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
-        bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
-        bodySmall = DefaultTypography.bodySmall.copy(fontFamily = ManropeFont, shadow = textShadow),
-        labelLarge = DefaultTypography.labelLarge.copy(fontFamily = ManropeFont, shadow = textShadow),
-        labelMedium = DefaultTypography.labelMedium.copy(fontFamily = ManropeFont, shadow = textShadow),
-        labelSmall = DefaultTypography.labelSmall.copy(fontFamily = ManropeFont, shadow = textShadow),
+        displayLarge = DefaultTypography.displayLarge.copy(fontFamily = fontFamily, shadow = textShadow),
+        displayMedium = DefaultTypography.displayMedium.copy(fontFamily = fontFamily, shadow = textShadow),
+        displaySmall = DefaultTypography.displaySmall.copy(fontFamily = fontFamily, shadow = textShadow),
+        headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = fontFamily, shadow = textShadow),
+        headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = fontFamily, shadow = textShadow),
+        headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = fontFamily, shadow = textShadow),
+        titleLarge = DefaultTypography.titleLarge.copy(fontFamily = fontFamily, shadow = textShadow),
+        titleMedium = DefaultTypography.titleMedium.copy(fontFamily = fontFamily, shadow = textShadow),
+        titleSmall = DefaultTypography.titleSmall.copy(fontFamily = fontFamily, shadow = textShadow),
+        bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = fontFamily, shadow = textShadow),
+        bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = fontFamily, shadow = textShadow),
+        bodySmall = DefaultTypography.bodySmall.copy(fontFamily = fontFamily, shadow = textShadow),
+        labelLarge = DefaultTypography.labelLarge.copy(fontFamily = fontFamily, shadow = textShadow),
+        labelMedium = DefaultTypography.labelMedium.copy(fontFamily = fontFamily, shadow = textShadow),
+        labelSmall = DefaultTypography.labelSmall.copy(fontFamily = fontFamily, shadow = textShadow),
     )
 }
 
@@ -916,27 +930,28 @@ fun HamzahxviTheme(
     }
 
     val noTextShadow = p.isLight || p.isComicInk || p.isGlacialCadence
-    val typography = remember(noTextShadow) { manropeTypography(noTextShadow) }
+    val activeFont = if (p.isComicInk) ComicNeueFont else ManropeFont
+    val typography = remember(activeFont, noTextShadow) { appTypography(activeFont, noTextShadow) }
     val baseShadow = if (noTextShadow) null else BrightTextGlowShadow
 
     MaterialTheme(
         colorScheme = colorScheme,
         typography = typography,
     ) {
-        ProvideTextStyle(value = TextStyle(fontFamily = ManropeFont, shadow = baseShadow)) {
+        ProvideTextStyle(value = TextStyle(fontFamily = activeFont, shadow = baseShadow)) {
             content()
         }
     }
 }
 
 /**
- * Bold condensed uppercase italic display style for Comic Ink headers ("NOW PLAYING", track title, "UP NEXT").
+ * Bold comic uppercase italic display style for Comic Ink headers ("NOW PLAYING", track title, "LYRICS").
  */
 fun comicDisplayStyle(
     fontSize: TextUnit,
     color: Color = AppColors.Slate100,
 ): TextStyle = TextStyle(
-    fontFamily = FontFamily.SansSerif,
+    fontFamily = ComicNeueFont,
     fontWeight = FontWeight.ExtraBold,
     fontStyle = FontStyle.Italic,
     fontSize = fontSize,

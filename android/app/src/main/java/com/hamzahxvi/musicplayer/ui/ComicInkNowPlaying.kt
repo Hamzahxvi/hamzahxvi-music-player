@@ -425,77 +425,7 @@ fun ComicInkNowPlayingView(
             }
         }
 
-        // 6. Audio Control Card: Volume Slider (left) + 5-Bar Vertical Pill EQ (right)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .comicHardShadow(cornerRadius = 16.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = shadow)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBg)
-                .border(2.5.dp, ink, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = "Volume",
-                    tint = ink,
-                    modifier = Modifier.size(20.dp),
-                )
-                ComicPillSlider(
-                    fraction = volumeFrac,
-                    onScrub = { frac ->
-                        volumeFrac = frac
-                        audioManager.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            (frac * maxVol).roundToInt().coerceIn(0, maxVol),
-                            0,
-                        )
-                    },
-                    onCommit = { frac ->
-                        volumeFrac = frac
-                        audioManager.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            (frac * maxVol).roundToInt().coerceIn(0, maxVol),
-                            0,
-                        )
-                    },
-                    trackBg = trackBg,
-                    ink = ink,
-                    surface = cardBg,
-                    shadow = shadow,
-                    barHeightDp = 7f,
-                    thumbRadiusDp = 7.5f,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ComicFiveBarEqualizer(
-                    isPlaying = isPlaying,
-                    ink = ink,
-                    trackBg = trackBg,
-                )
-                Text(
-                    text = "EQ: COMIC PUNCH",
-                    color = ink,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.4.sp,
-                )
-            }
-        }
-
-        // 7. 3-Line Synced Lyrics Card Only (Tap to open Full Lyrics)
+        // 6. 3-Line Synced Lyrics Card (Above Volume & EQ Card; Tap to open Full Lyrics)
         val hasLyrics = currLyricLine.isNotEmpty() || prevLyricLine.isNotEmpty() || nextLyricLine.isNotEmpty()
         Column(
             modifier = Modifier
@@ -561,6 +491,76 @@ fun ComicInkNowPlayingView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
+        }
+
+        // 7. Audio Control Card: Volume Slider (left) + 5-Bar Vertical Pill EQ (right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .comicHardShadow(cornerRadius = 16.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = shadow)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBg)
+                .border(2.5.dp, ink, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = "Volume",
+                    tint = ink,
+                    modifier = Modifier.size(20.dp),
+                )
+                ComicPillSlider(
+                    fraction = volumeFrac,
+                    onScrub = { frac ->
+                        volumeFrac = frac
+                        audioManager.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            (frac * maxVol).roundToInt().coerceIn(0, maxVol),
+                            0,
+                        )
+                    },
+                    onCommit = { frac ->
+                        volumeFrac = frac
+                        audioManager.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            (frac * maxVol).roundToInt().coerceIn(0, maxVol),
+                            0,
+                        )
+                    },
+                    trackBg = trackBg,
+                    ink = ink,
+                    surface = cardBg,
+                    shadow = shadow,
+                    barHeightDp = 7f,
+                    thumbRadiusDp = 7.5f,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ComicFiveBarEqualizer(
+                    isPlaying = isPlaying,
+                    ink = ink,
+                    trackBg = trackBg,
+                )
+                Text(
+                    text = "EQ: COMIC PUNCH",
+                    color = ink,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp,
                 )
             }
         }

@@ -167,20 +167,6 @@ fun GlacialCadenceNowPlayingView(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "GLACIAL CADENCE",
-                        style = glacialSerifStyle(14.sp, GlacialText),
-                    )
-                    Text(
-                        text = "CRYO RESONANCE · HI-RES",
-                        color = GlacialMuted,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp,
-                    )
-                }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         modifier = Modifier
