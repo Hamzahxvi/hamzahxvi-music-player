@@ -138,10 +138,16 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
           onSeek(Math.max(0, positionMs - step));
         }
       }}
-      className={`relative flex-1 ${heightClass} flex items-center gap-[2.5px] px-1 select-none touch-none ${
+      className={`relative w-full ${heightClass} flex items-center gap-[2.5px] px-1 select-none touch-none ${
         disabled ? "opacity-40 cursor-default" : "cursor-pointer"
       }`}
     >
+      {isGlacial && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 h-[1.5px] bg-[#263752]"
+        />
+      )}
       {bars.map((amp, idx) => {
         const barFrac = (idx + 0.5) / bars.length;
         const isPlayed = barFrac <= progressFrac;
@@ -154,9 +160,9 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
         return (
           <span
             key={idx}
-            className="flex-1 rounded-full transition-[background-color,transform] duration-100"
+            className="relative z-[1] flex-1 rounded-full transition-[background-color,transform] duration-100"
             style={{
-              height: `${Math.round(amp * 100)}%`,
+              height: `${Math.max(4, Math.round(amp * 22))}px`,
               backgroundColor: isGlacial
                 ? isHead
                   ? "#F0F4F8"
@@ -192,7 +198,7 @@ export const WaveformSeekBar: React.FC<WaveformSeekBarProps> = ({
       {isGlacial && durationMs > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E1FF] border border-[#F0F4F8] shadow-[0_0_12px_rgba(136,204,241,0.9)]"
+          className="pointer-events-none absolute z-[2] top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#B8E1FF] border border-[#F0F4F8] shadow-[0_0_12px_rgba(136,204,241,0.9)]"
           style={{ left: `${Math.min(99, Math.max(1, progressFrac * 100))}%` }}
         />
       )}

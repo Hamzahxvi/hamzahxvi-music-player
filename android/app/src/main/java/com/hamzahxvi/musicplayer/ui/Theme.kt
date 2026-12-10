@@ -185,15 +185,7 @@ enum class OldMoneyThemeId(
         swatch = Color(0xFF121212),
         swatchGradient = listOf(Color(0xFF121212), Color(0xFF121212), Color(0xFFF2F2F2), Color(0xFFF2F2F2)),
         isLight = false,
-    ),
-    BLACK("black", "Pure Black", null, ThemeCategory.SOLID, Color(0xFF000000), null, false),
-    WHITE("white", "White", null, ThemeCategory.SOLID, Color(0xFFF5F5F2), null, true),
-    LIGHT_GREY("light-grey", "Light Grey", null, ThemeCategory.SOLID, Color(0xFFC4C4BE), null, true),
-    BEIGE("beige", "Beige", null, ThemeCategory.SOLID, Color(0xFFD6C7AE), null, true),
-    KHAKI("khaki", "Khaki", null, ThemeCategory.SOLID, Color(0xFF9E9173), null, false),
-    DARK_GREEN("dark-green", "Dark Green", null, ThemeCategory.SOLID, Color(0xFF2F5947), null, false),
-    NAVY_BLUE("navy-blue", "Navy Blue", null, ThemeCategory.SOLID, Color(0xFF263B59), null, false),
-    MAROON("maroon", "Maroon", null, ThemeCategory.SOLID, Color(0xFF6B2737), null, false);
+    );
 
     val isFrostedGlass: Boolean get() = this == FROSTED_GLASS
     val isComicInk: Boolean get() = this == COMIC_INK_LIGHT || this == COMIC_INK_DARK
@@ -202,7 +194,7 @@ enum class OldMoneyThemeId(
 
     companion object {
         fun fromId(id: String?): OldMoneyThemeId =
-            entries.find { it.id == id } ?: BLACK
+            entries.find { it.id == id } ?: GRADIENT_ONYX_CHARCOAL
     }
 }
 
@@ -386,165 +378,13 @@ private fun paletteFor(theme: OldMoneyThemeId): OldMoneyPalette = when (theme) {
         analyticsSurface = Color(0xFF1E1E1E),
         analyticsBorder = Color(0xFFF2F2F2),
     )
-
-    OldMoneyThemeId.BLACK -> OldMoneyPalette(
-        isLight = false,
-        slate950 = Color(0xFF000000),
-        slate900 = Color(0xFF121316),
-        slate800 = Color(0xFF23252A),
-        slate700 = Color(0xFF34373F),
-        slate500 = Color(0xFF969DA9),
-        slate400 = Color(0xFFBCC4D0),
-        slate300 = Color(0xFFDCE1E9),
-        slate200 = Color(0xFFF0F3F7),
-        slate100 = Color(0xFFFFFFFF),
-        teal500 = Color(0xFFE5D8C2),
-        teal400 = Color(0xFFEDE2CF),
-        teal300 = Color(0xFFFFFFFF),
-        rose400 = Color(0xFFE07D90),
-        analyticsSurface = Color(0xFF121316),
-        analyticsBorder = Color(0xFF26282E),
-    )
-
-    OldMoneyThemeId.DARK_GREEN -> OldMoneyPalette(
-        isLight = false,
-        slate950 = Color(0xFF0B1812),
-        slate900 = Color(0xFF13251D),
-        slate800 = Color(0xFF1F382C),
-        slate700 = Color(0xFF2F4F40),
-        slate500 = Color(0xFF96B3A4),
-        slate400 = Color(0xFFBED3C8),
-        slate300 = Color(0xFFDDE8E2),
-        slate200 = Color(0xFFF0F5F2),
-        slate100 = Color(0xFFFFFFFF),
-        teal500 = Color(0xFFE5D8C2),
-        teal400 = Color(0xFFEFE4D1),
-        teal300 = Color(0xFFFFFFFF),
-        rose400 = Color(0xFFE38395),
-        analyticsSurface = Color(0xFF13251D),
-        analyticsBorder = Color(0xFF274336),
-    )
-
-    OldMoneyThemeId.NAVY_BLUE -> OldMoneyPalette(
-        isLight = false,
-        slate950 = Color(0xFF0A121F),
-        slate900 = Color(0xFF121E31),
-        slate800 = Color(0xFF1D2E49),
-        slate700 = Color(0xFF2C4163),
-        slate500 = Color(0xFF98ACC7),
-        slate400 = Color(0xFFBFCEE3),
-        slate300 = Color(0xFFDFE7F2),
-        slate200 = Color(0xFFF1F5FA),
-        slate100 = Color(0xFFFFFFFF),
-        teal500 = Color(0xFFE5D8C2),
-        teal400 = Color(0xFFEFE4D1),
-        teal300 = Color(0xFFFFFFFF),
-        rose400 = Color(0xFFE38395),
-        analyticsSurface = Color(0xFF121E31),
-        analyticsBorder = Color(0xFF263957),
-    )
-
-    OldMoneyThemeId.MAROON -> OldMoneyPalette(
-        isLight = false,
-        slate950 = Color(0xFF18090E),
-        slate900 = Color(0xFF241016),
-        slate800 = Color(0xFF361922),
-        slate700 = Color(0xFF4F2533),
-        slate500 = Color(0xFFB58E99),
-        slate400 = Color(0xFFD4B7C0),
-        slate300 = Color(0xFFE9D8DD),
-        slate200 = Color(0xFFF6EEF0),
-        slate100 = Color(0xFFFFFFFF),
-        teal500 = Color(0xFFE5D8C2),
-        teal400 = Color(0xFFEFE4D1),
-        teal300 = Color(0xFFFFFFFF),
-        rose400 = Color(0xFFF091A4),
-        analyticsSurface = Color(0xFF241016),
-        analyticsBorder = Color(0xFF42202B),
-    )
-
-    OldMoneyThemeId.KHAKI -> OldMoneyPalette(
-        isLight = false,
-        slate950 = Color(0xFF1E1A12),
-        slate900 = Color(0xFF2A251A),
-        slate800 = Color(0xFF3B3426),
-        slate700 = Color(0xFF514835),
-        slate500 = Color(0xFFB3A991),
-        slate400 = Color(0xFFD2C9B5),
-        slate300 = Color(0xFFE7E1D3),
-        slate200 = Color(0xFFF5F1E8),
-        slate100 = Color(0xFFFFFFFF),
-        teal500 = Color(0xFFF0E4CE),
-        teal400 = Color(0xFFF6ECDA),
-        teal300 = Color(0xFFFFFFFF),
-        rose400 = Color(0xFFE88D9C),
-        analyticsSurface = Color(0xFF2A251A),
-        analyticsBorder = Color(0xFF47402F),
-    )
-
-    OldMoneyThemeId.BEIGE -> OldMoneyPalette(
-        isLight = true,
-        slate950 = Color(0xFFEFE8DA),
-        slate900 = Color(0xFFE4DBC9),
-        slate800 = Color(0xFFD4C8B2),
-        slate700 = Color(0xFFBFB096),
-        slate500 = Color(0xFF695E4C),
-        slate400 = Color(0xFF4F4638),
-        slate300 = Color(0xFF383126),
-        slate200 = Color(0xFF241F18),
-        slate100 = Color(0xFF14120E),
-        teal500 = Color(0xFF2F5947),
-        teal400 = Color(0xFF2F5947),
-        teal300 = Color(0xFF1E3D30),
-        rose400 = Color(0xFF7F293B),
-        analyticsSurface = Color(0xFFE4DBC9),
-        analyticsBorder = Color(0xFFCFC2AB),
-    )
-
-    OldMoneyThemeId.LIGHT_GREY -> OldMoneyPalette(
-        isLight = true,
-        slate950 = Color(0xFFE7E7E2),
-        slate900 = Color(0xFFDCDCD6),
-        slate800 = Color(0xFFCCCCC4),
-        slate700 = Color(0xFFB5B5AC),
-        slate500 = Color(0xFF5D5D56),
-        slate400 = Color(0xFF45453F),
-        slate300 = Color(0xFF2E2E2A),
-        slate200 = Color(0xFF1D1D1A),
-        slate100 = Color(0xFF11110F),
-        teal500 = Color(0xFF263B59),
-        teal400 = Color(0xFF263B59),
-        teal300 = Color(0xFF192940),
-        rose400 = Color(0xFF7A2638),
-        analyticsSurface = Color(0xFFDCDCD6),
-        analyticsBorder = Color(0xFFC4C4BC),
-    )
-
-    OldMoneyThemeId.WHITE -> OldMoneyPalette(
-        isLight = true,
-        slate950 = Color(0xFFFAF9F6),
-        slate900 = Color(0xFFF0EEE8),
-        slate800 = Color(0xFFE2DFD7),
-        slate700 = Color(0xFFCCC8BE),
-        slate500 = Color(0xFF66635B),
-        slate400 = Color(0xFF4A4741),
-        slate300 = Color(0xFF302E2A),
-        slate200 = Color(0xFF1D1C19),
-        slate100 = Color(0xFF100F0E),
-        teal500 = Color(0xFF6B2737),
-        teal400 = Color(0xFF6B2737),
-        teal300 = Color(0xFF4D1925),
-        rose400 = Color(0xFF8C2337),
-        analyticsSurface = Color(0xFFF0EEE8),
-        analyticsBorder = Color(0xFFDCD8CE),
-    )
 }
 
 object AppColors {
-    var activeTheme by mutableStateOf(OldMoneyThemeId.BLACK)
+    var activeTheme by mutableStateOf(OldMoneyThemeId.GRADIENT_ONYX_CHARCOAL)
         private set
 
-    var activePalette by mutableStateOf(paletteFor(OldMoneyThemeId.BLACK))
+    var activePalette by mutableStateOf(paletteFor(OldMoneyThemeId.GRADIENT_ONYX_CHARCOAL))
         private set
 
     fun applyTheme(id: String?) {
@@ -834,10 +674,7 @@ fun DigitalEqualizerBackdrop(
         }
     }
 
-    val isBrightBg = AppColors.activeTheme == OldMoneyThemeId.WHITE ||
-        AppColors.activeTheme == OldMoneyThemeId.LIGHT_GREY ||
-        AppColors.activeTheme == OldMoneyThemeId.BEIGE ||
-        AppColors.activeTheme == OldMoneyThemeId.KHAKI
+    val isBrightBg = AppColors.IsLight
     val barTint = if (isBrightBg) Color(0xFF181C24) else Color(0xFFEDE2CF)
     val baseAlpha = when {
         isPlaying && isBrightBg -> 0.28f

@@ -5,17 +5,9 @@ export type OldMoneyThemeId =
   | "gradient-estate-tweed"
   | "glacial-cadence"
   | "comic-ink-light"
-  | "comic-ink-dark"
-  | "black"
-  | "white"
-  | "light-grey"
-  | "beige"
-  | "khaki"
-  | "dark-green"
-  | "navy-blue"
-  | "maroon";
+  | "comic-ink-dark";
 
-export type ThemeCategory = "dynamic" | "gradient" | "comic" | "solid";
+export type ThemeCategory = "dynamic" | "gradient" | "comic";
 
 export interface OldMoneyThemeOption {
   id: OldMoneyThemeId;
@@ -26,10 +18,6 @@ export interface OldMoneyThemeOption {
   isLight: boolean;
 }
 
-/**
- * Recommended 7-Color Old Money Sequence (Ordered by Luminance):
- * White, Light Grey, Beige, Khaki, Dark Green, Navy Blue, Maroon
- */
 export const OLD_MONEY_7_PALETTE = [
   { name: "White", hex: "#F5F5F2" },
   { name: "Light Grey", hex: "#C4C4BE" },
@@ -98,14 +86,6 @@ export const OLD_MONEY_THEMES: OldMoneyThemeOption[] = [
     swatch: "linear-gradient(135deg, #121212 0%, #121212 52%, #F2F2F2 52%, #F2F2F2 100%)",
     isLight: false,
   },
-  { id: "black", label: "Pure Black", category: "solid", swatch: "#000000", isLight: false },
-  { id: "white", label: "White", category: "solid", swatch: "#F5F5F2", isLight: true },
-  { id: "light-grey", label: "Light Grey", category: "solid", swatch: "#C4C4BE", isLight: true },
-  { id: "beige", label: "Beige", category: "solid", swatch: "#D6C7AE", isLight: true },
-  { id: "khaki", label: "Khaki", category: "solid", swatch: "#9E9173", isLight: false },
-  { id: "dark-green", label: "Dark Green", category: "solid", swatch: "#2F5947", isLight: false },
-  { id: "navy-blue", label: "Navy Blue", category: "solid", swatch: "#263B59", isLight: false },
-  { id: "maroon", label: "Maroon", category: "solid", swatch: "#6B2737", isLight: false },
 ];
 
 export function isFrostedGlassTheme(id: OldMoneyThemeId): boolean {
@@ -137,7 +117,7 @@ export function loadSavedTheme(): OldMoneyThemeId {
   if (saved && OLD_MONEY_THEMES.some((t) => t.id === saved)) {
     return saved;
   }
-  return "black";
+  return "gradient-onyx-charcoal";
 }
 
 export function applyTheme(id: OldMoneyThemeId) {

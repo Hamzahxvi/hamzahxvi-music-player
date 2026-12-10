@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, PanelRight, RefreshCw, Search, Settings, X } from "lucide-react";
 
-import { isGlacialCadenceTheme, OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
+import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.6.8";
+const APP_VERSION = "0.6.12";
 
 function isRemoteNewer(remote: string, current: string): boolean {
   const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
@@ -165,14 +165,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Right: Glacial Status Pill + Single Settings Menu & Lyrics Panel Toggle */}
+      {/* Right: Single Settings Menu & Lyrics Panel Toggle */}
       <div className="flex items-center justify-end gap-2 shrink-0">
-        {isGlacialCadenceTheme(themeId) && (
-          <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#A5D8FF]/30 bg-[#162338]/90 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#B8E1FF] shadow-[0_0_12px_rgba(136,204,241,0.18)]">
-            <span className="inline-block w-1.5 h-1.5 rotate-45 bg-[#88CCF1]" />
-            <span>CRYO RESONANCE · HI-RES</span>
-          </div>
-        )}
         <div ref={settingsRef} className="relative">
           <button
             type="button"
@@ -188,10 +182,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {settingsOpen && (
-            <div className="animate-pop-in absolute right-0 mt-2 w-[312px] rounded-2xl bg-[#0B0D12]/96 backdrop-blur-2xl border border-white/14 shadow-2xl shadow-black/80 p-3.5 z-50 space-y-3 text-white">
-              {/* Completely label-free combined swatch grid (Dynamic + Gradients + Glacial + Comic Ink + Solid Colors) */}
+            <div className="animate-pop-in absolute right-0 mt-2 w-[336px] rounded-2xl bg-[#0B0D12]/96 backdrop-blur-2xl border border-white/14 shadow-2xl shadow-black/80 p-3.5 z-50 space-y-3 text-white">
+              {/* Completely label-free combined swatch grid */}
               <div className="rounded-2xl bg-black/55 border border-white/10 p-3">
-                <div className="grid grid-cols-5 gap-2.5 justify-items-center">
+                <div className="grid grid-cols-7 gap-2 justify-items-center">
                   {OLD_MONEY_THEMES.map((opt) => {
                     const active = opt.id === themeId;
                     return (

@@ -438,11 +438,11 @@
 
   --color-slate-950: #e2e2e2;
   --color-slate-900: #f7f7f7;
-  --color-slate-800: #111111;
-  --color-slate-700: #2b2b2b;
+  --color-slate-800: #e8e8e8;
+  --color-slate-700: #d0d0d0;
   --color-slate-600: #5c5c5c;
   --color-slate-500: #4a4a4a;
-  --color-slate-400: #4a4a4a;
+  --color-slate-400: #3a3a3a;
   --color-slate-300: #222222;
   --color-slate-200: #111111;
   --color-slate-100: #111111;
@@ -475,12 +475,12 @@
 
   --color-slate-950: #121212;
   --color-slate-900: #1e1e1e;
-  --color-slate-800: #f2f2f2;
-  --color-slate-700: #d4d4d4;
+  --color-slate-800: #2a2a2a;
+  --color-slate-700: #3c3c3c;
   --color-slate-600: #8a8a8a;
   --color-slate-500: #a3a3a3;
-  --color-slate-400: #a3a3a3;
-  --color-slate-300: #d9d9d9;
+  --color-slate-400: #c0c0c0;
+  --color-slate-300: #e0e0e0;
   --color-slate-200: #f2f2f2;
   --color-slate-100: #f2f2f2;
   --color-teal-500: #f2f2f2;
@@ -680,6 +680,18 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
   text-shadow: none !important;
 }
 
+/* Apply bold condensed italic Comic Ink font to ALL text in Comic Ink themes */
+[data-theme^="comic-ink"] body,
+[data-theme^="comic-ink"] button,
+[data-theme^="comic-ink"] input,
+[data-theme^="comic-ink"] textarea,
+[data-theme^="comic-ink"] select,
+[data-theme^="comic-ink"] pre {
+  font-family: "Barlow Condensed", "Impact", "Arial Narrow", "Segoe UI", sans-serif !important;
+  font-style: italic !important;
+  letter-spacing: 0.02em;
+}
+
 [data-theme^="comic-ink"] .comic-display,
 [data-theme^="comic-ink"] .font-editorial {
   font-family: "Barlow Condensed", "Impact", "Arial Narrow", "Segoe UI", sans-serif !important;
@@ -691,15 +703,35 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 
 [data-theme^="comic-ink"] .comic-card {
   background-color: var(--comic-surface) !important;
-  border: 2.5px solid var(--comic-ink) !important;
+  border: 2px solid var(--comic-ink) !important;
   box-shadow: var(--comic-shadow-md) !important;
   color: var(--comic-ink) !important;
 }
 
 [data-theme^="comic-ink"] .comic-art-frame {
-  border: 2.5px solid var(--comic-ink) !important;
+  border: 2px solid var(--comic-ink) !important;
   box-shadow: var(--comic-shadow-lg) !important;
   background-color: var(--comic-surface) !important;
+}
+
+/* Uniform crisp 2px comic ink borders on all panels, cards & buttons */
+[data-theme^="comic-ink"] main [class*="border-slate-"],
+[data-theme^="comic-ink"] aside [class*="border-slate-"] {
+  border-color: var(--comic-ink) !important;
+  border-width: 2px !important;
+}
+
+[data-theme^="comic-ink"] aside button[class*="bg-slate-800"],
+[data-theme^="comic-ink"] main button[class*="bg-slate-800"] {
+  background-color: var(--comic-surface) !important;
+  color: var(--comic-ink) !important;
+  border: 2px solid var(--comic-ink) !important;
+  box-shadow: var(--comic-shadow-sm);
+}
+
+[data-theme^="comic-ink"] aside button[class*="bg-slate-800"] *,
+[data-theme^="comic-ink"] main button[class*="bg-slate-800"] * {
+  color: var(--comic-ink) !important;
 }
 
 [data-theme^="comic-ink"] .comic-btn {
@@ -742,11 +774,11 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
   color: var(--comic-inv-fg) !important;
 }
 
-/* Comic Ink Panels & Dock Layout */
+/* Comic Ink Panels & Dock Layout (Uniform 2px ink borders everywhere) */
 [data-theme^="comic-ink"] aside {
   background-color: var(--comic-surface) !important;
   border-color: var(--comic-ink) !important;
-  border-width: 2.5px !important;
+  border-width: 2px !important;
   box-shadow: var(--comic-shadow-md);
 }
 
@@ -766,7 +798,7 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 
 [data-theme^="comic-ink"] header {
   background-color: var(--comic-surface) !important;
-  border-bottom: 2.5px solid var(--comic-ink) !important;
+  border-bottom: 2px solid var(--comic-ink) !important;
 }
 
 [data-theme^="comic-ink"] header input {
@@ -847,6 +879,16 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
    GLACIAL CADENCE THEME (Aristocratic Tactical Minimalism)
    Midnight navy surfaces, crisp 1px ice-blue hairline borders, champagne gold trim.
    ============================================================================ */
+[data-theme="glacial-cadence"] body,
+[data-theme="glacial-cadence"] button,
+[data-theme="glacial-cadence"] input,
+[data-theme="glacial-cadence"] textarea,
+[data-theme="glacial-cadence"] select,
+[data-theme="glacial-cadence"] pre,
+[data-theme="glacial-cadence"] .glacial-label {
+  font-family: "Cinzel", Georgia, "Times New Roman", serif !important;
+}
+
 [data-theme="glacial-cadence"] .glacial-serif,
 [data-theme="glacial-cadence"] .font-editorial {
   font-family: "Cinzel", Georgia, "Times New Roman", serif !important;
@@ -855,7 +897,6 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 }
 
 [data-theme="glacial-cadence"] .glacial-label {
-  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-transform: uppercase;
   font-size: 11px;
   letter-spacing: 0.14em;

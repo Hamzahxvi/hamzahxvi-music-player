@@ -10,13 +10,7 @@ interface DigitalEqualizerBackdropProps {
 const BAR_COUNT = 34;
 
 function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
-  return (
-    themeId === "white" ||
-    themeId === "light-grey" ||
-    themeId === "beige" ||
-    themeId === "khaki" ||
-    themeId === "comic-ink-light"
-  );
+  return themeId === "comic-ink-light";
 }
 
 /**
@@ -26,7 +20,7 @@ function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
 export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> = ({
   isPlaying,
   seedKey = "",
-  themeId = "black",
+  themeId = "gradient-onyx-charcoal",
 }) => {
   const hideBackdrop = isComicInkTheme(themeId) || isGlacialCadenceTheme(themeId);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
