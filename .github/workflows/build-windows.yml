@@ -41,6 +41,9 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Build frontend assets
+        run: npm run build
+
       - name: Run Rust backend unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --bin hamzah-music-player
 
