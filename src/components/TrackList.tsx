@@ -1,4 +1,6 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
@@ -13,6 +15,7 @@ import {
   ListOrdered,
   ListPlus,
   Music2,
+  Pencil,
   Play,
 } from "lucide-react";
 
@@ -25,6 +28,8 @@ import type {
 import { getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
 import { startPointerReorder, type DragIndicatorState } from "../lib/reorder";
+import { useOutsideClick } from "../hooks/use-outside-click";
+import { CloseIcon } from "./expandable-card-demo-standard";
 import { PlaylistMenu } from "./PlaylistMenu";
 
 interface TrackListProps {
@@ -92,6 +97,19 @@ export const TrackList: React.FC<TrackListProps> = ({
     paths: string[];
     showTrackActions: boolean;
   } | null>(null);
+  const [expandedTrack, setExpandedTrack] = useState<Track | null>(null);
+  const expandedCardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!expandedTrack) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpandedTrack(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expandedTrack]);
+
+  useOutsideClick(expandedCardRef, () => setExpandedTrack(null));
 
   const canDragReorder = searchQuery.trim().length === 0 && tracks.length > 1;
 
@@ -358,13 +376,20 @@ export const TrackList: React.FC<TrackListProps> = ({
                         })
                     : undefined
                 }
-                onClick={(e) =>
+                onClick={(e) => {
+                  const multi = e.ctrlKey || e.metaKey || e.shiftKey;
                   onSelectTrack(track.path, virtualRow.index, {
                     ctrl: e.ctrlKey || e.metaKey,
                     shift: e.shiftKey,
-                  })
-                }
-                onDoubleClick={() => onPlayTrack(track)}
+                  });
+                  if (!multi) {
+                    setExpandedTrack(track);
+                  }
+                }}
+                onDoubleClick={() => {
+                  setExpandedTrack(null);
+                  onPlayTrack(track);
+                }}
                 onContextMenu={(e) => openMenuForTrack(e, track.path, true)}
                 className={`group grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_64px_72px] items-center gap-3 px-3 rounded-md transition-colors cursor-default ${
                   isDraggingThis
@@ -534,6 +559,126 @@ export const TrackList: React.FC<TrackListProps> = ({
           onRemoveFromPlaylist={onRemoveFromPlaylist}
           onCreateAndAdd={onCreatePlaylistAndAdd}
         />
+      )}
+
+      {/* Expandable Track Card Overlay (Aceternity-style Motion Card for All Tracks) */}
+      {createPortal(
+        <>
+          <AnimatePresence>
+            {expandedTrack && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 bg-black/45 h-full w-full z-[90]"
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {expandedTrack ? (
+              <div className="fixed inset-0 grid place-items-center z-[100] p-4 pointer-events-none">
+                <motion.div
+                  ref={expandedCardRef}
+                  initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                  className="pointer-events-auto relative w-full max-w-[480px] max-h-[86vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-3xl overflow-hidden shadow-2xl shadow-black/70 comic-card glacial-card"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedTrack(null)}
+                    className="flex absolute top-3 right-3 z-10 items-center justify-center bg-white/90 hover:bg-white rounded-full h-7 w-7 shadow cursor-pointer"
+                    title="Close"
+                  >
+                    <CloseIcon />
+                  </button>
+
+                  <div className="w-full h-72 bg-slate-950 overflow-hidden shrink-0 flex items-center justify-center">
+                    {getCoverUrl(expandedTrack.coverHash) ? (
+                      <img
+                        src={getCoverUrl(expandedTrack.coverHash)!}
+                        alt={expandedTrack.title}
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <Music2 className="w-16 h-16 text-slate-600" />
+                    )}
+                  </div>
+
+                  <div className="flex flex-col min-h-0 flex-1">
+                    <div className="flex justify-between items-start gap-3 p-4 pb-2">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-base text-slate-100 truncate">
+                          {expandedTrack.title}
+                        </h3>
+                        <p className="text-sm text-slate-400 truncate">
+                          {expandedTrack.artist}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
+                          {[
+                            expandedTrack.album && expandedTrack.album !== "Unknown Album"
+                              ? expandedTrack.album
+                              : null,
+                            expandedTrack.genre?.trim() || null,
+                            formatDuration(expandedTrack.durationMs),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = expandedTrack;
+                            setExpandedTrack(null);
+                            onEditTrackDetails([target.path]);
+                          }}
+                          className="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
+                          title="Edit Music Details"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = expandedTrack;
+                            setExpandedTrack(null);
+                            onPlayTrack(target);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm rounded-full font-bold bg-teal-500 hover:bg-teal-400 text-slate-950 transition-colors cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Play</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 relative px-4 flex-1 min-h-0 overflow-hidden">
+                      <div className="text-slate-300 text-xs md:text-sm max-h-44 pb-10 flex flex-col items-start gap-2 overflow-auto [mask:linear-gradient(to_bottom,white,white,transparent)] [scrollbar-width:none] [-ms-overflow-style:none]">
+                        {expandedTrack.lyricEntries.length > 0 &&
+                        expandedTrack.lyricEntries[0].content.trim().length > 0 ? (
+                          <p className="whitespace-pre-wrap leading-relaxed">
+                            {expandedTrack.lyricEntries[0].content
+                              .replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]\s*/g, "")
+                              .trim()}
+                          </p>
+                        ) : (
+                          <p className="text-slate-400">
+                            No lyrics saved for this track yet. Click Edit to add or search lyrics online.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            ) : null}
+          </AnimatePresence>
+        </>,
+        document.body
       )}
     </div>
   );

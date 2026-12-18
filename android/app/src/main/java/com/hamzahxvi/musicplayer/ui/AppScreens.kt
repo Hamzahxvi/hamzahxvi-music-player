@@ -127,6 +127,9 @@ fun HamzahxviApp(
     var showNowPlaying by remember { mutableStateOf(false) }
     var editingTrack by remember { mutableStateOf<Track?>(null) }
     var editingTrackLyrics by remember { mutableStateOf<List<LyricEntry>>(emptyList()) }
+    var expandedTrack by remember { mutableStateOf<Track?>(null) }
+    var expandedTrackQueue by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var expandedTrackLyrics by remember { mutableStateOf<List<LyricEntry>>(emptyList()) }
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     var actionTrackRemoveCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmDeleteTrack by remember { mutableStateOf<Track?>(null) }
@@ -155,6 +158,15 @@ fun HamzahxviApp(
     LaunchedEffect(editingTrack?.relativeKey) {
         val t = editingTrack
         editingTrackLyrics = if (t != null) {
+            viewModel.loadMergedLyricsForEditor(t)
+        } else {
+            emptyList()
+        }
+    }
+
+    LaunchedEffect(expandedTrack?.relativeKey) {
+        val t = expandedTrack
+        expandedTrackLyrics = if (t != null) {
             viewModel.loadMergedLyricsForEditor(t)
         } else {
             emptyList()
@@ -581,7 +593,10 @@ fun HamzahxviApp(
                                 viewModel.setSearchQuery("")
                                 activeTab = BottomTab.DOWNLOAD
                             },
-                            onPlay = { t -> viewModel.playTrack(t, tracks) },
+                            onPlay = { t ->
+                                expandedTrack = t
+                                expandedTrackQueue = tracks
+                            },
                             onToggleFavourite = viewModel::toggleFavourite,
                             onLongClickTrack = { t ->
                                 actionTrack = t
@@ -660,6 +675,23 @@ fun HamzahxviApp(
             onDismiss = { showSettingsDialog = false },
         )
     }
+    expandedTrack?.let { expT ->
+        ExpandableTrackCardDialog(
+            track = expT,
+            lyrics = expandedTrackLyrics,
+            onPlay = {
+                val queue = expandedTrackQueue.ifEmpty { ui.tracks }
+                expandedTrack = null
+                viewModel.playTrack(expT, queue)
+            },
+            onEdit = {
+                expandedTrack = null
+                editingTrack = expT
+            },
+            onDismiss = { expandedTrack = null },
+        )
+    }
+
     editingTrack?.let { editT ->
         EditTrackDetailsDialog(
             track = editT,
