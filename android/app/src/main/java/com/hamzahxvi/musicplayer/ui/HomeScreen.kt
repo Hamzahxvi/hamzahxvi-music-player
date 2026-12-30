@@ -360,8 +360,7 @@ fun HomeOverviewPane(
     val extraTracks = displayTracks.drop(4)
 
     // Render live preview whenever Share dialog is open or user taps another card style
-    val currentPalette = AppColors.activePalette
-    LaunchedEffect(showShareSheet, selectedRecapCard, period, summary, displayTracks, currentPalette) {
+    LaunchedEffect(showShareSheet, selectedRecapCard, period, summary, displayTracks) {
         if (!showShareSheet) return@LaunchedEffect
         previewRendering = true
         try {
@@ -371,7 +370,6 @@ fun HomeOverviewPane(
                 summary = summary,
                 displayTracks = displayTracks,
                 period = period,
-                palette = currentPalette,
             )
             previewBitmap = bmp
         } catch (_: Exception) {
@@ -391,7 +389,6 @@ fun HomeOverviewPane(
                     summary = summary,
                     displayTracks = displayTracks,
                     period = period,
-                    palette = currentPalette,
                 )
                 val file = RecapShareHelper.saveBitmapForShare(context, bmp, selectedRecapCard)
                 RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)

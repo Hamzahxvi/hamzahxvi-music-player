@@ -52,19 +52,18 @@ object RecapShareHelper {
         summary: AnalyticsSummary,
         displayTracks: List<RankedTrack>,
         period: AnalyticsPeriod,
-        palette: OldMoneyPalette,
     ): Bitmap = withContext(Dispatchers.IO) {
         val w = 1080
         val h = 1920
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val bgArgb = palette.slate950.toArgb()
-        val cardArgb = palette.analyticsSurface.toArgb()
-        val borderArgb = palette.analyticsBorder.toArgb()
-        val text1Argb = palette.slate100.toArgb()
-        val text4Argb = palette.slate400.toArgb()
-        val accentArgb = palette.teal400.toArgb()
+        val bgArgb = AppColors.Slate950.toArgb()
+        val cardArgb = AppColors.AnalyticsSurface.toArgb()
+        val borderArgb = AppColors.AnalyticsBorder.toArgb()
+        val text1Argb = AppColors.Slate100.toArgb()
+        val text4Argb = AppColors.Slate400.toArgb()
+        val accentArgb = AppColors.Teal500.toArgb()
 
         val serifRegular = ResourcesCompat.getFont(context, R.font.manrope_regular)
             ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
