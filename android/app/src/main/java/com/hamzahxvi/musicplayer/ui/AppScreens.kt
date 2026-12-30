@@ -628,9 +628,15 @@ fun HamzahxviApp(
     }
     if (showSettingsDialog) {
         SettingsDialog(
+            currentThemeId = ui.themeId,
             showDockLabels = ui.showDockLabels,
             checkingUpdate = ui.checkingUpdate,
             updateStatusMessage = ui.updateStatusMessage,
+            onSelectTheme = viewModel::setThemeId,
+            onOpenSync = {
+                showSettingsDialog = false
+                activeTab = BottomTab.SYNC
+            },
             onToggleDockLabels = viewModel::setShowDockLabels,
             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
             onDismiss = { showSettingsDialog = false },

@@ -36,6 +36,7 @@ import { TrackEditorModal } from "./components/TrackEditorModal";
 import { LyricsSidebar } from "./components/LyricsSidebar";
 import { TitleBar } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { HomeView } from "./components/HomeView";
 import { NowPlayingModal } from "./components/NowPlayingModal";
 import { DigitalEqualizerBackdrop } from "./components/DigitalEqualizerBackdrop";
@@ -45,7 +46,7 @@ import {
   recordListeningProgress,
   type ListeningLogEntry,
 } from "./lib/analytics";
-import { applyTheme, loadSavedTheme } from "./lib/theme";
+import { applyTheme, loadSavedTheme, type AppThemeId } from "./lib/theme";
 
 const LAST_PLAYBACK_STORAGE_KEY = "hamzahxvi_last_playback_v1";
 
@@ -110,9 +111,12 @@ export const App: React.FC = () => {
   );
   const lastTrackedPathRef = useRef<string | null>(null);
 
+  const [themeId, setThemeId] = useState<AppThemeId>(() => loadSavedTheme());
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+
   useEffect(() => {
-    applyTheme(loadSavedTheme());
-  }, []);
+    applyTheme(themeId);
+  }, [themeId]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<SortField>(() => {
     const saved = localStorage.getItem("hamzahxvi_sort_field");
@@ -578,15 +582,15 @@ export const App: React.FC = () => {
 
     switch (activeView.type) {
       case "home":
-        return { title: "Home", subtitle: `${tracks.length} tracks in library` };
+        return { title: "Home", subtitle: `${tracks.length} songs in library` };
       case "all":
-        return { title: "All Tracks", subtitle: countLabel };
+        return { title: "All Songs", subtitle: countLabel };
       case "favourites":
-        return { title: "Favourites", subtitle: countLabel };
+        return { title: "Favourite", subtitle: countLabel };
       case "downloads":
         return {
           title: "Song Downloader",
-          subtitle: `${countLabel} in Downloads folder`,
+          subtitle: `${countLabel} in Download Folder`,
         };
       case "folder":
         return {
@@ -920,13 +924,6 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  const handleReorderFolders = useCallback((orderedPaths: string[]) => {
-    setFolders(orderedPaths);
-    api.reorderFolders(orderedPaths).catch((err) => {
-      setErrorBanner(`Failed to save folder order: ${String(err)}`);
-    });
-  }, []);
-
   const handleReorderPlaylists = useCallback((orderedIds: number[]) => {
     setPlaylists((prev) => {
       const map = new Map(prev.map((p) => [p.id, p]));
@@ -1027,7 +1024,7 @@ export const App: React.FC = () => {
   const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
 
   return (
-    <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden border border-white/10 bg-black">
+    <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden bg-[var(--app-bg)]">
       {/* Minimalist Digital Music Equalizer behind dock (bottom to middle screen) */}
       <DigitalEqualizerBackdrop
         isPlaying={playback.isPlaying}
@@ -1049,19 +1046,19 @@ export const App: React.FC = () => {
           favouritesCount={favouritesCount}
           downloadedCount={downloadedTracksAll.length}
           activeDownloadsCount={activeDownloadsCount}
+          downloadFolder={downloaderStatus?.downloadFolder ?? null}
           folderTree={folderTree}
           playlists={playlists}
           isScanning={isScanning}
           onAddMusicFolder={handleAddMusicFolder}
           onRemoveMusicFolder={handleRemoveMusicFolder}
-          onOpenSync={() => setSyncModalOpen(true)}
+          onOpenSettings={() => setSettingsModalOpen(true)}
           onCreatePlaylist={handleCreatePlaylist}
-          onReorderFolders={handleReorderFolders}
           onReorderPlaylists={handleReorderPlaylists}
         />
 
         {/* Main Center Panel */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--app-bg)]">
           <TopBar
             title={viewHeader.title}
             subtitle={viewHeader.subtitle}
@@ -1071,6 +1068,11 @@ export const App: React.FC = () => {
               if (q.trim().length > 0 && activeView.type === "home") {
                 setActiveView({ type: "all" });
               }
+            }}
+            onSubmitLink={(url) => {
+              setPendingDownloaderSearch(url);
+              setSearchQuery("");
+              setActiveView({ type: "downloads" });
             }}
             lyricsPanelOpen={lyricsPanelOpen}
             onToggleLyricsPanel={() => setLyricsPanelOpen((o) => !o)}
@@ -1226,6 +1228,16 @@ export const App: React.FC = () => {
           initialLayout={lyricsStudio.layout}
           onSaveTrackTags={handleSaveTrackTags}
           onClose={() => setLyricsStudio(null)}
+        />
+      )}
+
+      {/* Settings Modal (Theme, Sync with another device, Check for Updates) */}
+      {settingsModalOpen && (
+        <SettingsModal
+          themeId={themeId}
+          onSelectTheme={setThemeId}
+          onOpenSync={() => setSyncModalOpen(true)}
+          onClose={() => setSettingsModalOpen(false)}
         />
       )}
 

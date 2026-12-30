@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -418,7 +419,7 @@ fun HomeOverviewPane(
             )
         }
 
-        // Recap Header Bar (Spotify Wrapped / YouTube Music Recap style + Share to WhatsApp)
+        // Recap Header Bar (Weekly/Monthly Listening Recap + Share to WhatsApp)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1217,16 +1218,19 @@ fun UpdateNotificationBanner(
 
 @Composable
 fun SettingsDialog(
+    currentThemeId: String,
     showDockLabels: Boolean,
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
+    onSelectTheme: (String) -> Unit,
+    onOpenSync: () -> Unit,
     onToggleDockLabels: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.Slate800,
+        containerColor = AppColors.Slate900,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1245,8 +1249,176 @@ fun SettingsDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 1. Theme Selector (synced theme IDs with Windows)
+                Text(
+                    text = "Theme",
+                    color = AppColors.Slate100,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    APP_THEME_OPTIONS.chunked(2).forEach { rowThemes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowThemes.forEach { option ->
+                                val selected = option.id == currentThemeId
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) option.accentColor.copy(alpha = 0.14f)
+                                            else Color.White.copy(alpha = 0.04f)
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (selected) option.accentColor.copy(alpha = 0.6f)
+                                            else Color.White.copy(alpha = 0.1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                        )
+                                        .clickable { onSelectTheme(option.id) }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(option.accentColor),
+                                    )
+                                    Text(
+                                        text = option.name,
+                                        color = AppColors.Slate100,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
+                // 2. Sync with another device
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                        .clickable { onOpenSync() }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = AppColors.Teal500,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sync with another device",
+                            color = AppColors.Slate100,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "LAN Wi-Fi pairing & library backup",
+                            color = AppColors.Slate400,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = AppColors.Slate500,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                // 3. Check for Updates
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
+                                color = AppColors.Teal500,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = AppColors.Teal500,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
+                            color = AppColors.Slate100,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME}",
+                            color = AppColors.Slate400,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = AppColors.Slate500,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                if (!updateStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = updateStatusMessage,
+                        color = AppColors.Slate300,
+                        fontSize = 12.sp,
+                    )
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+
                 // Dock Labels Toggle Switch
                 Row(
                     modifier = Modifier
@@ -1260,8 +1432,8 @@ fun SettingsDialog(
                     Text(
                         text = "Dock labels",
                         color = AppColors.Slate100,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Switch(
                         checked = showDockLabels,
@@ -1274,76 +1446,11 @@ fun SettingsDialog(
                         ),
                     )
                 }
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
-                // Prominent Check for Updates Card
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF191B20))
-                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                        .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color(0xFF24272E)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (checkingUpdate) {
-                            CircularProgressIndicator(
-                                color = Color(0xFFEDE2CF),
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = Color(0xFFEDE2CF),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Version ${BuildConfig.VERSION_NAME}",
-                            color = Color(0xFF9EA6B4),
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color(0xFF8C94A3),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                if (!updateStatusMessage.isNullOrBlank()) {
-                    Text(
-                        text = updateStatusMessage,
-                        color = Color(0xFFD5DCE8),
-                        fontSize = 12.sp,
-                    )
-                }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = Color(0xFFEDE2CF), fontWeight = FontWeight.SemiBold)
+                Text("Done", color = AppColors.Teal500, fontWeight = FontWeight.SemiBold)
             }
         },
     )

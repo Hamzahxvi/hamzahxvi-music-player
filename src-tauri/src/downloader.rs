@@ -890,7 +890,7 @@ fn run_single_download<F>(
                 }
             }
 
-            // Auto-enrich downloaded MP3 with accurate Spotify/Apple Music-grade metadata
+            // Auto-enrich downloaded MP3 with accurate studio-grade catalog metadata
             // (clean Title, official Artist, Album, Genre, 600x600 square cover art, and "<Title>.mp3" filename)
             if let Some(ref mp3_str) = final_output_path {
                 update_job(app, jobs, &task.job_id, |j| {

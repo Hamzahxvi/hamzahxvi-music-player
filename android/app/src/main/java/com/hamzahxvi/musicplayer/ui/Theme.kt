@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,10 +37,62 @@ import kotlin.math.sin
 
 const val DEFAULT_THEME_ID = "pitch-noir"
 
+data class AppThemeOption(
+    val id: String,
+    val name: String,
+    val canvasColor: Color,
+    val panelColor: Color,
+    val cardColor: Color,
+    val accentColor: Color,
+    val accentLightColor: Color,
+)
+
+val APP_THEME_OPTIONS: List<AppThemeOption> = listOf(
+    AppThemeOption(
+        id = "pitch-noir",
+        name = "Obsidian Glass",
+        canvasColor = Color(0xFF08090B),
+        panelColor = Color(0xFF111317),
+        cardColor = Color(0xFF181B20),
+        accentColor = Color(0xFF1ED760),
+        accentLightColor = Color(0xFF3BE477),
+    ),
+    AppThemeOption(
+        id = "midnight-slate",
+        name = "Midnight Slate",
+        canvasColor = Color(0xFF080B12),
+        panelColor = Color(0xFF101622),
+        cardColor = Color(0xFF161F30),
+        accentColor = Color(0xFF38BDF8),
+        accentLightColor = Color(0xFF5CCBFA),
+    ),
+    AppThemeOption(
+        id = "velvet-dusk",
+        name = "Velvet Dusk",
+        canvasColor = Color(0xFF0B0911),
+        panelColor = Color(0xFF151220),
+        cardColor = Color(0xFF1D192B),
+        accentColor = Color(0xFFC084FC),
+        accentLightColor = Color(0xFFD1A0FD),
+    ),
+    AppThemeOption(
+        id = "warm-carbon",
+        name = "Warm Carbon",
+        canvasColor = Color(0xFF0D0C0A),
+        panelColor = Color(0xFF171512),
+        cardColor = Color(0xFF211E1A),
+        accentColor = Color(0xFFD6C7AE),
+        accentLightColor = Color(0xFFE2D6C2),
+    ),
+)
+
+private val VALID_THEME_IDS = APP_THEME_OPTIONS.map { it.id }.toSet()
+
 /**
- * Coerces any legacy saved theme ID to the single canonical "pitch-noir" theme.
+ * Coerces any legacy saved theme ID to a supported theme (defaulting to "pitch-noir").
  */
-fun coerceThemeId(@Suppress("UNUSED_PARAMETER") id: String?): String = DEFAULT_THEME_ID
+fun coerceThemeId(id: String?): String =
+    if (id != null && id in VALID_THEME_IDS) id else DEFAULT_THEME_ID
 
 /**
  * Bundled Manrope font family applied across the entire app (offline-ready).
@@ -78,28 +131,35 @@ val PITCH_NOIR_SPECTRUM_COLORS: List<Pair<String, Color>> = listOf(
 object AppColors {
     const val IsLight: Boolean = false
 
-    val Slate950: Color = Color(0xFF000000)       // Canvas
-    val Slate900: Color = Color(0xFF121212)       // Panel
-    val Slate800: Color = Color(0xFF1F1F1F)       // Elevated Card
-    val Slate700: Color = Color(0xFF2E2E34)       // Subtle divider / border
-    val Slate500: Color = Color(0xFF9896AF)       // Faint text
-    val Slate400: Color = Color(0xFFB9B7CB)       // Muted text
-    val Slate300: Color = Color(0xFFDAD8E6)
-    val Slate200: Color = Color(0xFFF0EFF7)
-    val Slate100: Color = Color(0xFFFAF9FF)       // Primary text
+    private var activeTheme by mutableStateOf(APP_THEME_OPTIONS.first())
 
-    val Teal500: Color = Color(0xFF1ED760)        // Active accent
-    val Teal400: Color = Color(0xFF3BE477)
-    val Teal300: Color = Color(0xFF72EE9C)
-    val Rose400: Color = Color(0xFFFF83AC)        // Liked / heart
-    val Danger: Color = Color(0xFFFF3B48)         // Destructive
+    fun applyTheme(themeId: String) {
+        val canonical = coerceThemeId(themeId)
+        activeTheme = APP_THEME_OPTIONS.find { it.id == canonical } ?: APP_THEME_OPTIONS.first()
+    }
+
+    val Slate950: Color get() = activeTheme.canvasColor
+    val Slate900: Color get() = activeTheme.panelColor
+    val Slate800: Color get() = activeTheme.cardColor
+    val Slate700: Color = Color(0xFF2B2F38)
+    val Slate500: Color = Color(0xFF8E93A2)
+    val Slate400: Color = Color(0xFFB4B8C5)
+    val Slate300: Color = Color(0xFFD7DAE4)
+    val Slate200: Color = Color(0xFFEEF0F6)
+    val Slate100: Color = Color(0xFFF8F9FC)
+
+    val Teal500: Color get() = activeTheme.accentColor
+    val Teal400: Color get() = activeTheme.accentLightColor
+    val Teal300: Color get() = activeTheme.accentLightColor
+    val Rose400: Color = Color(0xFFFF83AC)
+    val Danger: Color = Color(0xFFFF3B48)
 
     val HairlineBorder: Color = Color(0x1AFFFFFF) // rgba(255, 255, 255, 0.10)
     val SurfaceHover: Color = Color(0x12FFFFFF)   // rgba(255, 255, 255, 0.07)
     val PlayBg: Color = Color(0xFFFFFFFF)
     val PlayFg: Color = Color(0xFF000000)
 
-    val AnalyticsSurface: Color = Color(0xFF121212)
+    val AnalyticsSurface: Color get() = activeTheme.panelColor
     val AnalyticsBorder: Color = Color(0x1AFFFFFF)
 }
 
@@ -248,11 +308,24 @@ fun DigitalEqualizerBackdrop(
 
 @Composable
 fun HamzahxviTheme(
-    @Suppress("UNUSED_PARAMETER") themeId: String = DEFAULT_THEME_ID,
+    themeId: String = DEFAULT_THEME_ID,
     content: @Composable () -> Unit,
 ) {
+    AppColors.applyTheme(themeId)
+    val colorScheme = darkColorScheme(
+        primary = AppColors.Teal500,
+        onPrimary = Color(0xFF000000),
+        secondary = AppColors.Teal400,
+        background = AppColors.Slate950,
+        onBackground = AppColors.Slate100,
+        surface = AppColors.Slate900,
+        onSurface = AppColors.Slate100,
+        surfaceVariant = AppColors.Slate800,
+        onSurfaceVariant = AppColors.Slate400,
+        outline = AppColors.HairlineBorder,
+    )
     MaterialTheme(
-        colorScheme = PitchNoirColorScheme,
+        colorScheme = colorScheme,
         typography = PitchNoirTypography,
     ) {
         ProvideTextStyle(value = TextStyle(fontFamily = ManropeFont)) {

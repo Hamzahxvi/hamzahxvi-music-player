@@ -388,7 +388,7 @@ export async function renderRecapCardBlob(
       listY += 66;
     }
   } else {
-    // ── CARD 3: SUMMARY (Spotify Wrapped-style all-in-one poster) ──
+    // ── CARD 3: SUMMARY (All-in-one recap summary poster) ──
     const padX = 80;
     const heroSize = 680;
     const heroX = (w - heroSize) / 2;

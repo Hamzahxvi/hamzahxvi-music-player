@@ -5,7 +5,7 @@
 # hamzahxvi music player
 
 **A refined, 100% offline music player for Windows & Android**  
-7 curated themes (Frosted Glass, Smooth Gradients, Glacial Cadence, and Comic Ink Light & Dark), time-synced `.lrc` lyrics with built-in translation & Romaji, Spotify-accurate Song Downloader, interactive cover cropper, 3-card listening recaps, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
+4 lightweight dark glass themes, time-synced `.lrc` lyrics with built-in translation & Romaji, studio-accurate Song Downloader, interactive cover cropper, 3-card listening recaps, and 1-tap Wi-Fi sync — with zero accounts or subscriptions.
 
 <p>
   <img src="https://img.shields.io/badge/Windows-v0.6.13-121316?style=flat-square&logo=windows&logoColor=EDE2CF" alt="Windows v0.6.13" />
@@ -85,10 +85,10 @@ Track your listening habits privately on-device with **Hours & Minutes Listened*
 
 ---
 
-### ⬇️ Built-In Song Downloader & Spotify-Accurate Auto-Tagging
+### ⬇️ Built-In Song Downloader & Studio-Accurate Auto-Tagging
 - **Clean Song Search (Windows & Android)** — search by song name (automatically filters out MV, Live, Concert, and Cover uploads) or paste a link; saves directly into your public **`Downloads` / `Download`** folder at best audio quality with silent automatic `yt-dlp` updates.
 - **Smart Library Search Fallback** — searching for a song that isn't in your library yet suggests searching for it directly in **Song Downloader** with one click.
-- **Spotify-Accurate Studio Metadata** — automatically matches official **Title, Artist, Album, Genre, and 600×600 square studio cover art** via the iTunes catalog and saves cleanly as `<Title>.mp3`.
+- **Studio-Accurate Metadata** — automatically matches official **Title, Artist, Album, Genre, and 600×600 square studio cover art** via the iTunes catalog and saves cleanly as `<Title>.mp3`.
 - **Automatic File Rename on Title Edit** — rename any song's title (e.g., `Sentuhan Kecundang`) and the file on disk automatically renames to `Sentuhan Kecundang.mp3` while preserving playlists, favourites, lyrics, and listening history.
 
 ---

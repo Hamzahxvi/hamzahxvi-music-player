@@ -503,8 +503,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setThemeId(@Suppress("UNUSED_PARAMETER") themeId: String) {
-        _ui.update { it.copy(themeId = DEFAULT_THEME_ID) }
+    fun setThemeId(themeId: String) {
+        val canonical = coerceThemeId(themeId)
+        _ui.update { it.copy(themeId = canonical) }
         persistCurrentState()
     }
 
@@ -1701,7 +1702,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     },
                 )
 
-                // Save accurate Spotify/iTunes metadata + 600x600 square cover art override immediately
+                // Save accurate iTunes studio metadata + 600x600 square cover art override immediately
                 val savedCoverName = dl.coverBytes?.let { bytes ->
                     withContext(Dispatchers.IO) {
                         val isPng = bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()

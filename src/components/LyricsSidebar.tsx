@@ -84,12 +84,12 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   }, [activeLineIdx]);
 
   return (
-    <aside className="w-80 shrink-0 h-full bg-[#121212] border-l border-white/10 flex flex-col">
+    <aside className="w-80 shrink-0 h-full bg-[var(--app-panel)] border-l border-white/10 flex flex-col">
       {/* Header */}
       <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Languages className="w-4 h-4 text-[#1ED760] shrink-0" />
-          <span className="truncate text-xs font-semibold text-[#FAF9FF]">
+          <Languages className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+          <span className="truncate text-xs font-semibold text-slate-100">
             Lyrics
           </span>
         </div>
@@ -99,7 +99,7 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
             <button
               type="button"
               onClick={() => onOpenSideBySide(track)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-[#1ED760] hover:bg-[#1ED760]/15 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium text-[var(--app-accent)] hover:bg-[var(--app-accent-soft)] transition-colors cursor-pointer"
               title="Open side-by-side multi-language view"
             >
               <Columns2 className="w-3.5 h-3.5" />
@@ -109,10 +109,10 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-[#9896AF] hover:text-[#FAF9FF] hover:bg-white/[0.07] transition-colors cursor-pointer"
+            className="p-1.5 rounded-full text-slate-400 hover:text-slate-100 hover:bg-white/[0.07] transition-colors cursor-pointer"
             title="Hide lyrics panel"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -122,7 +122,7 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Top Song Image + Title */}
           <div className="p-4 pb-3 border-b border-white/10 shrink-0 space-y-3">
-            <div className="relative w-[204px] aspect-square mx-auto overflow-hidden flex items-center justify-center rounded-[6px] bg-[#1F1F1F] border border-white/10">
+            <div className="relative w-[196px] aspect-square mx-auto overflow-hidden flex items-center justify-center rounded-xl bg-white/[0.04] border border-white/10">
               {coverUrl ? (
                 <img
                   src={coverUrl}
@@ -130,26 +130,26 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <Music2 className="w-12 h-12 text-[#9896AF]/60" />
+                <Music2 className="w-12 h-12 text-slate-600" />
               )}
             </div>
 
             <div className="text-center space-y-0.5 min-w-0">
               <h3
-                className="truncate text-sm font-bold text-[#FAF9FF]"
+                className="truncate text-sm font-bold text-slate-100"
                 title={track.title}
               >
                 {track.title}
               </h3>
               <p
-                className="truncate text-xs text-[#B9B7CB]"
+                className="truncate text-xs text-slate-400"
                 title={track.artist}
               >
                 {track.artist}
               </p>
             </div>
 
-            {/* Language Selector Pills (Read-Only Switcher) */}
+            {/* Language Selector Pills */}
             {entries.length > 1 && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
                 {entries.map((entry) => {
@@ -161,8 +161,8 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                       onClick={() => setSelectedLang(entry.language)}
                       className={`px-2.5 py-0.5 rounded-full text-[11px] border transition-colors cursor-pointer ${
                         isActive
-                          ? "bg-[#1ED760]/15 border-[#1ED760]/50 text-[#1ED760] font-semibold"
-                          : "bg-[#1F1F1F] border-white/10 text-[#B9B7CB] hover:text-[#FAF9FF]"
+                          ? "bg-[var(--app-accent-soft)] border-[var(--app-accent)]/50 text-[var(--app-accent)] font-semibold"
+                          : "bg-white/[0.04] border-white/10 text-slate-400 hover:text-slate-100"
                       }`}
                     >
                       {entry.language}
@@ -188,13 +188,15 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                         type="button"
                         onClick={() => isCurrentTrack && onSeek?.(line.timeMs)}
                         className={`block w-full text-left rounded-lg px-2.5 py-1.5 transition-colors duration-200 ${
-                          isCurrentTrack ? "cursor-pointer hover:bg-white/[0.06]" : "cursor-default"
+                          isCurrentTrack
+                            ? "cursor-pointer hover:bg-white/[0.06]"
+                            : "cursor-default"
                         } ${
                           isActive
-                            ? "text-[15px] font-bold text-[#FAF9FF] leading-6 bg-white/[0.08] border-l-2 border-[#1ED760]"
+                            ? "text-[15px] font-bold text-slate-100 leading-6 bg-white/[0.07] border-l-2 border-[var(--app-accent)]"
                             : isPast
-                              ? "text-[13px] font-medium text-[#9896AF]/60 leading-6"
-                              : "text-[13px] font-medium text-[#B9B7CB] leading-6"
+                              ? "text-[13px] font-medium text-slate-500/70 leading-6"
+                              : "text-[13px] font-medium text-slate-400 leading-6"
                         }`}
                       >
                         {line.text || "♪"}
@@ -203,13 +205,13 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                   })}
                 </div>
               ) : (
-                <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 text-[#FAF9FF]/90 select-text">
+                <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 text-slate-200/90 select-text">
                   {activeEntry.content}
                 </pre>
               )
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center py-8 px-3 gap-2.5">
-                <p className="text-xs font-medium text-[#B9B7CB]">
+                <p className="text-xs font-medium text-slate-400">
                   No lyrics available
                 </p>
                 <button
@@ -221,7 +223,9 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                     try {
                       const found = await onQuickFetchLyrics(track);
                       if (!found) {
-                        setFetchMsg("No match found online. Right-click → Edit Music Details to search manually.");
+                        setFetchMsg(
+                          "No match found online. Right-click → Edit Music Details to search manually."
+                        );
                       }
                     } catch (err) {
                       setFetchMsg(err instanceof Error ? err.message : String(err));
@@ -229,7 +233,7 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
                       setFetching(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#1ED760]/15 hover:bg-[#1ED760]/25 text-[#1ED760] border border-[#1ED760]/40 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--app-accent-soft)] hover:opacity-90 text-[var(--app-accent)] border border-[var(--app-accent)]/40 disabled:opacity-50 transition-opacity cursor-pointer"
                 >
                   {fetching ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -248,10 +252,10 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#9896AF]">
-          <Music2 className="w-10 h-10 text-[#9896AF]/50 mb-3" />
-          <p className="text-xs font-medium text-[#B9B7CB]">No track selected</p>
-          <p className="text-[11px] text-[#9896AF] mt-1">
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-500">
+          <Music2 className="w-10 h-10 text-slate-600/60 mb-3" />
+          <p className="text-xs font-medium text-slate-300">No track selected</p>
+          <p className="text-[11px] text-slate-500 mt-1">
             Play or select a song to view its cover art and lyrics here.
           </p>
         </div>

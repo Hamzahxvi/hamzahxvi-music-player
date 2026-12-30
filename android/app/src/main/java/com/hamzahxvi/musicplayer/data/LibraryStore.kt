@@ -29,7 +29,8 @@ class LibraryStore(private val context: Context) {
         if (!stateFile.isFile) return PersistedLibraryState()
         return try {
             val loaded = json.decodeFromString<PersistedLibraryState>(stateFile.readText())
-            if (loaded.themeId == "pitch-noir") loaded else loaded.copy(themeId = "pitch-noir")
+            val coercedTheme = com.hamzahxvi.musicplayer.ui.coerceThemeId(loaded.themeId)
+            if (loaded.themeId == coercedTheme) loaded else loaded.copy(themeId = coercedTheme)
         } catch (_: Exception) {
             PersistedLibraryState()
         }
