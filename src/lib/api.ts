@@ -241,6 +241,14 @@ export const api = {
       shuffle,
       repeatMode,
     }),
+  checkWindowsUpdate: () =>
+    invoke<{
+      currentVersion: string;
+      remoteVersion: string;
+      updateAvailable: boolean;
+      downloadUrl: string;
+      assetUpdatedAt: string | null;
+    }>("check_windows_update"),
   downloadAndRunInstaller: (url: string) =>
     invoke<string>("download_and_run_installer", { url }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),

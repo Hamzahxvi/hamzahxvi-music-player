@@ -17,9 +17,9 @@ import java.net.URL
 
 object AppUpdateChecker {
     private const val RELEASES_API_URL =
-        "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/latest"
+        "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/tags/v0.1.0"
     private const val FALLBACK_APK_URL =
-        "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-android.apk"
+        "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/download/v0.1.0/hamzahxvi-music-player-android.apk"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -34,6 +34,7 @@ object AppUpdateChecker {
             readTimeout = 8_000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "hamzahxvi-music-player-android")
+            setRequestProperty("Cache-Control", "no-cache")
         }
         try {
             if (conn.responseCode !in 200..299) return@withContext null

@@ -858,6 +858,131 @@ fn restore_playback(
     })
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsUpdateCheckResult {
+    current_version: String,
+    remote_version: String,
+    update_available: bool,
+    download_url: String,
+    asset_updated_at: Option<String>,
+}
+
+fn is_remote_version_newer(remote: &str, current: &str) -> bool {
+    let parse = |s: &str| -> Vec<u32> {
+        s.trim()
+            .trim_start_matches(['v', 'V'])
+            .split('.')
+            .map(|part| {
+                part.chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse::<u32>()
+                    .unwrap_or(0)
+            })
+            .collect()
+    };
+    let r = parse(remote);
+    let c = parse(current);
+    let len = r.len().max(c.len());
+    for i in 0..len {
+        let rv = *r.get(i).unwrap_or(&0);
+        let cv = *c.get(i).unwrap_or(&0);
+        if rv > cv {
+            return true;
+        }
+        if rv < cv {
+            return false;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+async fn check_windows_update() -> Result<WindowsUpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<WindowsUpdateCheckResult, String> {
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let url = format!(
+            "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/tags/v0.1.0?t={stamp}"
+        );
+
+        let resp = ureq::get(&url)
+            .set("Accept", "application/vnd.github+json")
+            .set("User-Agent", "hamzahxvi-music-player-windows")
+            .set("Cache-Control", "no-cache")
+            .call()
+            .map_err(|e| match e {
+                ureq::Error::Status(code, _) => {
+                    format!("GitHub Releases API returned HTTP {code}.")
+                }
+                ureq::Error::Transport(t) => {
+                    format!("Network error while checking updates: {t}")
+                }
+            })?;
+
+        let json: serde_json::Value = resp
+            .into_json()
+            .map_err(|e| format!("Invalid JSON from GitHub Releases API: {e}"))?;
+
+        let body = json.get("body").and_then(|v| v.as_str()).unwrap_or("");
+        let remote_version = body
+            .lines()
+            .find_map(|line| {
+                let lower = line.to_ascii_lowercase();
+                let idx = lower.find("windows_version_name:")?;
+                let val = line[idx + "windows_version_name:".len()..]
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if val.is_empty() {
+                    None
+                } else {
+                    Some(val.to_string())
+                }
+            })
+            .ok_or_else(|| {
+                "Release v0.1.0 is missing windows_version_name metadata.".to_string()
+            })?;
+
+        let mut download_url = "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/download/v0.1.0/hamzahxvi-music-player-windows-setup.exe".to_string();
+        let mut asset_updated_at: Option<String> = None;
+
+        if let Some(assets) = json.get("assets").and_then(|v| v.as_array()) {
+            for asset in assets {
+                let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                if name.to_ascii_lowercase().ends_with("-setup.exe") {
+                    if let Some(dl) = asset.get("browser_download_url").and_then(|v| v.as_str()) {
+                        if !dl.is_empty() {
+                            download_url = dl.to_string();
+                        }
+                    }
+                    asset_updated_at = asset
+                        .get("updated_at")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
+                    break;
+                }
+            }
+        }
+
+        let update_available = is_remote_version_newer(&remote_version, &current_version);
+        Ok(WindowsUpdateCheckResult {
+            current_version,
+            remote_version,
+            update_available,
+            download_url,
+            asset_updated_at,
+        })
+    })
+    .await
+    .map_err(|e| format!("Update check task failed: {e}"))?
+}
+
 #[tauri::command]
 async fn download_and_run_installer(app: AppHandle, url: String) -> Result<String, String> {
     let trimmed = url.trim().to_string();
@@ -1176,6 +1301,7 @@ pub fn run() {
             stop_wifi_sync,
             play_track,
             restore_playback,
+            check_windows_update,
             download_and_run_installer,
             read_image_file,
             open_external_url,

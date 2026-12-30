@@ -16,7 +16,7 @@ import type {
   TagUpdate,
   Track,
 } from "./types/music";
-import { api, getCoverUrl, pickMusicFolder } from "./lib/api";
+import { api, pickMusicFolder } from "./lib/api";
 import { reorderByInsertion } from "./lib/reorder";
 import {
   buildFolderTree,
@@ -45,15 +45,7 @@ import {
   recordListeningProgress,
   type ListeningLogEntry,
 } from "./lib/analytics";
-import {
-  applyTheme,
-  isComicInkTheme,
-  isFrostedGlassTheme,
-  isGlacialCadenceTheme,
-  isRichBackdropTheme,
-  loadSavedTheme,
-  type OldMoneyThemeId,
-} from "./lib/theme";
+import { applyTheme, loadSavedTheme } from "./lib/theme";
 
 const LAST_PLAYBACK_STORAGE_KEY = "hamzahxvi_last_playback_v1";
 
@@ -113,15 +105,14 @@ export const App: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lyricsPanelOpen, setLyricsPanelOpen] = useState(true);
   const [activeView, setActiveView] = useState<LibraryView>({ type: "home" });
-  const [themeId, setThemeId] = useState<OldMoneyThemeId>(() => loadSavedTheme());
   const [listeningLog, setListeningLog] = useState<ListeningLogEntry[]>(() =>
     loadListeningLog()
   );
   const lastTrackedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
-    applyTheme(themeId);
-  }, [themeId]);
+    applyTheme(loadSavedTheme());
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<SortField>(() => {
     const saved = localStorage.getItem("hamzahxvi_sort_field");
@@ -1034,44 +1025,13 @@ export const App: React.FC = () => {
   }, [currentPlayingTrack, selectedTracks]);
 
   const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
-  const frostedGlassActive = isFrostedGlassTheme(themeId);
-  const richBackdropActive = isRichBackdropTheme(themeId);
-  const currentCoverUrl = getCoverUrl(currentPlayingTrack?.coverHash);
 
   return (
-    <div
-      className={`relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden border border-slate-800/70 ${
-        richBackdropActive ? "bg-[var(--app-bg)]" : "bg-slate-950"
-      }`}
-    >
-      {/* Dynamic Frosted Glass (Current Cover Glow) / Smooth Gradient Full-Window Backdrop */}
-      {richBackdropActive && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-          <div
-            className="absolute inset-0"
-            style={{ background: "var(--app-bg-gradient)" }}
-          />
-          {frostedGlassActive && currentCoverUrl && (
-            <>
-              <img
-                key={currentCoverUrl}
-                src={currentCoverUrl}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover scale-125 blur-[64px] saturate-[1.55] brightness-[0.82] opacity-90 transition-opacity duration-700"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-black/42 via-black/38 to-black/62 backdrop-blur-2xl" />
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_15%,rgba(255,255,255,0.08),transparent_55%)]" />
-            </>
-          )}
-        </div>
-      )}
-
+    <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden border border-white/10 bg-black">
       {/* Minimalist Digital Music Equalizer behind dock (bottom to middle screen) */}
       <DigitalEqualizerBackdrop
         isPlaying={playback.isPlaying}
         seedKey={playback.currentPath ?? ""}
-        themeId={themeId}
       />
 
       {/* Custom Dark Window Title Bar */}
@@ -1112,8 +1072,6 @@ export const App: React.FC = () => {
                 setActiveView({ type: "all" });
               }
             }}
-            themeId={themeId}
-            onSelectTheme={setThemeId}
             lyricsPanelOpen={lyricsPanelOpen}
             onToggleLyricsPanel={() => setLyricsPanelOpen((o) => !o)}
             selectedCount={selectedPaths.size}
@@ -1234,23 +1192,6 @@ export const App: React.FC = () => {
               lyricsSidebarTrack !== null &&
               lyricsSidebarTrack.path === playback.currentPath
             }
-            isPlaying={playback.isPlaying}
-            isComicInk={isComicInkTheme(themeId)}
-            isGlacial={isGlacialCadenceTheme(themeId)}
-            trackNumber={
-              lyricsSidebarTrack
-                ? Math.max(1, tracks.findIndex((t) => t.path === lyricsSidebarTrack.path) + 1)
-                : 1
-            }
-            upNextTracks={(() => {
-              if (!lyricsSidebarTrack || tracks.length <= 1) return [];
-              const idx = tracks.findIndex((t) => t.path === lyricsSidebarTrack.path);
-              if (idx < 0) return tracks.slice(0, 3);
-              return [1, 2, 3]
-                .filter((off) => off < tracks.length)
-                .map((off) => tracks[(idx + off) % tracks.length]);
-            })()}
-            onPlayTrack={handlePlayTrack}
             onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
             onOpenSideBySide={(track) =>
               setLyricsStudio({
@@ -1322,8 +1263,6 @@ export const App: React.FC = () => {
         currentTrack={currentPlayingTrack}
         playback={playback}
         playlists={playlists}
-        isComicInk={isComicInkTheme(themeId)}
-        isGlacial={isGlacialCadenceTheme(themeId)}
         onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
         onNext={() => api.nextTrack().catch(console.error)}
         onPrevious={() => api.previousTrack().catch(console.error)}

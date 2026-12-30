@@ -395,7 +395,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                   isDraggingThis
                     ? "opacity-40 bg-slate-800/70"
                     : isCurrent
-                    ? "bg-slate-900/90 comic-track-current"
+                    ? "bg-white/[0.08]"
                     : isSelected
                     ? "bg-teal-500/15 ring-1 ring-inset ring-teal-500/30"
                     : "hover:bg-slate-900/60"
@@ -583,7 +583,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 12 }}
                   transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                  className="pointer-events-auto relative w-full max-w-[480px] max-h-[86vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-3xl overflow-hidden shadow-2xl shadow-black/70 comic-card glacial-card"
+                  className="pointer-events-auto relative w-full max-w-[480px] max-h-[86vh] flex flex-col bg-[#1F1F1F] border border-white/10 rounded-2xl overflow-hidden shadow-2xl shadow-black/80"
                 >
                   <button
                     type="button"

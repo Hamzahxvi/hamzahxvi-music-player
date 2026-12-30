@@ -141,85 +141,6 @@ fun NowPlayingScreen(
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
 
-    if ((AppColors.IsComicInk || AppColors.IsGlacialCadence) && !showLyricsView) {
-        val activeEntry = lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
-        val (prevLine, currLine, nextLine) = remember(activeEntry?.content, displayPos) {
-            val content = activeEntry?.content.orEmpty()
-            val synced = parseSyncedLyrics(content)
-            if (synced != null) {
-                val activeIdx = findActiveLyricIndex(synced, displayPos)
-                val centerIdx = if (activeIdx < 0) 0 else activeIdx
-                val prev = if (centerIdx > 0) synced[centerIdx - 1].text.ifBlank { "♪" } else ""
-                val curr = synced.getOrNull(centerIdx)?.text?.ifBlank { "♪" } ?: ""
-                val next = synced.getOrNull(centerIdx + 1)?.text?.ifBlank { "♪" } ?: ""
-                Triple(prev, curr, next)
-            } else {
-                val plain = OnlineLyricsClient.stripTimestamps(content)
-                    .lines()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                if (plain.isNotEmpty()) {
-                    Triple(
-                        plain.getOrNull(0) ?: "",
-                        plain.getOrNull(1) ?: plain.getOrNull(0) ?: "",
-                        plain.getOrNull(2) ?: "",
-                    )
-                } else {
-                    Triple("", "", "")
-                }
-            }
-        }
-        if (AppColors.IsGlacialCadence) {
-            GlacialCadenceNowPlayingView(
-                track = track,
-                prevLyricLine = prevLine,
-                currLyricLine = currLine,
-                nextLyricLine = nextLine,
-                isPlaying = isPlaying,
-                isFavourite = isFavourite,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                onClose = onClose,
-                onEditDetails = onEditDetails,
-                onOpenFullLyrics = { showLyricsView = true },
-                onTogglePlayPause = onTogglePlayPause,
-                onPrevious = onPrevious,
-                onNext = onNext,
-                onSeek = onSeek,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onToggleFavourite = onToggleFavourite,
-            )
-        } else {
-            ComicInkNowPlayingView(
-                track = track,
-                trackNumber = trackNumber,
-                prevLyricLine = prevLine,
-                currLyricLine = currLine,
-                nextLyricLine = nextLine,
-                isPlaying = isPlaying,
-                isFavourite = isFavourite,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                onClose = onClose,
-                onEditDetails = onEditDetails,
-                onOpenFullLyrics = { showLyricsView = true },
-                onTogglePlayPause = onTogglePlayPause,
-                onPrevious = onPrevious,
-                onNext = onNext,
-                onSeek = onSeek,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onToggleFavourite = onToggleFavourite,
-            )
-        }
-        return
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         AppBackdropLayer(currentTrack = track)
         DigitalEqualizerBackdrop(
@@ -408,13 +329,12 @@ fun NowPlayingScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Open, Modern Controls Floating Directly Over the Ambient Digital Equalizer
-        val isLightUi = AppColors.IsLight
-        val primaryCtrlTint = if (isLightUi) Color(0xFF14171F) else Color.White
-        val accentCtrlTint = if (isLightUi) Color(0xFF14171F) else Color(0xFFEDE2CF)
-        val mutedCtrlTint = if (isLightUi) Color(0xFF14171F).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.52f)
-        val playBtnBg = if (isLightUi) Color(0xFF181C24) else Color(0xFFEDE2CF)
-        val playBtnIcon = if (isLightUi) Color(0xFFFAF9F6) else Color(0xFF0A0C10)
+        // Clean Monochrome Controls Floating Over the Ambient Digital Equalizer
+        val primaryCtrlTint = AppColors.Slate100
+        val accentCtrlTint = AppColors.Teal500
+        val mutedCtrlTint = AppColors.Slate400.copy(alpha = 0.65f)
+        val playBtnBg = AppColors.PlayBg
+        val playBtnIcon = AppColors.PlayFg
 
         Column(
             modifier = Modifier
@@ -427,7 +347,7 @@ fun NowPlayingScreen(
                 durationMs = totalMs,
                 onScrubPreview = { scrubPreviewMs = it },
                 onSeek = onSeek,
-                isLightSurface = isLightUi,
+                isLightSurface = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -828,71 +748,26 @@ private fun MultiLanguageLyricsPane(
     onFindOnlineLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isLight = AppColors.IsLight
-    val isComic = AppColors.IsComicInk
-    val isGlacial = AppColors.IsGlacialCadence
-    val paneGlassFill = if (isLight) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.74f),
-                Color.White.copy(alpha = 0.52f),
-                Color(0xFFE8ECF2).copy(alpha = 0.58f),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.14f),
-                Color(0xFF141720).copy(alpha = 0.44f),
-                Color(0xFF0C0E14).copy(alpha = 0.58f),
-            ),
-        )
-    }
-    val paneGlassBorder = if (isLight) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color(0xFF181C24).copy(alpha = 0.18f),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.10f),
-                Color.White.copy(alpha = 0.20f),
-            ),
-        )
-    }
-    val paneDividerColor = when {
-        isComic -> AppColors.Slate100
-        isGlacial -> Color(0x40A5D8FF)
-        isLight -> Color(0xFF181C24).copy(alpha = 0.12f)
-        else -> Color.White.copy(alpha = 0.14f)
-    }
+    val paneGlassFill = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF1F1F1F),
+            Color(0xFF121212),
+        ),
+    )
+    val paneGlassBorder = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.08f),
+        ),
+    )
+    val paneDividerColor = AppColors.HairlineBorder
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (isComic) {
-                    Modifier
-                        .comicHardShadow(cornerRadius = 18.dp, offsetX = 4.dp, offsetY = 4.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(AppColors.Slate900)
-                        .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(18.dp))
-                } else if (isGlacial) {
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF162338))
-                        .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(12.dp))
-                } else {
-                    Modifier
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(paneGlassFill)
-                        .border(1.dp, paneGlassBorder, RoundedCornerShape(22.dp))
-                },
-            ),
+            .clip(RoundedCornerShape(18.dp))
+            .background(paneGlassFill)
+            .border(1.dp, paneGlassBorder, RoundedCornerShape(18.dp)),
     ) {
         // Song Image + Title + Artist Header above Lyrics
         Row(

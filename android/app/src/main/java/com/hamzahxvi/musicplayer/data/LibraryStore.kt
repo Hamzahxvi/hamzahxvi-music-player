@@ -28,7 +28,8 @@ class LibraryStore(private val context: Context) {
     fun loadState(): PersistedLibraryState {
         if (!stateFile.isFile) return PersistedLibraryState()
         return try {
-            json.decodeFromString<PersistedLibraryState>(stateFile.readText())
+            val loaded = json.decodeFromString<PersistedLibraryState>(stateFile.readText())
+            if (loaded.themeId == "pitch-noir") loaded else loaded.copy(themeId = "pitch-noir")
         } catch (_: Exception) {
             PersistedLibraryState()
         }

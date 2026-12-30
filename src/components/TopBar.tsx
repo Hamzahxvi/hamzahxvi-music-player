@@ -1,31 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, PanelRight, RefreshCw, Search, Settings, X } from "lucide-react";
+import { ChevronRight, PanelRight, RefreshCw, Search, Settings, X } from "lucide-react";
 
-import { OLD_MONEY_THEMES, type OldMoneyThemeId } from "../lib/theme";
+import pkg from "../../package.json";
 import { api } from "../lib/api";
 
-const APP_VERSION = "0.6.15";
-
-function isRemoteNewer(remote: string, current: string): boolean {
-  const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
-  const c = current.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
-  const len = Math.max(r.length, c.length);
-  for (let i = 0; i < len; i++) {
-    const rv = r[i] ?? 0;
-    const cv = c[i] ?? 0;
-    if (rv > cv) return true;
-    if (rv < cv) return false;
-  }
-  return false;
-}
+const APP_VERSION = pkg.version;
 
 interface TopBarProps {
   title: string;
   subtitle: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  themeId: OldMoneyThemeId;
-  onSelectTheme: (id: OldMoneyThemeId) => void;
   lyricsPanelOpen: boolean;
   onToggleLyricsPanel: () => void;
   selectedCount: number;
@@ -36,8 +21,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   subtitle,
   searchQuery,
   onSearchChange,
-  themeId,
-  onSelectTheme,
   lyricsPanelOpen,
   onToggleLyricsPanel,
   selectedCount,
@@ -48,6 +31,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateIsError, setUpdateIsError] = useState(false);
   const [updateDownloadUrl, setUpdateDownloadUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,31 +60,22 @@ export const TopBar: React.FC<TopBarProps> = ({
   const handleCheckForUpdates = async () => {
     setCheckingUpdate(true);
     setUpdateMsg(null);
+    setUpdateIsError(false);
     setUpdateDownloadUrl(null);
     try {
-      const resp = await fetch(
-        "https://api.github.com/repos/Hamzahxvi/hamzahxvi-music-player/releases/latest",
-        { headers: { Accept: "application/vnd.github+json" } }
-      );
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      const body: string = data.body || "";
-      const winMatch = body.match(/windows_version_name:\s*([^\s\r\n]+)/i);
-      const remoteVer = winMatch?.[1] || APP_VERSION;
-      const winAsset = (data.assets || []).find((a: { name?: string }) =>
-        a.name?.toLowerCase().endsWith("-setup.exe")
-      );
-      if (isRemoteNewer(remoteVer, APP_VERSION)) {
-        setUpdateMsg(`New Windows version v${remoteVer} is available!`);
-        setUpdateDownloadUrl(
-          winAsset?.browser_download_url ||
-            "https://github.com/Hamzahxvi/hamzahxvi-music-player/releases/latest/download/hamzahxvi-music-player-windows-setup.exe"
+      const res = await api.checkWindowsUpdate();
+      if (res.updateAvailable) {
+        setUpdateMsg(
+          `New Windows version v${res.remoteVersion} is available (installed: v${res.currentVersion}).`
         );
+        setUpdateDownloadUrl(res.downloadUrl);
       } else {
-        setUpdateMsg(`You're up to date (v${APP_VERSION}).`);
+        setUpdateMsg(`You're up to date (v${res.currentVersion}).`);
       }
-    } catch {
-      setUpdateMsg("Could not reach GitHub Releases. Check your connection.");
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setUpdateIsError(true);
+      setUpdateMsg(`Update check failed: ${detail}`);
     } finally {
       setCheckingUpdate(false);
     }
@@ -109,16 +84,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   const handleDownloadAndInstall = async () => {
     if (!updateDownloadUrl || downloadingUpdate) return;
     setDownloadingUpdate(true);
+    setUpdateIsError(false);
     setUpdateMsg("Downloading Windows installer...");
     try {
       await api.downloadAndRunInstaller(updateDownloadUrl);
       setUpdateMsg("Installer launched! Follow the setup window to update.");
-    } catch {
+    } catch (err) {
       try {
         await api.openExternalUrl(updateDownloadUrl);
         setUpdateMsg("Opened installer download in your browser.");
       } catch {
-        setUpdateMsg("Download failed. Check your connection and try again.");
+        const detail = err instanceof Error ? err.message : String(err);
+        setUpdateIsError(true);
+        setUpdateMsg(`Download failed: ${detail}`);
       }
     } finally {
       setDownloadingUpdate(false);
@@ -126,11 +104,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="h-14 px-5 border-b border-slate-800/80 bg-slate-950/90 grid grid-cols-[1fr_minmax(220px,360px)_1fr] items-center gap-4 shrink-0">
-      {/* Left: Editorial View Title */}
+    <header className="h-14 px-5 border-b border-white/10 bg-[#121212] grid grid-cols-[1fr_minmax(220px,360px)_1fr] items-center gap-4 shrink-0">
+      {/* Left: View Title */}
       <div className="min-w-0">
         <div className="flex items-center gap-2.5">
-          <h2 className="font-editorial text-base font-normal text-slate-100 truncate">
+          <h2 className="font-editorial text-base font-bold text-slate-100 truncate">
             {title}
           </h2>
           {selectedCount > 1 && (
@@ -151,13 +129,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search title, artist, album..."
-          className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-900 border border-slate-800 rounded-md text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500/60 transition-colors"
+          className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#1F1F1F] border border-white/10 rounded-full text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500/70 transition-colors"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => onSearchChange("")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 p-0.5 cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 p-0.5 cursor-pointer"
             title="Clear filter"
           >
             <X className="w-3.5 h-3.5" />
@@ -165,16 +143,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Right: Single Settings Menu & Lyrics Panel Toggle */}
+      {/* Right: Settings Menu & Lyrics Panel Toggle */}
       <div className="flex items-center justify-end gap-2 shrink-0">
         <div ref={settingsRef} className="relative">
           <button
             type="button"
             onClick={() => setSettingsOpen((o) => !o)}
-            className={`p-2 rounded-md border transition-colors cursor-pointer ${
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
               settingsOpen
-                ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
-                : "border-slate-800 bg-slate-900 text-slate-400 hover:text-teal-300 hover:border-slate-700"
+                ? "bg-teal-500/15 border-teal-500/40 text-teal-400"
+                : "border-white/10 bg-[#1F1F1F] text-slate-400 hover:text-slate-100 hover:border-white/20"
             }`}
             title="Settings"
           >
@@ -182,74 +160,47 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {settingsOpen && (
-            <div className="animate-pop-in absolute right-0 mt-2 w-[336px] rounded-2xl bg-[#0B0D12]/96 backdrop-blur-2xl border border-white/14 shadow-2xl shadow-black/80 p-3.5 z-50 space-y-3 text-white">
-              {/* Completely label-free combined swatch grid */}
-              <div className="rounded-2xl bg-black/55 border border-white/10 p-3">
-                <div className="grid grid-cols-7 gap-2 justify-items-center">
-                  {OLD_MONEY_THEMES.map((opt) => {
-                    const active = opt.id === themeId;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onSelectTheme(opt.id)}
-                        aria-label={opt.label}
-                        className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-transform duration-150 hover:scale-110 active:scale-95 cursor-pointer ${
-                          active
-                            ? "ring-2 ring-[#EDE2CF] ring-offset-2 ring-offset-[#0B0D12] scale-105"
-                            : "border border-white/25"
-                        }`}
-                        style={{ background: opt.swatch }}
-                      >
-                        {active && (
-                          <Check
-                            className={`w-4 h-4 stroke-[3] ${
-                              opt.isLight ? "text-[#0A0C10]" : "text-white"
-                            }`}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="border-t border-white/10 pt-3 space-y-2">
+            <div className="animate-pop-in absolute right-0 mt-2 w-[300px] rounded-xl bg-[#1F1F1F] border border-white/10 shadow-2xl shadow-black/80 p-3 z-50 space-y-2 text-[#FAF9FF]">
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={handleCheckForUpdates}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-55 text-left"
+              >
+                <span className="w-9 h-9 rounded-lg bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0">
+                  <RefreshCw
+                    className={`w-4 h-4 text-[#1ED760] ${checkingUpdate ? "animate-spin" : ""}`}
+                  />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs font-bold text-[#FAF9FF]">
+                    {checkingUpdate ? "Checking for Updates..." : "Check for Updates"}
+                  </span>
+                  <span className="block text-[11px] text-[#B9B7CB]">
+                    Version {APP_VERSION}
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-[#9896AF] shrink-0" />
+              </button>
+              {updateMsg && (
+                <p
+                  className={`px-2 text-[11px] leading-relaxed ${
+                    updateIsError ? "text-[#FF83AC]" : "text-[#B9B7CB]"
+                  }`}
+                >
+                  {updateMsg}
+                </p>
+              )}
+              {updateDownloadUrl && (
                 <button
                   type="button"
-                  disabled={checkingUpdate}
-                  onClick={handleCheckForUpdates}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-55 text-left"
+                  disabled={downloadingUpdate}
+                  onClick={handleDownloadAndInstall}
+                  className="w-full text-center px-3 py-2 rounded-full text-xs font-bold bg-[#1ED760] text-black hover:bg-[#3be477] transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-60"
                 >
-                  <span className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
-                    <RefreshCw
-                      className={`w-4 h-4 text-[#EDE2CF] ${checkingUpdate ? "animate-spin" : ""}`}
-                    />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-xs font-bold text-white">
-                      {checkingUpdate ? "Checking for Updates..." : "Check for Updates"}
-                    </span>
-                    <span className="block text-[11px] text-white/55">
-                      Version {APP_VERSION}
-                    </span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-white/45 shrink-0" />
+                  {downloadingUpdate ? "Downloading Installer..." : "Download & Install Update"}
                 </button>
-                {updateMsg && (
-                  <p className="px-2 text-[11px] text-white/80">{updateMsg}</p>
-                )}
-                {updateDownloadUrl && (
-                  <button
-                    type="button"
-                    disabled={downloadingUpdate}
-                    onClick={handleDownloadAndInstall}
-                    className="w-full text-center px-3 py-2 rounded-xl text-xs font-bold bg-[#EDE2CF] text-[#0A0C10] no-text-shadow hover:bg-white transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
-                  >
-                    {downloadingUpdate ? "Downloading Installer..." : "Download & Install Update"}
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -257,10 +208,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onToggleLyricsPanel}
-          className={`p-2 rounded-md border transition-colors cursor-pointer ${
+          className={`p-2 rounded-lg border transition-colors cursor-pointer ${
             lyricsPanelOpen
-              ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
-              : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700"
+              ? "bg-teal-500/15 border-teal-500/40 text-teal-400"
+              : "bg-[#1F1F1F] border-white/10 text-slate-400 hover:text-slate-100 hover:border-white/20"
           }`}
           title={lyricsPanelOpen ? "Hide Lyrics panel" : "Show Lyrics panel"}
         >

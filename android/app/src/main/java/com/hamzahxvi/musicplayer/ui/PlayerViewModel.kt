@@ -70,7 +70,7 @@ data class PlayerUiState(
     val hiddenFolders: Set<String> = emptySet(),
     val localLyrics: Map<String, List<LyricEntry>> = emptyMap(),
     val trackOverrides: Map<String, TrackDetailsOverride> = emptyMap(),
-    val themeId: String = "black",
+    val themeId: String = DEFAULT_THEME_ID,
     val showDockLabels: Boolean = true,
     val listeningLog: List<ListeningEntry> = emptyList(),
     // In-app update notification
@@ -503,8 +503,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setThemeId(themeId: String) {
-        _ui.update { it.copy(themeId = themeId) }
+    fun setThemeId(@Suppress("UNUSED_PARAMETER") themeId: String) {
+        _ui.update { it.copy(themeId = DEFAULT_THEME_ID) }
         persistCurrentState()
     }
 

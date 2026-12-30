@@ -85,24 +85,14 @@ fun ExpandableTrackCardDialog(
         label = "expandCardAlpha",
     )
 
-    val isComic = AppColors.IsComicInk
-    val isGlacial = AppColors.IsGlacialCadence
-    val cardBg = when {
-        isComic -> AppColors.Slate900
-        isGlacial -> Color(0xFF162338)
-        else -> Color(0xFF14161D)
-    }
-    val cardBorderColor = when {
-        isComic -> AppColors.Slate100
-        isGlacial -> Color(0x55A5D8FF)
-        else -> Color.White.copy(alpha = 0.16f)
-    }
-    val cardBorderWidth = if (isComic) 2.5.dp else 1.dp
-    val titleColor = if (isComic) AppColors.Slate100 else Color.White
-    val subtitleColor = if (isComic) AppColors.Slate400 else Color(0xFF9EA8B8)
-    val bodyColor = if (isComic) AppColors.Slate200 else Color(0xFFD5DCE8)
-    val playBg = if (isComic) AppColors.Slate100 else Color(0xFF22C55E)
-    val playFg = if (isComic) AppColors.Slate900 else Color.White
+    val cardBg = AppColors.Slate800
+    val cardBorderColor = AppColors.HairlineBorder
+    val cardBorderWidth = 1.dp
+    val titleColor = AppColors.Slate100
+    val subtitleColor = AppColors.Slate400
+    val bodyColor = AppColors.Slate300
+    val playBg = AppColors.Teal500
+    val playFg = Color.Black
 
     val previewLyrics = remember(lyrics) {
         val raw = lyrics.firstOrNull()?.content.orEmpty()
@@ -141,21 +131,9 @@ fun ExpandableTrackCardDialog(
                         scaleY = scale,
                         alpha = alpha,
                     )
-                    .then(
-                        if (isComic) {
-                            Modifier.comicHardShadow(
-                                cornerRadius = 24.dp,
-                                offsetX = 5.dp,
-                                offsetY = 5.dp,
-                                shadowColor = AppColors.ComicShadow,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(cardBg)
-                    .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(24.dp))
+                    .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(20.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -244,9 +222,7 @@ fun ExpandableTrackCardDialog(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isComic) AppColors.ComicTrackBg else Color.White.copy(alpha = 0.10f),
-                                ),
+                                .background(AppColors.SurfaceHover),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,

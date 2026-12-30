@@ -449,9 +449,9 @@ fun ModernSeekBar(
         animationSpec = tween(150),
         label = "seekTrackHeight",
     )
-    val inactiveTrackColor = if (isLightSurface) Color(0xFF181C24).copy(alpha = 0.20f) else Color.White.copy(alpha = 0.18f)
-    val activeTrackColor = if (isLightSurface) Color(0xFF181C24) else Color(0xFFEDE2CF)
-    val thumbColor = if (isLightSurface) Color(0xFF101218) else Color(0xFFF6EFE2)
+    val inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+    val activeTrackColor = AppColors.Teal500
+    val thumbColor = AppColors.PlayBg
 
     Box(
         modifier = modifier
@@ -564,18 +564,8 @@ fun MiniPlayerBar(
         0f
     }
 
-    val isComic = AppColors.IsComicInk
-    val isGlacial = AppColors.IsGlacialCadence
-    val barText = when {
-        isComic -> AppColors.Slate100
-        isGlacial -> Color(0xFFF0F4F8)
-        else -> Color.White
-    }
-    val barSubText = when {
-        isComic -> AppColors.Slate400
-        isGlacial -> Color(0xFF8FA3BF)
-        else -> Color.White.copy(alpha = 0.72f)
-    }
+    val barText = AppColors.Slate100
+    val barSubText = AppColors.Slate400
 
     Box(
         modifier = Modifier
@@ -585,30 +575,9 @@ fun MiniPlayerBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (isComic) {
-                        Modifier
-                            .comicHardShadow(
-                                cornerRadius = 999.dp,
-                                offsetX = 4.dp,
-                                offsetY = 4.dp,
-                                shadowColor = AppColors.ComicShadow,
-                            )
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AppColors.Slate900)
-                            .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
-                    } else if (isGlacial) {
-                        Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xF0162338))
-                            .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(14.dp))
-                    } else {
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC121316))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    },
-                )
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.Slate900)
+                .border(1.dp, AppColors.HairlineBorder, RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
                 .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -668,8 +637,8 @@ fun MiniPlayerBar(
                     .padding(horizontal = 16.dp)
                     .height(2.5.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = if (isComic) AppColors.Slate100 else Color(0xFFEDE2CF),
-                trackColor = if (isComic) AppColors.ComicTrackBg else Color.White.copy(alpha = 0.16f),
+                color = AppColors.Teal500,
+                trackColor = Color.White.copy(alpha = 0.14f),
             )
         }
     }

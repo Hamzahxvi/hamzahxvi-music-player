@@ -297,7 +297,7 @@ fun HamzahxviApp(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (AppColors.IsRichBackdrop) Color(0x52090B10) else AppColors.Slate950)
+                        .background(AppColors.Slate950)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
@@ -406,9 +406,7 @@ fun HamzahxviApp(
                     }
                 }
 
-                // Floating Pill Navigation Dock (Comic Ink, Glacial Cadence, or standard translucent pill)
-                val isComicDock = AppColors.IsComicInk
-                val isGlacialDock = AppColors.IsGlacialCadence
+                // Floating Pill Navigation Dock (Pitch Noir dark panel + hairline border)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -417,30 +415,9 @@ fun HamzahxviApp(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (isComicDock) {
-                                    Modifier
-                                        .comicHardShadow(
-                                            cornerRadius = 999.dp,
-                                            offsetX = 4.dp,
-                                            offsetY = 4.dp,
-                                            shadowColor = AppColors.ComicShadow,
-                                        )
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(AppColors.Slate900)
-                                        .border(2.5.dp, AppColors.Slate100, RoundedCornerShape(999.dp))
-                                } else if (isGlacialDock) {
-                                    Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xF00E1726))
-                                        .border(1.dp, Color(0x40A5D8FF), RoundedCornerShape(14.dp))
-                                } else {
-                                    Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(Color(0xCC121316))
-                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                                },
-                            )
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AppColors.Slate900)
+                            .border(1.dp, AppColors.HairlineBorder, RoundedCornerShape(999.dp))
                             .padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
@@ -665,11 +642,9 @@ fun HamzahxviApp(
     }
     if (showSettingsDialog) {
         SettingsDialog(
-            currentThemeId = ui.themeId,
             showDockLabels = ui.showDockLabels,
             checkingUpdate = ui.checkingUpdate,
             updateStatusMessage = ui.updateStatusMessage,
-            onSelectTheme = viewModel::setThemeId,
             onToggleDockLabels = viewModel::setShowDockLabels,
             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
             onDismiss = { showSettingsDialog = false },

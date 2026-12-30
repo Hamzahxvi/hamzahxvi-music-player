@@ -551,7 +551,7 @@ fun HomeOverviewPane(
                     .fillMaxWidth()
                     .height(8.dp),
             ) {
-                for ((_, color) in OLD_MONEY_7_COLORS) {
+                for ((_, color) in PITCH_NOIR_SPECTRUM_COLORS) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1220,27 +1220,25 @@ fun UpdateNotificationBanner(
 
 @Composable
 fun SettingsDialog(
-    currentThemeId: String,
     showDockLabels: Boolean,
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
-    onSelectTheme: (String) -> Unit,
     onToggleDockLabels: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121316),
+        containerColor = AppColors.Slate800,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFFEDE2CF), modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Settings, contentDescription = null, tint = AppColors.Teal500, modifier = Modifier.size(20.dp))
                 Text(
                     text = "Settings",
-                    color = Color.White,
+                    color = AppColors.Slate100,
                     fontSize = 18.sp,
                     fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
@@ -1252,70 +1250,11 @@ fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Combined, completely label-free background swatch grid (Dynamic + Gradients + Solids)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF090A0D))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val rows = OldMoneyThemeId.entries.chunked(4)
-                    for (rowThemes in rows) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            for (theme in rowThemes) {
-                                val selected = theme.id == currentThemeId
-                                val gradColors = theme.swatchGradient
-                                Box(
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .then(
-                                            if (selected) {
-                                                Modifier.border(2.dp, Color(0xFFD6C7AE), CircleShape)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(if (selected) 4.dp else 2.dp)
-                                        .clip(CircleShape)
-                                        .then(
-                                            if (gradColors != null) {
-                                                Modifier.background(Brush.linearGradient(gradColors))
-                                            } else {
-                                                Modifier.background(theme.swatch)
-                                            },
-                                        )
-                                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                        .clickable { onSelectTheme(theme.id) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = theme.label,
-                                            tint = if (theme.isLight) Color(0xFF0A0C10) else Color.White,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
                 // Dock Labels Toggle Switch
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onToggleDockLabels(!showDockLabels) }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1323,7 +1262,7 @@ fun SettingsDialog(
                 ) {
                     Text(
                         text = "Dock labels",
-                        color = Color.White,
+                        color = AppColors.Slate100,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1331,8 +1270,8 @@ fun SettingsDialog(
                         checked = showDockLabels,
                         onCheckedChange = onToggleDockLabels,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF0A0C10),
-                            checkedTrackColor = Color(0xFFEDE2CF),
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = AppColors.Teal500,
                             uncheckedThumbColor = Color(0xFFB5BECD),
                             uncheckedTrackColor = Color(0xFF262932),
                         ),

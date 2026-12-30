@@ -1,17 +1,11 @@
 import React, { useEffect, useRef } from "react";
-import { isComicInkTheme, isGlacialCadenceTheme, type OldMoneyThemeId } from "../lib/theme";
 
 interface DigitalEqualizerBackdropProps {
   isPlaying: boolean;
   seedKey?: string;
-  themeId?: OldMoneyThemeId;
 }
 
 const BAR_COUNT = 34;
-
-function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
-  return themeId === "comic-ink-light";
-}
 
 /**
  * Minimalist ambient digital music equalizer positioned behind the bottom dock,
@@ -20,23 +14,17 @@ function isBrightTheme(themeId?: OldMoneyThemeId): boolean {
 export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> = ({
   isPlaying,
   seedKey = "",
-  themeId = "gradient-onyx-charcoal",
 }) => {
-  const hideBackdrop = isComicInkTheme(themeId) || isGlacialCadenceTheme(themeId);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
-  const brightRef = useRef(isBrightTheme(themeId));
-  brightRef.current = isBrightTheme(themeId);
 
   useEffect(() => {
-    if (hideBackdrop) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Seed phase offsets deterministically per track
     let seed = 1337;
     for (let i = 0; i < seedKey.length; i++) {
       seed = (seed * 31 + seedKey.charCodeAt(i)) >>> 0;
@@ -68,7 +56,6 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         ctx.clearRect(0, 0, w, h);
         const t = (now - startTime) / 1000;
         const active = playingRef.current;
-        const bright = brightRef.current;
 
         const gap = Math.max(6, w * 0.008);
         const totalGap = gap * (BAR_COUNT + 1);
@@ -77,14 +64,9 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         const segGap = 4;
         const step = segH + segGap;
 
-        const rgb = bright ? "24, 28, 36" : "237, 226, 207";
-        const baseAlpha = active
-          ? bright
-            ? 0.10
-            : 0.085
-          : bright
-            ? 0.045
-            : 0.035;
+        // Subtle emerald-tinted ambient bars
+        const rgb = "30, 215, 96";
+        const baseAlpha = active ? 0.075 : 0.025;
 
         for (let i = 0; i < BAR_COUNT; i++) {
           const normX = i / (BAR_COUNT - 1);
@@ -94,7 +76,7 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
               (0.28 +
                 0.32 * (0.5 + 0.5 * Math.sin(t * speeds[i] + phases[i])) +
                 0.22 * (0.5 + 0.5 * Math.cos(t * (speeds[i] * 0.65) - i * 0.42)))
-            : 0.10 * arch;
+            : 0.1 * arch;
 
           heights[i] += (target - heights[i]) * (active ? 0.16 : 0.09);
 
@@ -122,15 +104,13 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
     };
-  }, [seedKey, hideBackdrop]);
-
-  if (hideBackdrop) return null;
+  }, [seedKey]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 bottom-0 h-[38vh] w-full z-[15]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 h-[34vh] w-full z-[15]"
     />
   );
 };

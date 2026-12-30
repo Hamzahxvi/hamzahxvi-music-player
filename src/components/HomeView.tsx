@@ -17,7 +17,7 @@ import {
   renderRecapCardBlob,
   type RecapCardKind,
 } from "../lib/recapPoster";
-import { OLD_MONEY_7_PALETTE } from "../lib/theme";
+import { PITCH_NOIR_SPECTRUM_PALETTE } from "../lib/theme";
 
 interface HomeViewProps {
   tracks: Track[];
@@ -325,7 +325,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="h-2.5 w-full grid grid-cols-7">
-          {OLD_MONEY_7_PALETTE.map((seg) => (
+          {PITCH_NOIR_SPECTRUM_PALETTE.map((seg) => (
             <div key={seg.name} style={{ backgroundColor: seg.hex }} title={seg.name} />
           ))}
         </div>

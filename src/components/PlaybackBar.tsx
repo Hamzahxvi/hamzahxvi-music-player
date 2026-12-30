@@ -21,14 +21,11 @@ import {
 import type { PlaybackState, Playlist, RepeatMode, Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
-import { WaveformSeekBar } from "./WaveformSeekBar";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
   playback: PlaybackState;
   playlists: Playlist[];
-  isComicInk?: boolean;
-  isGlacial?: boolean;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -49,8 +46,6 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   currentTrack,
   playback,
   playlists,
-  isComicInk = false,
-  isGlacial = false,
   onTogglePlayPause,
   onNext,
   onPrevious,
@@ -138,18 +133,15 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
     one: "Repeat: One",
   };
 
-  const dockContainerClass = isComicInk
-    ? "comic-card rounded-2xl"
-    : isGlacial
-    ? "glacial-card rounded-lg text-[#F0F4F8]"
-    : "bg-[#0A0C10]/68 backdrop-blur-md border border-white/14 rounded-2xl shadow-xl shadow-black/45 text-white";
+  const dockContainerClass =
+    "bg-[#121212] border border-white/10 rounded-lg text-[#FAF9FF]";
 
   return (
     <footer
       onContextMenu={(e) => e.preventDefault()}
-      className="relative px-3.5 py-2.5 flex items-center justify-between gap-2.5 shrink-0 select-none z-20"
+      className="relative px-2 py-2 bg-black flex items-center justify-between gap-2 shrink-0 select-none z-20"
     >
-      {/* Left Dark Rounded Container: Current Track Info (Right-click for Edit / Lyrics / Playlist) */}
+      {/* Left Panel: Current Track Info (Right-click for Edit / Lyrics / Playlist) */}
       <div
         onContextMenu={(e) => {
           if (!currentTrack) return;
@@ -168,17 +160,13 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           type="button"
           onClick={onInspectCurrent}
           disabled={!currentTrack}
-          className={`w-11 h-11 rounded-xl overflow-hidden shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
-            isComicInk
-              ? "comic-btn p-0"
-              : "bg-white/5 border border-white/15 hover:border-white/35 disabled:hover:border-white/15 shadow-md shadow-black/40"
-          }`}
+          className="w-11 h-11 rounded-[6px] overflow-hidden shrink-0 flex items-center justify-center bg-[#1F1F1F] border border-white/10 hover:border-white/25 disabled:hover:border-white/10 transition-colors cursor-pointer"
           title={currentTrack ? "Open Now Playing & Lyrics" : undefined}
         >
           {coverUrl ? (
             <img src={coverUrl} alt="" className="w-full h-full object-cover" />
           ) : (
-            <Music2 className={`w-5 h-5 ${isComicInk ? "text-[var(--comic-ink-muted)]" : "text-white/40"}`} />
+            <Music2 className="w-5 h-5 text-[#9896AF]" />
           )}
         </button>
 
@@ -188,19 +176,13 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               <button
                 type="button"
                 onClick={onInspectCurrent}
-                className={`block w-full text-left truncate transition-colors cursor-pointer ${
-                  isComicInk
-                    ? "comic-display text-[15px] leading-tight text-[var(--comic-ink)]"
-                    : "text-[13px] font-semibold text-white hover:text-[#EDE2CF]"
-                }`}
+                className="block w-full text-left truncate text-[13px] font-semibold text-[#FAF9FF] hover:text-[#1ED760] transition-colors cursor-pointer"
                 title={currentTrack.title}
               >
                 {currentTrack.title}
               </button>
               <p
-                className={`text-[11px] truncate ${
-                  isComicInk ? "font-semibold text-[var(--comic-ink-muted)]" : "text-white/75"
-                }`}
+                className="text-[11px] truncate text-[#B9B7CB]"
                 title={currentTrack.artist}
               >
                 {currentTrack.artist}
@@ -208,10 +190,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             </>
           ) : (
             <>
-              <p className={`text-xs font-semibold ${isComicInk ? "text-[var(--comic-ink)]" : "text-white/65"}`}>
+              <p className="text-xs font-semibold text-[#B9B7CB]">
                 Not Playing
               </p>
-              <p className={`text-[11px] truncate ${isComicInk ? "text-[var(--comic-ink-muted)]" : "text-white/45"}`}>
+              <p className="text-[11px] truncate text-[#9896AF]">
                 Double-click a track to play
               </p>
             </>
@@ -222,14 +204,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           <button
             type="button"
             onClick={() => onToggleFavourite(currentTrack.path)}
-            className={`p-1.5 rounded-xl transition-colors shrink-0 cursor-pointer ${
-              isComicInk
-                ? currentTrack.isFavourite
-                  ? "comic-btn-active"
-                  : "comic-btn"
-                : currentTrack.isFavourite
-                  ? "text-[#EDE2CF] bg-white/12 hover:bg-white/18"
-                  : "text-white/55 hover:text-white hover:bg-white/10"
+            className={`p-1.5 rounded-full transition-colors shrink-0 cursor-pointer ${
+              currentTrack.isFavourite
+                ? "text-[#FF83AC] bg-[#FF83AC]/15 hover:bg-[#FF83AC]/25"
+                : "text-[#9896AF] hover:text-[#FAF9FF] hover:bg-white/[0.07]"
             }`}
             title={
               currentTrack.isFavourite ? "Remove from Favourites" : "Add to Favourites"
@@ -237,115 +215,25 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           >
             <Heart
               className={`w-4 h-4 ${
-                currentTrack.isFavourite
-                  ? isComicInk
-                    ? "fill-current"
-                    : "fill-[#EDE2CF]"
-                  : ""
+                currentTrack.isFavourite ? "fill-[#FF83AC]" : ""
               }`}
             />
           </button>
         )}
       </div>
 
-      {/* Center Dark Rounded Container: Transport Controls + Waveform Seek Bar */}
+      {/* Center Panel: Transport Controls + Slim Seek Bar */}
       <div
         className={`flex-1 max-w-2xl h-[68px] px-4 py-1.5 flex items-center gap-3.5 min-w-0 ${dockContainerClass}`}
       >
-        {/* Transport Cluster */}
-        {isGlacial ? (
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="glacial-diamond-tip" />
-            <div className="glacial-dock px-5 py-1.5 flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onPrevious}
-                disabled={!currentTrack}
-                className="p-1 text-[#B8E1FF] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
-                title="Previous"
-              >
-                <SkipBack className="w-4 h-4 fill-current" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onTogglePlayPause}
-                disabled={!currentTrack && playback.queueLen === 0}
-                className="w-8 h-8 mx-1 glacial-gold-diamond flex items-center justify-center text-[#C8B282] cursor-pointer disabled:opacity-40"
-                title={playback.isPlaying ? "Pause" : "Play"}
-              >
-                <span className="-rotate-45 flex items-center justify-center">
-                  {playback.isPlaying ? (
-                    <Pause className="w-3.5 h-3.5 fill-current" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  )}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onNext}
-                disabled={!currentTrack}
-                className="p-1 text-[#B8E1FF] hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
-                title="Next"
-              >
-                <SkipForward className="w-4 h-4 fill-current" />
-              </button>
-
-              <span className="w-px h-4 bg-[#A5D8FF]/25 mx-0.5" />
-
-              <button
-                type="button"
-                onClick={onToggleShuffle}
-                className={`p-1 transition-colors cursor-pointer ${
-                  playback.shuffle
-                    ? "text-[#88CCF1] drop-shadow-[0_0_6px_rgba(136,204,241,0.75)]"
-                    : "text-[#8FA3BF] hover:text-[#F0F4F8]"
-                }`}
-                title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onCycleRepeat}
-                className={`p-1 transition-colors cursor-pointer ${
-                  playback.repeatMode !== "off"
-                    ? "text-[#88CCF1] drop-shadow-[0_0_6px_rgba(136,204,241,0.75)]"
-                    : "text-[#8FA3BF] hover:text-[#F0F4F8]"
-                }`}
-                title={repeatTitle[playback.repeatMode]}
-              >
-                {playback.repeatMode === "one" ? (
-                  <Repeat1 className="w-3.5 h-3.5" />
-                ) : (
-                  <Repeat className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-            <span className="glacial-diamond-tip" />
-          </div>
-        ) : (
-        <div
-          className={
-            isComicInk
-              ? "flex items-center gap-2 shrink-0"
-              : "flex items-center gap-1 px-1.5 py-1 rounded-xl bg-white/[0.05] border border-white/10 shrink-0"
-          }
-        >
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onToggleShuffle}
-            className={`transition-colors cursor-pointer flex items-center justify-center ${
-              isComicInk
-                ? `w-8 h-8 rounded-full ${playback.shuffle ? "comic-btn-active" : "comic-btn"}`
-                : `p-1.5 rounded-lg ${
-                    playback.shuffle
-                      ? "text-[#EDE2CF] bg-white/14"
-                      : "text-white/60 hover:text-white hover:bg-white/10"
-                  }`
+            className={`p-1.5 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+              playback.shuffle
+                ? "text-[#1ED760] bg-[#1ED760]/15"
+                : "text-[#B9B7CB] hover:text-[#FAF9FF] hover:bg-white/[0.07]"
             }`}
             title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
           >
@@ -356,11 +244,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             type="button"
             onClick={onPrevious}
             disabled={!currentTrack}
-            className={`transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35 ${
-              isComicInk
-                ? "w-8 h-8 rounded-full comic-btn"
-                : "p-1.5 rounded-lg text-white/85 hover:text-white hover:bg-white/10"
-            }`}
+            className="p-1.5 rounded-full text-[#FAF9FF]/85 hover:text-[#FAF9FF] hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
             title="Previous"
           >
             <SkipBack className="w-4 h-4 fill-current" />
@@ -370,11 +254,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             type="button"
             onClick={onTogglePlayPause}
             disabled={!currentTrack && playback.queueLen === 0}
-            className={`rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              isComicInk
-                ? "w-11 h-11 comic-btn"
-                : "w-9 h-9 bg-[#EDE2CF] hover:bg-white text-[#0A0C10] no-text-shadow shadow-md shadow-black/45 active:scale-95 disabled:bg-white/15 disabled:text-white/35"
-            }`}
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-[#FFFFFF] hover:scale-105 text-[#000000] transition-transform cursor-pointer active:scale-95 disabled:bg-white/15 disabled:text-white/35"
             title={playback.isPlaying ? "Pause" : "Play"}
           >
             {playback.isPlaying ? (
@@ -388,11 +268,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             type="button"
             onClick={onNext}
             disabled={!currentTrack}
-            className={`transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35 ${
-              isComicInk
-                ? "w-8 h-8 rounded-full comic-btn"
-                : "p-1.5 rounded-lg text-white/85 hover:text-white hover:bg-white/10"
-            }`}
+            className="p-1.5 rounded-full text-[#FAF9FF]/85 hover:text-[#FAF9FF] hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
             title="Next"
           >
             <SkipForward className="w-4 h-4 fill-current" />
@@ -401,14 +277,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           <button
             type="button"
             onClick={onCycleRepeat}
-            className={`transition-colors cursor-pointer flex items-center justify-center ${
-              isComicInk
-                ? `w-8 h-8 rounded-full ${playback.repeatMode !== "off" ? "comic-btn-active" : "comic-btn"}`
-                : `p-1.5 rounded-lg ${
-                    playback.repeatMode !== "off"
-                      ? "text-[#EDE2CF] bg-white/14"
-                      : "text-white/60 hover:text-white hover:bg-white/10"
-                  }`
+            className={`p-1.5 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+              playback.repeatMode !== "off"
+                ? "text-[#1ED760] bg-[#1ED760]/15"
+                : "text-[#B9B7CB] hover:text-[#FAF9FF] hover:bg-white/[0.07]"
             }`}
             title={repeatTitle[playback.repeatMode]}
           >
@@ -419,51 +291,17 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             )}
           </button>
         </div>
-        )}
 
-        {/* Scrubber: Glacial Luminous Waveform or Clean Straight-Line Seek Bar */}
-        {isGlacial ? (
-          <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
-            <WaveformSeekBar
-              seedKey={currentTrack?.path ?? "idle"}
-              positionMs={displayedPos}
-              durationMs={durationMs}
-              isPlaying={playback.isPlaying}
-              disabled={!currentTrack || durationMs <= 0}
-              barCount={44}
-              heightClass="h-6"
-              variant="glacial"
-              onSeek={onSeek}
-              onScrubPreview={setScrubPosMs}
-            />
-            <div className="flex justify-end text-[10px] font-medium text-[#8FA3BF] tabular-nums pr-1">
-              <span className="text-[#F0F4F8]">{formatDuration(displayedPos)}</span>
-              <span className="mx-1">/</span>
-              <span>{formatDuration(durationMs)}</span>
-            </div>
-          </div>
-        ) : (
+        {/* Clean Straight-Line Seek Bar */}
         <div className="flex-1 min-w-0 flex items-center gap-2.5">
-          <span
-            className={`w-9 text-right text-[11px] tabular-nums shrink-0 ${
-              isComicInk ? "font-bold text-[var(--comic-ink)]" : "font-medium text-white/80"
-            }`}
-          >
+          <span className="w-9 text-right text-[11px] tabular-nums shrink-0 font-medium text-[#B9B7CB]">
             {formatDuration(displayedPos)}
           </span>
 
           <div className="group relative flex-1 h-5 flex items-center">
-            <div
-              className={`w-full rounded-full overflow-hidden transition-all duration-150 ${
-                isComicInk
-                  ? "h-3 border-2 border-[var(--comic-ink)] bg-[var(--comic-track-bg)]"
-                  : "h-1.5 group-hover:h-2 bg-white/18"
-              }`}
-            >
+            <div className="w-full h-1 group-hover:h-1.5 rounded-full overflow-hidden bg-white/15 transition-all duration-150">
               <div
-                className={`h-full rounded-full transition-[width] duration-150 ${
-                  isComicInk ? "bg-[var(--comic-ink)]" : "bg-[#EDE2CF]"
-                }`}
+                className="h-full rounded-full bg-[#FAF9FF] group-hover:bg-[#1ED760] transition-[width,background-color] duration-150"
                 style={{
                   width: `${
                     durationMs > 0
@@ -500,18 +338,13 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             />
           </div>
 
-          <span
-            className={`w-9 text-left text-[11px] tabular-nums shrink-0 ${
-              isComicInk ? "font-bold text-[var(--comic-ink-muted)]" : "font-medium text-white/65"
-            }`}
-          >
+          <span className="w-9 text-left text-[11px] tabular-nums shrink-0 font-medium text-[#9896AF]">
             {formatDuration(durationMs)}
           </span>
         </div>
-        )}
       </div>
 
-      {/* Right Dark Rounded Container: Lyrics + Volume */}
+      {/* Right Panel: Lyrics + Volume */}
       <div
         className={`w-[24%] min-w-[185px] h-[68px] px-3 flex items-center justify-end gap-2 ${dockContainerClass}`}
       >
@@ -519,14 +352,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           type="button"
           onClick={onOpenLyrics}
           disabled={!currentTrack}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs transition-colors disabled:opacity-35 cursor-pointer ${
-            isComicInk
-              ? currentTrack && currentTrack.lyricEntries.length > 0
-                ? "comic-pill-active"
-                : "comic-pill"
-              : currentTrack && currentTrack.lyricEntries.length > 0
-                ? "rounded-xl text-[#EDE2CF] bg-white/12 hover:bg-white/18 border border-white/15"
-                : "rounded-xl text-white/70 hover:text-white hover:bg-white/10"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors disabled:opacity-35 cursor-pointer ${
+            currentTrack && currentTrack.lyricEntries.length > 0
+              ? "text-[#1ED760] bg-[#1ED760]/15 hover:bg-[#1ED760]/25 border border-[#1ED760]/30"
+              : "text-[#B9B7CB] hover:text-[#FAF9FF] hover:bg-white/[0.07]"
           }`}
           title="Open Multi-Language / Side-by-Side Lyrics"
         >
@@ -537,15 +366,11 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
         <button
           type="button"
           onClick={handleToggleMute}
-          className={`p-1.5 transition-colors cursor-pointer ${
-            isComicInk
-              ? "rounded-full comic-btn"
-              : "rounded-xl text-white/75 hover:text-white hover:bg-white/10"
-          }`}
+          className="p-1.5 rounded-full text-[#B9B7CB] hover:text-[#FAF9FF] hover:bg-white/[0.07] transition-colors cursor-pointer"
           title={playback.volume === 0 ? "Unmute" : "Mute"}
         >
           {playback.volume === 0 ? (
-            <VolumeX className={`w-4 h-4 ${isComicInk ? "text-[var(--comic-ink-muted)]" : "text-white/45"}`} />
+            <VolumeX className="w-4 h-4 text-[#9896AF]" />
           ) : playback.volume < 0.5 ? (
             <Volume1 className="w-4 h-4" />
           ) : (
@@ -553,16 +378,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           )}
         </button>
 
-        <div className="relative w-20 h-4 flex items-center">
-          <div
-            className={`w-full rounded-full overflow-hidden ${
-              isComicInk
-                ? "h-2.5 border-2 border-[var(--comic-ink)] bg-[var(--comic-track-bg)]"
-                : "h-1.5 bg-white/15"
-            }`}
-          >
+        <div className="group relative w-20 h-4 flex items-center">
+          <div className="w-full h-1 rounded-full overflow-hidden bg-white/15">
             <div
-              className={`h-full rounded-full ${isComicInk ? "bg-[var(--comic-ink)]" : "bg-[#EDE2CF]"}`}
+              className="h-full rounded-full bg-[#FAF9FF] group-hover:bg-[#1ED760] transition-colors"
               style={{ width: `${volumePercent}%` }}
             />
           </div>
@@ -578,11 +397,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           />
         </div>
 
-        <span
-          className={`w-8 text-right text-[11px] tabular-nums ${
-            isComicInk ? "font-bold text-[var(--comic-ink)]" : "font-medium text-white/70"
-          }`}
-        >
+        <span className="w-8 text-right text-[11px] tabular-nums font-medium text-[#9896AF]">
           {volumePercent}%
         </span>
       </div>
@@ -595,7 +410,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             bottom: Math.max(12, window.innerHeight - contextMenu.y + 6),
           }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-56 py-1.5 rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl shadow-black/70 text-xs text-slate-100"
+          className="fixed z-50 w-56 py-1.5 rounded-xl bg-[#1F1F1F] border border-white/10 shadow-2xl shadow-black/70 text-xs text-[#FAF9FF]"
         >
           <button
             type="button"
@@ -603,9 +418,9 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               onEditTrackDetails([currentTrack.path]);
               setContextMenu(null);
             }}
-            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-slate-800 transition-colors cursor-pointer"
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
           >
-            <Pencil className="w-3.5 h-3.5 text-slate-300" />
+            <Pencil className="w-3.5 h-3.5 text-[#B9B7CB]" />
             <span>Edit Music Details</span>
           </button>
 
@@ -615,19 +430,19 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               onOpenTrackLyrics(currentTrack.path);
               setContextMenu(null);
             }}
-            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-slate-800 transition-colors cursor-pointer"
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
           >
-            <Languages className="w-3.5 h-3.5 text-slate-300" />
+            <Languages className="w-3.5 h-3.5 text-[#B9B7CB]" />
             <span>Multi-Language Lyrics</span>
           </button>
 
-          <div className="my-1 border-t border-slate-800" />
-          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="my-1 border-t border-white/10" />
+          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#9896AF]">
             Add to Playlist
           </div>
 
           {playlists.length === 0 ? (
-            <div className="px-3 py-1.5 text-[11px] text-slate-500">
+            <div className="px-3 py-1.5 text-[11px] text-[#9896AF]">
               No playlists yet
             </div>
           ) : (
@@ -640,16 +455,16 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
                     onAddToPlaylist(pl.id, [currentTrack.path]);
                     setContextMenu(null);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-200 hover:bg-slate-800 truncate transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-[#FAF9FF] hover:bg-white/[0.07] truncate transition-colors cursor-pointer"
                 >
-                  <ListMusic className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  <ListMusic className="w-3.5 h-3.5 text-[#1ED760] shrink-0" />
                   <span className="truncate">{pl.name}</span>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="my-1 border-t border-slate-800" />
+          <div className="my-1 border-t border-white/10" />
           {newPlaylistOpen ? (
             <form
               onSubmit={(e) => {
@@ -669,11 +484,11 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
                 value={newPlaylistName}
                 onChange={(e) => setNewPlaylistName(e.target.value)}
                 placeholder="Playlist name..."
-                className="flex-1 min-w-0 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-teal-400"
+                className="flex-1 min-w-0 px-2 py-1 rounded bg-[#121212] border border-white/15 text-xs text-[#FAF9FF] focus:outline-none focus:border-[#1ED760]"
               />
               <button
                 type="submit"
-                className="px-2 py-1 rounded bg-teal-500 text-slate-950 font-semibold hover:bg-teal-400 cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-[#1ED760] text-black font-semibold hover:bg-[#3be477] cursor-pointer"
               >
                 Add
               </button>
@@ -682,9 +497,9 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             <button
               type="button"
               onClick={() => setNewPlaylistOpen(true)}
-              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[#FAF9FF] hover:bg-white/[0.07] transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-slate-300" />
+              <Plus className="w-3.5 h-3.5 text-[#B9B7CB]" />
               <span>New Playlist...</span>
             </button>
           )}
