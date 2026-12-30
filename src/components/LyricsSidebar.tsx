@@ -84,7 +84,7 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   }, [activeLineIdx]);
 
   return (
-    <aside className="w-80 shrink-0 h-full bg-[var(--app-panel)] border-l border-white/10 flex flex-col">
+    <aside className="w-80 shrink-0 h-full liquid-glass-panel border-l flex flex-col">
       {/* Header */}
       <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">

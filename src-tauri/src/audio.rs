@@ -156,6 +156,7 @@ impl EngineState {
 
     fn emit_state(&self, app: &AppHandle) {
         let _ = app.emit("playback-state", self.snapshot());
+        crate::taskbar::update_play_state(app, self.is_playing);
     }
 
     fn emit_position(&self, app: &AppHandle) {

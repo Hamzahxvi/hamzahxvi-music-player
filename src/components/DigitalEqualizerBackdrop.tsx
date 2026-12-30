@@ -34,6 +34,8 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
     const heights = new Float32Array(BAR_COUNT).fill(0.08);
 
     let rafId = 0;
+    let lastFrameTime = 0;
+    const FRAME_INTERVAL_MS = 1000 / 60;
     const startTime = performance.now();
 
     const resize = () => {
@@ -49,6 +51,11 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
     window.addEventListener("resize", resize);
 
     const draw = (now: number) => {
+      if (now - lastFrameTime < FRAME_INTERVAL_MS) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      lastFrameTime = now;
       const rect = canvas.getBoundingClientRect();
       const w = rect.width;
       const h = rect.height;

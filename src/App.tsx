@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 
 import type {
   BatchFetchLyricsRequest,
@@ -16,7 +17,7 @@ import type {
   TagUpdate,
   Track,
 } from "./types/music";
-import { api, pickMusicFolder } from "./lib/api";
+import { api, getCoverUrl, pickMusicFolder } from "./lib/api";
 import { reorderByInsertion } from "./lib/reorder";
 import {
   buildFolderTree,
@@ -37,6 +38,10 @@ import { LyricsSidebar } from "./components/LyricsSidebar";
 import { TitleBar } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
 import { SettingsModal } from "./components/SettingsModal";
+import {
+  UpdateAvailableModal,
+  type PendingUpdateInfo,
+} from "./components/UpdateAvailableModal";
 import { HomeView } from "./components/HomeView";
 import { NowPlayingModal } from "./components/NowPlayingModal";
 import { DigitalEqualizerBackdrop } from "./components/DigitalEqualizerBackdrop";
@@ -46,7 +51,14 @@ import {
   recordListeningProgress,
   type ListeningLogEntry,
 } from "./lib/analytics";
-import { applyTheme, loadSavedTheme, type AppThemeId } from "./lib/theme";
+import {
+  applyGlassSettings,
+  applyTheme,
+  loadGlassSettings,
+  loadSavedTheme,
+  type AppThemeId,
+  type GlassSettings,
+} from "./lib/theme";
 
 const LAST_PLAYBACK_STORAGE_KEY = "hamzahxvi_last_playback_v1";
 
@@ -105,18 +117,61 @@ export const App: React.FC = () => {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lyricsPanelOpen, setLyricsPanelOpen] = useState(true);
-  const [activeView, setActiveView] = useState<LibraryView>({ type: "home" });
+  const [navHistory, setNavHistory] = useState<LibraryView[]>([{ type: "home" }]);
+  const [navIndex, setNavIndex] = useState(0);
+  const activeView = navHistory[navIndex] ?? { type: "home" };
+  const canGoBack = navIndex > 0;
+  const canGoForward = navIndex < navHistory.length - 1;
+
+  const setActiveView = useCallback((nextView: LibraryView) => {
+    setNavHistory((prev) => {
+      const current = prev[navIndex];
+      const same =
+        current &&
+        current.type === nextView.type &&
+        (current.type !== "playlist" ||
+          (nextView.type === "playlist" && current.id === nextView.id)) &&
+        (current.type !== "folder" ||
+          (nextView.type === "folder" && current.path === nextView.path));
+      if (same) return prev;
+      const truncated = prev.slice(0, navIndex + 1);
+      const next = [...truncated, nextView];
+      setNavIndex(next.length - 1);
+      return next;
+    });
+  }, [navIndex]);
+
+  const handleGoBack = useCallback(() => {
+    setNavIndex((idx) => Math.max(0, idx - 1));
+    setSelectedPaths(new Set());
+  }, []);
+
+  const handleGoForward = useCallback(() => {
+    setNavIndex((idx) => Math.min(navHistory.length - 1, idx + 1));
+    setSelectedPaths(new Set());
+  }, [navHistory.length]);
+
   const [listeningLog, setListeningLog] = useState<ListeningLogEntry[]>(() =>
     loadListeningLog()
   );
   const lastTrackedPathRef = useRef<string | null>(null);
 
   const [themeId, setThemeId] = useState<AppThemeId>(() => loadSavedTheme());
+  const [glassSettings, setGlassSettings] = useState<GlassSettings>(() =>
+    loadGlassSettings()
+  );
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState<PendingUpdateInfo | null>(
+    null
+  );
 
   useEffect(() => {
     applyTheme(themeId);
   }, [themeId]);
+
+  useEffect(() => {
+    applyGlassSettings(glassSettings, themeId);
+  }, [glassSettings, themeId]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<SortField>(() => {
     const saved = localStorage.getItem("hamzahxvi_sort_field");
@@ -606,11 +661,14 @@ export const App: React.FC = () => {
   }, [activeView, activePlaylist, visibleTracks]);
 
   // Handlers
-  const handleSelectView = useCallback((view: LibraryView) => {
-    setActiveView(view);
-    setSelectedPaths(new Set());
-    lastClickedIndexRef.current = null;
-  }, []);
+  const handleSelectView = useCallback(
+    (view: LibraryView) => {
+      setActiveView(view);
+      setSelectedPaths(new Set());
+      lastClickedIndexRef.current = null;
+    },
+    [setActiveView]
+  );
 
   const handleAddMusicFolder = useCallback(async () => {
     try {
@@ -1022,10 +1080,38 @@ export const App: React.FC = () => {
   }, [currentPlayingTrack, selectedTracks]);
 
   const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
+  const ambientCoverUrl = getCoverUrl(currentPlayingTrack?.coverHash);
+  const activeViewKey =
+    activeView.type === "playlist"
+      ? `playlist-${activeView.id}`
+      : activeView.type === "folder"
+      ? `folder-${activeView.path}`
+      : activeView.type;
+
+  const isPlayingActivePlaylist =
+    activeView.type === "playlist" &&
+    playback.isPlaying &&
+    playback.currentPath !== null &&
+    visibleTracks.some((t) => t.path === playback.currentPath);
 
   return (
     <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden bg-[var(--app-bg)]">
-      {/* Minimalist Digital Music Equalizer behind dock (bottom to middle screen) */}
+      {/* Subtle Ambient Cover-Art Tint Layer for Clear Liquid Glass */}
+      {ambientCoverUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <img
+            src={ambientCoverUrl}
+            alt=""
+            className="w-full h-full object-cover scale-125 opacity-[0.14] blur-3xl transition-opacity duration-700"
+          />
+          <div className="absolute inset-0 bg-[var(--app-bg)]/65" />
+        </div>
+      )}
+
+      {/* Minimalist Digital Music Equalizer behind dock (60 FPS capped) */}
       <DigitalEqualizerBackdrop
         isPlaying={playback.isPlaying}
         seedKey={playback.currentPath ?? ""}
@@ -1040,6 +1126,10 @@ export const App: React.FC = () => {
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
           activeView={activeView}
           onSelectView={handleSelectView}
           totalTrackCount={tracks.length}
@@ -1058,7 +1148,7 @@ export const App: React.FC = () => {
         />
 
         {/* Main Center Panel */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--app-bg)]">
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-transparent">
           <TopBar
             title={viewHeader.title}
             subtitle={viewHeader.subtitle}
@@ -1092,98 +1182,139 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {activeView.type === "home" ? (
-            <HomeView
-              tracks={tracks}
-              listeningLog={listeningLog}
-              currentPlayingPath={playback.currentPath}
-              onPlayTrack={(track, queue) => {
-                const paths = queue.map((t) => t.path);
-                lastQueueRef.current = paths;
-                api
-                  .playTrack(track.path, paths)
-                  .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
-              }}
-            />
-          ) : activeView.type === "downloads" ? (
-            <DownloaderView
-              status={downloaderStatus}
-              jobs={downloadJobs}
-              setupProgress={setupProgress}
-              libraryFolders={folders}
-              downloadedTracks={visibleTracks}
-              currentPlayingPath={playback.currentPath}
-              isPlaying={playback.isPlaying}
-              selectedPaths={selectedPaths}
-              playlists={playlists}
-              onRefreshStatus={handleRefreshDownloaderStatus}
-              onChangeDownloadFolder={handleChangeDownloadFolder}
-              onInstallTools={handleInstallTools}
-              onUpdateYtDlp={handleUpdateYtDlp}
-              onEnqueueDownloads={handleEnqueueDownloads}
-              onClearFinishedJobs={handleClearFinishedJobs}
-              onSelectTrack={handleSelectTrack}
-              onPlayTrack={handlePlayTrack}
-              onEditTrackDetails={handleEditTrackDetails}
-              onOpenTrackLyrics={handleOpenTrackLyrics}
-              onToggleFavourite={handleToggleFavourite}
-              onAddToPlaylist={handleAddToPlaylist}
-              onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
-              onMoveTrack={handleMoveTrack}
-              onDeleteTrack={handleDeleteTrack}
-              initialSearchQuery={pendingDownloaderSearch}
-              onInitialSearchConsumed={() => setPendingDownloaderSearch(null)}
-            />
-          ) : (
-            <>
-              {activePlaylist && (
-                <PlaylistHeader
-                  playlist={activePlaylist}
-                  allTracks={tracks}
-                  trackCount={visibleTracks.length}
-                  totalDurationMs={visibleTracks.reduce(
-                    (acc, t) => acc + t.durationMs,
-                    0
-                  )}
-                  onPlayAll={() => {
-                    if (visibleTracks[0]) handlePlayTrack(visibleTracks[0]);
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeViewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="flex-1 flex flex-col min-h-0"
+            >
+              {activeView.type === "home" ? (
+                <HomeView
+                  tracks={tracks}
+                  listeningLog={listeningLog}
+                  currentPlayingPath={playback.currentPath}
+                  onPlayTrack={(track, queue) => {
+                    const paths = queue.map((t) => t.path);
+                    lastQueueRef.current = paths;
+                    api
+                      .playTrack(track.path, paths)
+                      .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
                   }}
-                  onAddTracks={handleAddToPlaylist}
-                  onUpdatePlaylist={handleUpdatePlaylistDetails}
-                  onDeletePlaylist={handleDeletePlaylist}
                 />
+              ) : activeView.type === "downloads" ? (
+                <DownloaderView
+                  status={downloaderStatus}
+                  jobs={downloadJobs}
+                  setupProgress={setupProgress}
+                  libraryFolders={folders}
+                  downloadedTracks={visibleTracks}
+                  currentPlayingPath={playback.currentPath}
+                  isPlaying={playback.isPlaying}
+                  selectedPaths={selectedPaths}
+                  playlists={playlists}
+                  onRefreshStatus={handleRefreshDownloaderStatus}
+                  onChangeDownloadFolder={handleChangeDownloadFolder}
+                  onInstallTools={handleInstallTools}
+                  onUpdateYtDlp={handleUpdateYtDlp}
+                  onEnqueueDownloads={handleEnqueueDownloads}
+                  onClearFinishedJobs={handleClearFinishedJobs}
+                  onSelectTrack={handleSelectTrack}
+                  onPlayTrack={handlePlayTrack}
+                  onEditTrackDetails={handleEditTrackDetails}
+                  onOpenTrackLyrics={handleOpenTrackLyrics}
+                  onToggleFavourite={handleToggleFavourite}
+                  onAddToPlaylist={handleAddToPlaylist}
+                  onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+                  onMoveTrack={handleMoveTrack}
+                  onDeleteTrack={handleDeleteTrack}
+                  initialSearchQuery={pendingDownloaderSearch}
+                  onInitialSearchConsumed={() => setPendingDownloaderSearch(null)}
+                />
+              ) : (
+                <>
+                  {activePlaylist && (
+                    <PlaylistHeader
+                      playlist={activePlaylist}
+                      allTracks={tracks}
+                      trackCount={visibleTracks.length}
+                      totalDurationMs={visibleTracks.reduce(
+                        (acc, t) => acc + t.durationMs,
+                        0
+                      )}
+                      isPlayingPlaylist={isPlayingActivePlaylist}
+                      shuffleEnabled={playback.shuffle}
+                      onPlayAll={() => {
+                        if (isPlayingActivePlaylist) {
+                          api.togglePlayPause().catch(console.error);
+                        } else if (visibleTracks[0]) {
+                          handlePlayTrack(visibleTracks[0]);
+                        }
+                      }}
+                      onToggleShuffle={() =>
+                        api.setShuffle(!playback.shuffle).catch(console.error)
+                      }
+                      onAddTracks={handleAddToPlaylist}
+                      onUpdatePlaylist={handleUpdatePlaylistDetails}
+                      onDeletePlaylist={handleDeletePlaylist}
+                    />
+                  )}
+                  <TrackList
+                    tracks={visibleTracks}
+                    viewKind={
+                      activeView.type === "favourites"
+                        ? "favourites"
+                        : activeView.type === "playlist"
+                        ? "playlist"
+                        : activeView.type === "folder"
+                        ? "folder"
+                        : "all"
+                    }
+                    hasFolders={folders.length > 0}
+                    currentPlayingPath={playback.currentPath}
+                    isPlaying={playback.isPlaying}
+                    shuffleEnabled={playback.shuffle}
+                    onTogglePlayPause={() =>
+                      api.togglePlayPause().catch(console.error)
+                    }
+                    onToggleShuffle={() =>
+                      api.setShuffle(!playback.shuffle).catch(console.error)
+                    }
+                    selectedPaths={selectedPaths}
+                    onSelectTrack={handleSelectTrack}
+                    onPlayTrack={handlePlayTrack}
+                    onEditTrackDetails={handleEditTrackDetails}
+                    onOpenTrackLyrics={handleOpenTrackLyrics}
+                    onToggleFavourite={handleToggleFavourite}
+                    playlists={playlists}
+                    activePlaylistId={
+                      activeView.type === "playlist" ? activeView.id : null
+                    }
+                    onAddToPlaylist={handleAddToPlaylist}
+                    onRemoveFromPlaylist={handleRemoveFromPlaylist}
+                    onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+                    onAddMusicFolder={handleAddMusicFolder}
+                    sortField={sortField}
+                    sortDirection={sortDirection}
+                    onToggleSort={handleToggleSort}
+                    onToggleSortDirection={() =>
+                      setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
+                    }
+                    onReorderTracks={handleReorderTracks}
+                    searchQuery={searchQuery}
+                    listenCountByPath={listenCountByPath}
+                    onSearchInDownloader={(query) => {
+                      setPendingDownloaderSearch(query);
+                      setSearchQuery("");
+                      setActiveView({ type: "downloads" });
+                    }}
+                  />
+                </>
               )}
-              <TrackList
-                tracks={visibleTracks}
-                hasFolders={folders.length > 0}
-                currentPlayingPath={playback.currentPath}
-                isPlaying={playback.isPlaying}
-                selectedPaths={selectedPaths}
-                onSelectTrack={handleSelectTrack}
-                onPlayTrack={handlePlayTrack}
-                onEditTrackDetails={handleEditTrackDetails}
-                onOpenTrackLyrics={handleOpenTrackLyrics}
-                onToggleFavourite={handleToggleFavourite}
-                playlists={playlists}
-                activePlaylistId={activeView.type === "playlist" ? activeView.id : null}
-                onAddToPlaylist={handleAddToPlaylist}
-                onRemoveFromPlaylist={handleRemoveFromPlaylist}
-                onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
-                onAddMusicFolder={handleAddMusicFolder}
-                sortField={sortField}
-                sortDirection={sortDirection}
-                onToggleSort={handleToggleSort}
-                onReorderTracks={handleReorderTracks}
-                searchQuery={searchQuery}
-                listenCountByPath={listenCountByPath}
-                onSearchInDownloader={(query) => {
-                  setPendingDownloaderSearch(query);
-                  setSearchQuery("");
-                  setActiveView({ type: "downloads" });
-                }}
-              />
-            </>
-          )}
+            </motion.div>
+          </AnimatePresence>
         </main>
 
         {/* Right Read-Only Lyrics Panel */}
@@ -1231,15 +1362,26 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Settings Modal (Theme, Sync with another device, Check for Updates) */}
-      {settingsModalOpen && (
-        <SettingsModal
-          themeId={themeId}
-          onSelectTheme={setThemeId}
-          onOpenSync={() => setSyncModalOpen(true)}
-          onClose={() => setSettingsModalOpen(false)}
-        />
-      )}
+      {/* Settings Modal (Appearance/Liquid Glass, Sync with another device, Check for Updates) */}
+      <AnimatePresence>
+        {settingsModalOpen && (
+          <SettingsModal
+            themeId={themeId}
+            glassSettings={glassSettings}
+            onSelectTheme={setThemeId}
+            onUpdateGlassSettings={setGlassSettings}
+            onOpenSync={() => setSyncModalOpen(true)}
+            onUpdateFound={(info) => setPendingUpdate(info)}
+            onClose={() => setSettingsModalOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Redesigned Centered Frosted-Glass Update Available Modal */}
+      <UpdateAvailableModal
+        update={pendingUpdate}
+        onDismiss={() => setPendingUpdate(null)}
+      />
 
       {/* Portable Library Sync Modal */}
       {syncModalOpen && (

@@ -136,7 +136,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   return (
     <footer
       onContextMenu={(e) => e.preventDefault()}
-      className="relative h-[78px] px-4 bg-[var(--app-panel)] border-t border-white/10 grid grid-cols-[minmax(200px,1fr)_minmax(300px,1.55fr)_minmax(180px,1fr)] items-center gap-4 shrink-0 select-none z-20 text-slate-100"
+      className="relative h-[78px] px-4 liquid-glass-panel border-t grid grid-cols-[minmax(200px,1fr)_minmax(300px,1.55fr)_minmax(180px,1fr)] items-center gap-4 shrink-0 select-none z-20 text-slate-100"
     >
       {/* Left: Track Artwork, Title, Artist, Favourite Toggle */}
       <div

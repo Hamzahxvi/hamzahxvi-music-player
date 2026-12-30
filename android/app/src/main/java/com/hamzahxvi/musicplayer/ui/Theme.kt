@@ -35,7 +35,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-const val DEFAULT_THEME_ID = "pitch-noir"
+const val DEFAULT_THEME_ID = "clear-glass"
 
 data class AppThemeOption(
     val id: String,
@@ -48,6 +48,15 @@ data class AppThemeOption(
 )
 
 val APP_THEME_OPTIONS: List<AppThemeOption> = listOf(
+    AppThemeOption(
+        id = "clear-glass",
+        name = "Clear Liquid Glass",
+        canvasColor = Color(0xFF07090D),
+        panelColor = Color(0xFF12161E),
+        cardColor = Color(0xFF1B202B),
+        accentColor = Color(0xFF1ED760),
+        accentLightColor = Color(0xFF3BE477),
+    ),
     AppThemeOption(
         id = "pitch-noir",
         name = "Obsidian Glass",

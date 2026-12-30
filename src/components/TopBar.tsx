@@ -47,7 +47,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="h-14 px-5 border-b border-white/10 bg-[var(--app-panel)] grid grid-cols-[1fr_minmax(240px,400px)_1fr] items-center gap-4 shrink-0">
+    <header className="h-14 px-5 border-b liquid-glass-panel grid grid-cols-[1fr_minmax(240px,400px)_1fr] items-center gap-4 shrink-0">
       {/* Left: View Title */}
       <div className="min-w-0">
         <div className="flex items-center gap-2.5">

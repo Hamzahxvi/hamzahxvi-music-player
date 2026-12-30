@@ -203,7 +203,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* Time Listened Card */}
-      <div className="rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden">
+      <div className="liquid-glass-card overflow-hidden">
         <div className="p-5 pb-4 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -368,10 +368,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         displayTracks.map((d) => d.track)
                       )
                     }
-                    className={`group flex flex-col sm:flex-row items-center gap-5 p-5 rounded-2xl bg-white/[0.035] hover:bg-white/[0.06] border transition-colors cursor-pointer ${
+                    className={`group flex flex-col sm:flex-row items-center gap-5 p-5 liquid-glass-card hover:bg-white/[0.07] transition-colors cursor-pointer ${
                       isPlaying
                         ? "border-[var(--app-accent)]/60"
-                        : "border-white/10"
+                        : ""
                     }`}
                   >
                     <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl bg-white/[0.04] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
@@ -444,10 +444,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             displayTracks.map((d) => d.track)
                           )
                         }
-                        className={`group flex-1 flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border transition-colors cursor-pointer ${
+                        className={`group flex-1 flex items-center gap-3.5 px-3.5 py-2.5 liquid-glass-card hover:bg-white/[0.07] transition-colors cursor-pointer ${
                           isPlaying
                             ? "border-[var(--app-accent)]/60"
-                            : "border-white/10"
+                            : ""
                         }`}
                       >
                         <span className="w-6 text-center text-xs font-bold text-[var(--app-accent)] tabular-nums shrink-0">

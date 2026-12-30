@@ -90,22 +90,28 @@ export function startPointerReorder({
     return Math.min(itemCount, last.index + 1);
   };
 
-  const stepAutoScroll = () => {
+  let lastScrollFrame = 0;
+  const FRAME_INTERVAL_MS = 1000 / 60;
+
+  const stepAutoScroll = (now: number) => {
     if (!started || !scrollContainer) {
       autoScrollRaf = null;
       return;
     }
-    const rect = scrollContainer.getBoundingClientRect();
-    const edge = 42;
-    let delta = 0;
-    if (lastClientY < rect.top + edge) {
-      delta = -Math.max(4, Math.round(((rect.top + edge - lastClientY) / edge) * 14));
-    } else if (lastClientY > rect.bottom - edge) {
-      delta = Math.max(4, Math.round(((lastClientY - (rect.bottom - edge)) / edge) * 14));
-    }
-    if (delta !== 0) {
-      scrollContainer.scrollTop += delta;
-      currentInsert = computeInsertIndex(lastClientY);
+    if (now - lastScrollFrame >= FRAME_INTERVAL_MS) {
+      lastScrollFrame = now;
+      const rect = scrollContainer.getBoundingClientRect();
+      const edge = 42;
+      let delta = 0;
+      if (lastClientY < rect.top + edge) {
+        delta = -Math.max(4, Math.round(((rect.top + edge - lastClientY) / edge) * 14));
+      } else if (lastClientY > rect.bottom - edge) {
+        delta = Math.max(4, Math.round(((lastClientY - (rect.bottom - edge)) / edge) * 14));
+      }
+      if (delta !== 0) {
+        scrollContainer.scrollTop += delta;
+        currentInsert = computeInsertIndex(lastClientY);
+      }
     }
     autoScrollRaf = window.requestAnimationFrame(stepAutoScroll);
   };

@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "hamzah-music-player"
-version = "0.6.17"
+version = "0.6.18"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -1483,6 +1483,7 @@ dependencies = [
  "ureq",
  "urlencoding",
  "walkdir",
+ "windows 0.62.2",
 ]
 
 [[package]]

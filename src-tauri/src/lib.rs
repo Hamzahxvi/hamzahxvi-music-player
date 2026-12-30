@@ -6,6 +6,7 @@ pub mod metadata;
 pub mod models;
 pub mod scanner;
 pub mod sync;
+pub mod taskbar;
 pub mod wifi_sync;
 
 use std::path::{Path, PathBuf};
@@ -1243,6 +1244,7 @@ pub fn run() {
             });
 
             register_media_keys(app);
+            taskbar::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
