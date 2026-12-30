@@ -433,26 +433,12 @@ fun HamzahxviApp(
                         for ((tab, icon) in items) {
                             val selected = activeTab == tab
                             val pillBg by animateColorAsState(
-                                targetValue = when {
-                                    isComicDock && selected -> AppColors.Slate100
-                                    isComicDock -> Color.Transparent
-                                    isGlacialDock && selected -> Color(0x2888CCF1)
-                                    isGlacialDock -> Color.Transparent
-                                    selected -> Color(0xFF282B33)
-                                    else -> Color.Transparent
-                                },
+                                targetValue = if (selected) AppColors.Slate800 else Color.Transparent,
                                 animationSpec = tween(220),
                                 label = "dockPillBg",
                             )
                             val tintColor by animateColorAsState(
-                                targetValue = when {
-                                    isComicDock && selected -> AppColors.Slate900
-                                    isComicDock -> AppColors.Slate100
-                                    isGlacialDock && selected -> Color(0xFFB8E1FF)
-                                    isGlacialDock -> Color(0xFF8FA3BF)
-                                    selected -> Color(0xFFEDE2CF)
-                                    else -> Color.White.copy(alpha = 0.72f)
-                                },
+                                targetValue = if (selected) AppColors.Teal500 else AppColors.Slate400,
                                 animationSpec = tween(200),
                                 label = "dockTint",
                             )
