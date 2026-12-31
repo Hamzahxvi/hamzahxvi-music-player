@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowDown,
   ArrowUp,
-  Check,
-  ChevronDown,
   Download,
   FolderPlus,
   GripVertical,
@@ -29,6 +26,15 @@ import { getCoverUrl } from "../lib/api";
 import { formatDuration, formatTotalDuration } from "../lib/format";
 import { startPointerReorder, type DragIndicatorState } from "../lib/reorder";
 import { PlaylistMenu } from "./PlaylistMenu";
+import { GlassButton } from "@/components/liquid-glass";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu";
 
 interface TrackListProps {
   tracks: Track[];
@@ -117,13 +123,6 @@ export const TrackList: React.FC<TrackListProps> = ({
   onSearchInDownloader,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const sortBtnRef = useRef<HTMLButtonElement>(null);
-  const sortPopoverRef = useRef<HTMLDivElement>(null);
-  const [sortMenuOpen, setSortMenuOpen] = useState(false);
-  const [sortMenuPos, setSortMenuPos] = useState<{ top: number; left: number }>({
-    top: 0,
-    left: 0,
-  });
   const [selectedGenre, setSelectedGenre] = useState<string>("All");
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
   const [menuState, setMenuState] = useState<{
@@ -157,52 +156,6 @@ export const TrackList: React.FC<TrackListProps> = ({
   useEffect(() => {
     setSelectedGenre("All");
   }, [viewKind, activePlaylistId]);
-
-  const computeSortMenuPos = () => {
-    const rect = sortBtnRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const menuWidth = 196;
-    const approxHeight = 286;
-    const left = Math.max(
-      10,
-      Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
-    );
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const top =
-      spaceBelow >= approxHeight + 16
-        ? rect.bottom + 8
-        : Math.max(10, rect.top - approxHeight - 8);
-    setSortMenuPos({ top, left });
-  };
-
-  useEffect(() => {
-    if (!sortMenuOpen) return;
-    const onMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        sortPopoverRef.current?.contains(target) ||
-        sortBtnRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setSortMenuOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSortMenuOpen(false);
-    };
-    const onViewportChange = () => setSortMenuOpen(false);
-
-    window.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", onViewportChange, true);
-    window.addEventListener("resize", onViewportChange);
-    return () => {
-      window.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", onViewportChange, true);
-      window.removeEventListener("resize", onViewportChange);
-    };
-  }, [sortMenuOpen]);
 
   const isFavouritesView = viewKind === "favourites";
 
@@ -270,9 +223,6 @@ export const TrackList: React.FC<TrackListProps> = ({
     [activePlaylistId]
   );
 
-  const activeSortLabel =
-    sortOptions.find((o) => o.field === sortField)?.label ?? "Custom order";
-
   const openMenuAt = (
     clientX: number,
     clientY: number,
@@ -314,95 +264,79 @@ export const TrackList: React.FC<TrackListProps> = ({
   };
 
   const renderSortDropdown = () => (
-    <div className="relative inline-flex items-center gap-1.5">
-      <motion.button
-        ref={sortBtnRef}
-        whileTap={{ scale: 0.97 }}
-        type="button"
-        onClick={() => {
-          if (!sortMenuOpen) {
-            computeSortMenuPos();
-            setSortMenuOpen(true);
-          } else {
-            setSortMenuOpen(false);
-          }
+    <div className="relative inline-flex items-center gap-2">
+      <GlassSelect
+        label=""
+        value={sortField}
+        onValueChange={(next) => {
+          if (next) onToggleSort(next as SortField);
         }}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-pill text-xs font-medium text-slate-200 hover:text-white transition-colors cursor-pointer"
-      >
-        <span>{activeSortLabel}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-            sortMenuOpen ? "rotate-180" : ""
-          }`}
-        />
-      </motion.button>
+        options={sortOptions.map((o) => ({
+          value: o.field,
+          label: o.label,
+        }))}
+        className="w-44"
+      />
 
       {sortField !== "custom" && (
-        <motion.button
-          whileTap={{ scale: 0.92 }}
-          type="button"
+        <GlassButton
+          size="md"
           onClick={() =>
             onToggleSortDirection
               ? onToggleSortDirection()
               : onToggleSort(sortField)
           }
-          className="p-1.5 rounded-full liquid-glass-pill text-slate-300 hover:text-white transition-colors cursor-pointer"
-          title={
+          className="!px-0 w-10 h-10 rounded-full"
+          aria-label={
             sortDirection === "asc"
               ? "Ascending (click to reverse)"
               : "Descending (click to reverse)"
           }
         >
           {sortDirection === "asc" ? (
-            <ArrowUp className="w-3.5 h-3.5" />
+            <ArrowUp className="w-4 h-4" />
           ) : (
-            <ArrowDown className="w-3.5 h-3.5" />
+            <ArrowDown className="w-4 h-4" />
           )}
-        </motion.button>
+        </GlassButton>
       )}
 
-      {createPortal(
-        <AnimatePresence>
-          {sortMenuOpen && (
-            <motion.div
-              ref={sortPopoverRef}
-              initial={{ opacity: 0, y: -4, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              transition={{ type: "spring", stiffness: 440, damping: 32 }}
-              style={{ top: sortMenuPos.top, left: sortMenuPos.left }}
-              onClick={(e) => e.stopPropagation()}
-              className="fixed z-[9999] liquid-glass-popover rounded-2xl w-[196px] p-1.5 text-xs text-slate-200 select-none"
-            >
-              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Sort by
-              </div>
-              {sortOptions.map((opt) => {
-                const active = sortField === opt.field;
-                return (
-                  <button
-                    key={opt.field}
-                    type="button"
-                    onClick={() => {
-                      onToggleSort(opt.field);
-                      setSortMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
-                      active
-                        ? "bg-white/[0.14] text-white font-semibold"
-                        : "text-slate-200 hover:bg-white/[0.08] hover:text-white"
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </motion.div>
+      <GlassDropdownMenu>
+        <GlassDropdownMenuTrigger
+          className="!px-0 w-10 h-10 rounded-full"
+          aria-label="List actions"
+        >
+          <MoreHorizontal className="w-4 h-4" />
+        </GlassDropdownMenuTrigger>
+        <GlassDropdownMenuContent align="end">
+          <GlassDropdownMenuItem
+            onSelect={() => {
+              if (displayedTracks[0]) onPlayTrack(displayedTracks[0]);
+            }}
+          >
+            Play all ({displayedTracks.length})
+          </GlassDropdownMenuItem>
+          {onToggleShuffle && (
+            <GlassDropdownMenuItem onSelect={onToggleShuffle}>
+              {shuffleEnabled ? "Disable Shuffle" : "Enable Shuffle"}
+            </GlassDropdownMenuItem>
           )}
-        </AnimatePresence>,
-        document.body
-      )}
+          {selectedPaths.size > 0 && (
+            <>
+              <GlassDropdownMenuSeparator />
+              <GlassDropdownMenuItem
+                onSelect={() => onEditTrackDetails(Array.from(selectedPaths))}
+              >
+                Edit selected ({selectedPaths.size})
+              </GlassDropdownMenuItem>
+            </>
+          )}
+          <GlassDropdownMenuSeparator />
+          <GlassDropdownMenuItem onSelect={onAddMusicFolder}>
+            Add Music Folder
+          </GlassDropdownMenuItem>
+        </GlassDropdownMenuContent>
+      </GlassDropdownMenu>
     </div>
   );
 

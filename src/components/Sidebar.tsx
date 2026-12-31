@@ -35,6 +35,11 @@ import {
   startPointerReorder,
   type DragIndicatorState,
 } from "../lib/reorder";
+import {
+  GlassPopover,
+  GlassPopoverContent,
+  GlassPopoverTrigger,
+} from "@/components/liquid-glass/glass-popover";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -76,16 +81,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const asideRef = useRef<HTMLElement>(null);
   const scrollNavRef = useRef<HTMLDivElement>(null);
   const folderPopoverRef = useRef<HTMLDivElement>(null);
-  const portalFolderPopoverRef = useRef<HTMLDivElement>(null);
-  const collapsedFolderBtnRef = useRef<HTMLButtonElement>(null);
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
-  const [collapsedPopoverPos, setCollapsedPopoverPos] = useState<{
-    left: number;
-    bottom: number;
-  } | null>(null);
   const [confirmRemoveFolder, setConfirmRemoveFolder] =
     useState<FolderTreeNode | null>(null);
   const [removingFolder, setRemovingFolder] = useState(false);
@@ -112,49 +111,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [collapsed]);
 
   useEffect(() => {
-    if (!folderDrawerOpen) return;
+    if (!folderDrawerOpen || collapsed) return;
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      const inAnchor = folderPopoverRef.current?.contains(target) ?? false;
-      const inPortal = portalFolderPopoverRef.current?.contains(target) ?? false;
-      if (!inAnchor && !inPortal) {
+      if (!folderPopoverRef.current?.contains(target)) {
         setFolderDrawerOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setFolderDrawerOpen(false);
     };
-    const onResize = () => setFolderDrawerOpen(false);
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", onResize);
     };
-  }, [folderDrawerOpen]);
-
-  const toggleCollapsedFolderDrawer = () => {
-    setFolderDrawerOpen((open) => {
-      const next = !open;
-      if (next && collapsedFolderBtnRef.current) {
-        const btnRect = collapsedFolderBtnRef.current.getBoundingClientRect();
-        const railRight = asideRef.current?.getBoundingClientRect().right ?? btnRect.right;
-        const estimatedHeight = 290;
-        const rawBottom = window.innerHeight - btnRect.bottom;
-        const clampedBottom = Math.max(
-          16,
-          Math.min(rawBottom, window.innerHeight - estimatedHeight - 16)
-        );
-        setCollapsedPopoverPos({
-          left: Math.round(railRight + 12),
-          bottom: Math.round(clampedBottom),
-        });
-      }
-      return next;
-    });
-  };
+  }, [folderDrawerOpen, collapsed]);
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,30 +280,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
     </AnimatePresence>
   );
-
-  const renderPortaledCollapsedFolderPopover = () =>
-    createPortal(
-      <AnimatePresence>
-        {collapsed && folderDrawerOpen && collapsedPopoverPos && (
-          <motion.div
-            ref={portalFolderPopoverRef}
-            initial={{ opacity: 0, x: -6, scale: 0.97 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -6, scale: 0.97 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            style={{
-              left: collapsedPopoverPos.left,
-              bottom: collapsedPopoverPos.bottom,
-              maxHeight: "calc(100vh - 32px)",
-            }}
-            className="glass-popover fixed z-[120] w-64 p-2 text-xs text-slate-200 overflow-y-auto sidebar-scroll"
-          >
-            {folderPopoverBody}
-          </motion.div>
-        )}
-      </AnimatePresence>,
-      document.body
-    );
 
   const toggleTooltipText = collapsed ? "Open library" : "Show covers only";
 
@@ -730,25 +679,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {renderInlineFolderPopover()}
-        {renderPortaledCollapsedFolderPopover()}
 
         {collapsed ? (
           <>
-            <button
-              ref={collapsedFolderBtnRef}
-              type="button"
-              onClick={toggleCollapsedFolderDrawer}
-              onMouseEnter={(e) =>
-                showRightTooltip(e.currentTarget, "Download Folder")
-              }
-              onMouseLeave={() => setHoveredTip(null)}
-              className={railIconBtnClass(
-                folderDrawerOpen || activeView.type === "folder"
-              )}
-              aria-label="Download Folder"
+            <GlassPopover
+              open={folderDrawerOpen}
+              onOpenChange={setFolderDrawerOpen}
+              from="bottom"
             >
-              <FolderOpen className="w-4 h-4" />
-            </button>
+              <GlassPopoverTrigger
+                onMouseEnter={(e) =>
+                  showRightTooltip(e.currentTarget, "Download Folder")
+                }
+                onMouseLeave={() => setHoveredTip(null)}
+                className={`!h-11 !w-11 !px-0 !rounded-2xl ${
+                  folderDrawerOpen || activeView.type === "folder"
+                    ? "bg-white/[0.15] text-white"
+                    : "text-slate-300"
+                }`}
+                aria-label="Download Folder"
+              >
+                <FolderOpen className="w-4 h-4" />
+              </GlassPopoverTrigger>
+              <GlassPopoverContent
+                over="edge"
+                side="top"
+                align="start"
+                sideOffset={12}
+                className="!w-64 !p-3 text-xs text-slate-200"
+              >
+                {folderPopoverBody}
+              </GlassPopoverContent>
+            </GlassPopover>
 
             <button
               type="button"

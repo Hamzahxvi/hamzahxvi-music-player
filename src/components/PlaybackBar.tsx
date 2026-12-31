@@ -26,6 +26,8 @@ import type { RightPanelTab } from "./LyricsSidebar";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
 import { MOTION_BOUNCY, MOTION_LEAVE, MOTION_PRESS } from "../lib/motion";
+import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
@@ -70,13 +72,13 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   onAddToPlaylist,
   onCreatePlaylistAndAdd,
 }) => {
-  const [scrubPosMs, setScrubPosMs] = useState<number | null>(null);
   const [livePosMs, setLivePosMs] = useState<number>(playback.positionMs);
   const [liveDurationMs, setLiveDurationMs] = useState<number>(playback.durationMs);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [newPlaylistOpen, setNewPlaylistOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const lastNonZeroVolume = useRef<number>(0.85);
+  const lastSeekDispatchRef = useRef<number>(0);
 
   const [hoveredTip, setHoveredTip] = useState<{
     label: string;
@@ -142,9 +144,19 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
 
   const durationMs =
     liveDurationMs > 0 ? liveDurationMs : currentTrack?.durationMs ?? 0;
-  const displayedPos = scrubPosMs !== null ? scrubPosMs : livePosMs;
+  const displayedPos = livePosMs;
   const volumePercent = Math.round(playback.volume * 100);
   const coverUrl = getCoverUrl(currentTrack?.coverHash);
+
+  const handleScrubChange = (nextMs: number) => {
+    if (!currentTrack || durationMs <= 0) return;
+    setLivePosMs(nextMs);
+    const now = performance.now();
+    if (now - lastSeekDispatchRef.current >= 90) {
+      lastSeekDispatchRef.current = now;
+      onSeek(nextMs);
+    }
+  };
 
   const handleToggleMute = () => {
     if (playback.volume > 0.001) {
@@ -165,13 +177,12 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   const isQueueActive = rightPanelOpen && rightPanelTab === "queue";
 
   return (
-    <footer
+    <GlassCard
+      live
+      surface="frosted"
+      tintAmount="default"
       onContextMenu={(e) => e.preventDefault()}
-      style={{
-        backdropFilter: "blur(36px) saturate(190%)",
-        WebkitBackdropFilter: "blur(36px) saturate(190%)",
-      }}
-      className="fixed bottom-3 left-3 right-3 z-30 select-none glass-dock h-[96px] px-5 rounded-[28px] grid grid-cols-[minmax(240px,1fr)_minmax(360px,1.65fr)_minmax(220px,1fr)] items-center gap-5 text-slate-100"
+      className="!fixed bottom-3 left-3 right-3 z-30 select-none h-[96px] px-5 !rounded-[28px] grid grid-cols-[minmax(240px,1fr)_minmax(360px,1.65fr)_minmax(220px,1fr)] items-center gap-5 text-slate-100"
     >
         {/* Left: Artwork, Title, Artist, Pink Heart */}
         <div
@@ -234,108 +245,97 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           </div>
 
           {currentTrack && (
-            <motion.button
-              whileTap={{ scale: 0.85 }}
-              transition={MOTION_PRESS}
-              type="button"
+            <GlassButton
+              size="sm"
+              material={currentTrack.isFavourite ? "tinted" : "clear"}
               onClick={() => onToggleFavourite(currentTrack.path)}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+              className={`!px-0 w-9 h-9 rounded-full shrink-0 ${
                 currentTrack.isFavourite
-                  ? "text-[#FF83AC] bg-[#FF83AC]/15 hover:bg-[#FF83AC]/25"
-                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                  ? "bg-[#FF83AC]/25 text-[#FF83AC]"
+                  : "text-slate-300"
               }`}
-              title={
+              aria-label={
                 currentTrack.isFavourite
                   ? "Remove from Favourite"
                   : "Add to Favourite"
               }
             >
               <Heart
-                className={`w-5 h-5 ${
+                className={`w-4 h-4 ${
                   currentTrack.isFavourite ? "fill-[#FF83AC]" : ""
                 }`}
               />
-            </motion.button>
+            </GlassButton>
           )}
         </div>
 
-        {/* Center: Clean Monochrome Transport Controls + Scrubber */}
-        <div className="flex flex-col items-center justify-center gap-2 min-w-0 w-full max-w-2xl mx-auto">
-          <div className="flex items-center gap-3">
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              transition={MOTION_PRESS}
-              type="button"
+        {/* Center: WebGL2 Liquid Glass Transport Controls + RangeSlider Scrubber */}
+        <div className="flex flex-col items-center justify-center gap-1.5 min-w-0 w-full max-w-2xl mx-auto">
+          <div className="flex items-center gap-2.5">
+            <GlassButton
+              size="sm"
+              material={playback.shuffle ? "tinted" : "clear"}
               onClick={onToggleShuffle}
-              className={`w-9 h-9 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                playback.shuffle
-                  ? "text-white bg-white/[0.15]"
-                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+              className={`!px-0 w-8 h-8 rounded-full ${
+                playback.shuffle ? "bg-white/25 text-white" : "text-slate-300"
               }`}
-              title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
+              aria-label={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
             >
-              <Shuffle className="w-[18px] h-[18px]" />
-            </motion.button>
+              <Shuffle className="w-4 h-4" />
+            </GlassButton>
 
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              transition={MOTION_PRESS}
-              type="button"
+            <GlassButton
+              size="sm"
               onClick={onPrevious}
               disabled={!currentTrack}
-              className="w-9 h-9 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
-              title="Previous"
+              className="!px-0 w-8 h-8 rounded-full text-slate-100"
+              aria-label="Previous"
             >
-              <SkipBack className="w-5 h-5 fill-current" />
-            </motion.button>
+              <SkipBack className="w-4 h-4 fill-current" />
+            </GlassButton>
 
-            <motion.button
-              whileHover={{ scale: 1.06 }}
-              whileTap={{ scale: 0.93 }}
-              transition={MOTION_PRESS}
-              type="button"
+            <GlassButton
+              size="md"
+              material="tinted"
               onClick={onTogglePlayPause}
               disabled={!currentTrack && playback.queueLen === 0}
-              className="w-11 h-11 rounded-full flex items-center justify-center bg-white text-black shadow-lg shadow-black/40 cursor-pointer disabled:bg-white/15 disabled:text-white/35"
-              title={playback.isPlaying ? "Pause" : "Play"}
+              className="!px-0 w-10 h-10 rounded-full bg-white text-black"
+              aria-label={playback.isPlaying ? "Pause" : "Play"}
             >
               {playback.isPlaying ? (
-                <Pause className="w-5 h-5 fill-current" />
+                <Pause className="w-4 h-4 fill-current" />
               ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+                <Play className="w-4 h-4 fill-current ml-0.5" />
               )}
-            </motion.button>
+            </GlassButton>
 
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              transition={MOTION_PRESS}
-              type="button"
+            <GlassButton
+              size="sm"
               onClick={onNext}
               disabled={!currentTrack}
-              className="w-9 h-9 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
-              title="Next"
+              className="!px-0 w-8 h-8 rounded-full text-slate-100"
+              aria-label="Next"
             >
-              <SkipForward className="w-5 h-5 fill-current" />
-            </motion.button>
+              <SkipForward className="w-4 h-4 fill-current" />
+            </GlassButton>
 
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              transition={MOTION_PRESS}
-              type="button"
+            <GlassButton
+              size="sm"
+              material={playback.repeatMode !== "off" ? "tinted" : "clear"}
               onClick={onCycleRepeat}
-              className={`w-9 h-9 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+              className={`!px-0 w-8 h-8 rounded-full ${
                 playback.repeatMode !== "off"
-                  ? "text-white bg-white/[0.15]"
-                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                  ? "bg-white/25 text-white"
+                  : "text-slate-300"
               }`}
-              title={repeatTitle[playback.repeatMode]}
+              aria-label={repeatTitle[playback.repeatMode]}
             >
               {playback.repeatMode === "one" ? (
-                <Repeat1 className="w-[18px] h-[18px]" />
+                <Repeat1 className="w-4 h-4" />
               ) : (
-                <Repeat className="w-[18px] h-[18px]" />
+                <Repeat className="w-4 h-4" />
               )}
-            </motion.button>
+            </GlassButton>
           </div>
 
           <div className="w-full flex items-center gap-3">
@@ -343,43 +343,19 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               {formatDuration(displayedPos)}
             </span>
 
-            <div className="group relative flex-1 h-5 flex items-center">
-              <div className="w-full h-1.5 rounded-full overflow-hidden bg-white/15 transition-all duration-150">
-                <div
-                  className="h-full rounded-full bg-white/90 group-hover:bg-white transition-[width] duration-150"
-                  style={{
-                    width: `${
-                      durationMs > 0
-                        ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100))
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-              <input
-                type="range"
+            <div className="flex-1 min-w-0">
+              <RangeSlider
+                label=""
+                showValue={false}
+                theme="dark"
+                size="sm"
+                color="#ffffff"
+                lensScale={0.72}
                 min={0}
-                max={durationMs || 1}
-                value={Math.min(displayedPos, durationMs || 1)}
-                disabled={!currentTrack || durationMs <= 0}
-                onChange={(e) => setScrubPosMs(Number(e.target.value))}
-                onMouseUp={(e) => {
-                  const val = Number((e.target as HTMLInputElement).value);
-                  setScrubPosMs(null);
-                  onSeek(val);
-                }}
-                onTouchEnd={(e) => {
-                  const val = Number((e.target as HTMLInputElement).value);
-                  setScrubPosMs(null);
-                  onSeek(val);
-                }}
-                onKeyUp={(e) => {
-                  const val = Number((e.target as HTMLInputElement).value);
-                  setScrubPosMs(null);
-                  onSeek(val);
-                }}
-                className="player-slider absolute inset-0 w-full h-full m-0"
-                aria-label="Seek track position"
+                max={Math.max(1000, durationMs)}
+                step={500}
+                value={Math.min(displayedPos, Math.max(1000, durationMs))}
+                onChange={handleScrubChange}
               />
             </div>
 
@@ -390,80 +366,69 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
         </div>
 
         {/* Right: Lyrics (Mic) + Queue + Volume */}
-        <div className="flex items-center justify-end gap-2 min-w-0">
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92 }}
-            transition={MOTION_PRESS}
-            type="button"
+        <div className="flex items-center justify-end gap-2.5 min-w-0">
+          <GlassButton
+            size="sm"
+            material={isLyricsActive ? "tinted" : "clear"}
             onMouseEnter={(e) => showPortaledTooltip(e.currentTarget, "Lyrics")}
             onMouseLeave={() => setHoveredTip(null)}
             onClick={() => {
               setHoveredTip(null);
               onToggleRightPanelTab("lyrics");
             }}
-            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-              isLyricsActive
-                ? "bg-white/[0.18] text-white border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                : "bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.08]"
+            className={`!px-0 w-9 h-9 rounded-full shrink-0 ${
+              isLyricsActive ? "bg-white/25 text-white" : "text-slate-300"
             }`}
             aria-label="Lyrics"
           >
-            <Mic2 className="w-5 h-5" />
-          </motion.button>
+            <Mic2 className="w-4 h-4" />
+          </GlassButton>
 
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92 }}
-            transition={MOTION_PRESS}
-            type="button"
+          <GlassButton
+            size="sm"
+            material={isQueueActive ? "tinted" : "clear"}
             onMouseEnter={(e) => showPortaledTooltip(e.currentTarget, "Queue")}
             onMouseLeave={() => setHoveredTip(null)}
             onClick={() => {
               setHoveredTip(null);
               onToggleRightPanelTab("queue");
             }}
-            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-              isQueueActive
-                ? "bg-white/[0.18] text-white border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                : "bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.08]"
+            className={`!px-0 w-9 h-9 rounded-full shrink-0 ${
+              isQueueActive ? "bg-white/25 text-white" : "text-slate-300"
             }`}
             aria-label="Queue"
           >
-            <ListMusic className="w-5 h-5" />
-          </motion.button>
+            <ListMusic className="w-4 h-4" />
+          </GlassButton>
 
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             onClick={handleToggleMute}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-            title={playback.volume === 0 ? "Unmute" : "Mute"}
+            className="!px-0 w-9 h-9 rounded-full shrink-0 text-slate-300"
+            aria-label={playback.volume === 0 ? "Unmute" : "Mute"}
           >
             {playback.volume === 0 ? (
-              <VolumeX className="w-5 h-5 text-slate-500" />
+              <VolumeX className="w-4 h-4 text-slate-500" />
             ) : playback.volume < 0.5 ? (
-              <Volume1 className="w-5 h-5" />
+              <Volume1 className="w-4 h-4" />
             ) : (
-              <Volume2 className="w-5 h-5" />
+              <Volume2 className="w-4 h-4" />
             )}
-          </button>
+          </GlassButton>
 
-          <div className="group relative w-28 h-5 flex items-center">
-            <div className="w-full h-1.5 rounded-full overflow-hidden bg-white/15">
-              <div
-                className="h-full rounded-full bg-white/90 group-hover:bg-white transition-colors"
-                style={{ width: `${volumePercent}%` }}
-              />
-            </div>
-            <input
-              type="range"
+          <div className="w-28 shrink-0">
+            <RangeSlider
+              label=""
+              showValue={false}
+              theme="dark"
+              size="sm"
+              color="#ffffff"
+              lensScale={0.72}
               min={0}
-              max={1}
-              step={0.01}
-              value={playback.volume}
-              onChange={(e) => onVolumeChange(Number(e.target.value))}
-              className="player-slider absolute inset-0 w-full h-full m-0"
-              aria-label="Volume"
+              max={100}
+              step={1}
+              value={volumePercent}
+              onChange={(pct) => onVolumeChange(pct / 100)}
             />
           </div>
         </div>
@@ -595,6 +560,6 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
           )}
         </div>
       )}
-    </footer>
+    </GlassCard>
   );
 };

@@ -37,6 +37,8 @@ import { PlaylistHeader } from "./components/PlaylistHeader";
 import { TrackEditorModal } from "./components/TrackEditorModal";
 import { LyricsSidebar, type RightPanelTab } from "./components/LyricsSidebar";
 import { WindowControlsPill } from "./components/TitleBar";
+import { GlassSurfaceProvider } from "@/components/liquid-glass";
+import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { SyncModal } from "./components/SyncModal";
 import { SettingsModal } from "./components/SettingsModal";
 import {
@@ -421,6 +423,9 @@ export const App: React.FC = () => {
             }
           }
           if (hasNewCompletion) {
+            toast.success("Download complete", {
+              description: "Added to your library",
+            });
             api
               .rescanLibrary()
               .then((snap) => {
@@ -1154,7 +1159,8 @@ export const App: React.FC = () => {
     visibleTracks.some((t) => t.path === playback.currentPath);
 
   return (
-    <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden bg-[var(--app-bg)]">
+    <GlassSurfaceProvider surface="hybrid">
+      <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden bg-[var(--app-bg)]">
       {/* Full-Window Ambient Cover-Art Glass Wash (refracts softly behind all floating panels & dock) */}
       <div
         aria-hidden="true"
@@ -1240,6 +1246,14 @@ export const App: React.FC = () => {
               setPendingDownloaderSearch(url);
               setSearchQuery("");
               setActiveView({ type: "downloads" });
+            }}
+            tracks={tracks}
+            onPlaySearchTrack={(track) => {
+              const paths = tracks.map((t) => t.path);
+              lastQueueRef.current = paths;
+              api
+                .playTrack(track.path, paths)
+                .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
             }}
             selectedCount={selectedPaths.size}
           />
@@ -1516,29 +1530,26 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Settings Modal (Appearance/Liquid Glass, Sync with another device, App Update Card) */}
-      <AnimatePresence>
-        {settingsModalOpen && (
-          <SettingsModal
-            themeId={themeId}
-            glassSettings={glassSettings}
-            availableUpdate={availableUpdate}
-            onSelectTheme={setThemeId}
-            onUpdateGlassSettings={setGlassSettings}
-            onOpenSync={() => setSyncModalOpen(true)}
-            onUpdateFound={(info) => {
-              setAvailableUpdate(info);
-              setPendingUpdate(info);
-            }}
-            onInstallAvailableUpdate={(info) => {
-              setSettingsModalOpen(false);
-              setPendingUpdate(info);
-            }}
-            onDismissAvailableUpdate={() => setAvailableUpdate(null)}
-            onClose={() => setSettingsModalOpen(false)}
-          />
-        )}
-      </AnimatePresence>
+      {/* Settings Modal (WebGL2 GlassDialog: Appearance/Liquid Glass, Sync, App Update Card) */}
+      <SettingsModal
+        open={settingsModalOpen}
+        themeId={themeId}
+        glassSettings={glassSettings}
+        availableUpdate={availableUpdate}
+        onSelectTheme={setThemeId}
+        onUpdateGlassSettings={setGlassSettings}
+        onOpenSync={() => setSyncModalOpen(true)}
+        onUpdateFound={(info) => {
+          setAvailableUpdate(info);
+          setPendingUpdate(info);
+        }}
+        onInstallAvailableUpdate={(info) => {
+          setSettingsModalOpen(false);
+          setPendingUpdate(info);
+        }}
+        onDismissAvailableUpdate={() => setAvailableUpdate(null)}
+        onClose={() => setSettingsModalOpen(false)}
+      />
 
       {/* Redesigned Centered Frosted-Glass Update Available Modal */}
       <UpdateAvailableModal
@@ -1574,7 +1585,11 @@ export const App: React.FC = () => {
           onClose={() => setNowPlayingModalOpen(false)}
         />
       )}
-    </div>
+
+      {/* Global WebGL2 Liquid Glass Toaster (floats cleanly above PlaybackBar) */}
+      <GlassToaster side="bottom" align="end" offset={112} gather={false} />
+      </div>
+    </GlassSurfaceProvider>
   );
 };
 

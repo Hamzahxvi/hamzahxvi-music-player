@@ -1,9 +1,18 @@
-import React, { useEffect, useRef } from "react";
+import React, { useMemo } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { motion } from "motion/react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Music2 } from "lucide-react";
 
-import { MOTION_PRESS } from "../lib/motion";
+import type { Track } from "../types/music";
+import {
+  GlassBadge,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from "@/components/liquid-glass";
+import {
+  GlassSearch,
+  type GlassSearchLayer,
+} from "@/components/liquid-glass/glass-search";
 
 interface TopBarProps {
   title: string;
@@ -15,6 +24,8 @@ interface TopBarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSubmitLink?: (url: string) => void;
+  tracks?: Track[];
+  onPlaySearchTrack?: (track: Track) => void;
   selectedCount: number;
 }
 
@@ -23,104 +34,97 @@ export const TopBar: React.FC<TopBarProps> = ({
   canGoForward,
   onGoBack,
   onGoForward,
-  searchQuery,
   onSearchChange,
   onSubmitLink,
+  tracks = [],
+  onPlaySearchTrack,
   selectedCount,
 }) => {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      const trimmed = searchQuery.trim();
-      if (/^https?:\/\//i.test(trimmed) && onSubmitLink) {
-        e.preventDefault();
-        onSubmitLink(trimmed);
-      }
-    }
-  };
-
   const handleDoubleClickDrag = () => {
     getCurrentWindow().toggleMaximize().catch(() => {});
   };
 
+  const trackByPath = useMemo(() => {
+    const map = new Map<string, Track>();
+    for (const t of tracks) map.set(t.path, t);
+    return map;
+  }, [tracks]);
+
+  const searchLayers: GlassSearchLayer[] = useMemo(
+    () => [
+      {
+        value: "songs",
+        label: "Songs",
+        icon: <Music2 className="w-4 h-4" />,
+        items: tracks.slice(0, 200).map((t) => ({
+          value: t.path,
+          label: t.title,
+          description: t.artist,
+          keywords: [t.artist, t.album, t.genre ?? ""].filter(Boolean),
+        })),
+      },
+    ],
+    [tracks]
+  );
+
   return (
-    <header className="pointer-events-none absolute top-0 left-0 right-0 z-30 h-10 pt-0 px-0 flex items-center justify-between gap-3 select-none">
-      {/* Left: Frosted Back / Forward Pill (< | >) flush with sidebar top edge */}
+    <header className="pointer-events-none absolute top-0 left-0 right-0 z-30 h-12 pt-0 px-0 flex items-center justify-between gap-3 select-none">
+      {/* Left: WebGL2 Liquid Glass Back / Forward Button Group */}
       <div
         data-tauri-drag-region
         onDoubleClick={handleDoubleClickDrag}
-        className="pointer-events-auto flex-1 h-full flex items-center gap-2 min-w-0"
+        className="pointer-events-auto flex-1 h-full flex items-center gap-2.5 min-w-0"
       >
-        <div className="h-10 inline-flex items-center rounded-full glass-pill px-1 shrink-0">
-          <motion.button
-            whileTap={canGoBack ? { scale: 0.9 } : undefined}
-            transition={MOTION_PRESS}
-            type="button"
+        <GlassButtonGroup size="md" aria-label="History navigation">
+          <GlassButtonGroupItem
             disabled={!canGoBack}
             onClick={onGoBack}
-            className="h-8 w-8 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] disabled:text-slate-600 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-default"
-            title="Back"
             aria-label="Go back"
+            className="!px-2.5"
           >
             <ChevronLeft className="w-4 h-4" />
-          </motion.button>
-          <span className="w-px h-4 bg-white/15 shrink-0" />
-          <motion.button
-            whileTap={canGoForward ? { scale: 0.9 } : undefined}
-            transition={MOTION_PRESS}
-            type="button"
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem
             disabled={!canGoForward}
             onClick={onGoForward}
-            className="h-8 w-8 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] disabled:text-slate-600 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-default"
-            title="Forward"
             aria-label="Go forward"
+            className="!px-2.5"
           >
             <ChevronRight className="w-4 h-4" />
-          </motion.button>
-        </div>
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
 
         {selectedCount > 1 && (
-          <span className="px-3 py-1 rounded-full text-[11px] font-semibold glass-pill text-white shrink-0">
-            {selectedCount} selected
-          </span>
+          <GlassBadge className="bg-white/20 text-white text-[11px] font-semibold">
+            {`${selectedCount} selected`}
+          </GlassBadge>
         )}
       </div>
 
-      {/* Center: Floating Frosted Pill Search Bar (h-10 flush with top baseline) */}
-      <div className="pointer-events-auto relative w-full max-w-[390px] h-10 flex items-center">
-        <Search className="w-3.5 h-3.5 text-slate-300/80 absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={handleSearchKeyDown}
+      {/* Center: WebGL2 Liquid Glass Search Field */}
+      <div className="pointer-events-auto relative w-full max-w-[400px] flex items-center">
+        <GlassSearch
+          label="Search library"
           placeholder="Search songs, artists, or paste a link"
-          className="w-full h-10 pl-9 pr-8 text-xs glass-pill rounded-full text-slate-100 placeholder-slate-400/85 focus:outline-none focus:border-white/30 transition-colors"
+          layers={searchLayers}
+          layersAfter={4000}
+          className="w-full"
+          onQueryChange={(q) => {
+            const trimmed = q.trim();
+            if (/^https?:\/\//i.test(trimmed) && onSubmitLink) {
+              onSubmitLink(trimmed);
+              return;
+            }
+            onSearchChange(q);
+          }}
+          onAction={(item) => {
+            const target = trackByPath.get(item.value);
+            if (target && onPlaySearchTrack) {
+              onPlaySearchTrack(target);
+            }
+          }}
         />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => onSearchChange("")}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-slate-400 hover:text-white p-0.5 cursor-pointer"
-            title="Clear search"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
       </div>
 
       {/* Right: Open Drag Spacer */}

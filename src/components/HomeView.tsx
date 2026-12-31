@@ -1,7 +1,12 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
+import { toast } from "@/components/liquid-glass/glass-toast";
 
 import type { Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
@@ -156,6 +161,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         new ClipboardItem({ "image/png": shareBlob }),
       ]);
       setCopiedNotice(true);
+      toast.success("Recap copied", { description: "Paste directly into WhatsApp or chat" });
       window.setTimeout(() => setCopiedNotice(false), 2500);
     } catch {
       handleDownloadRecap();
@@ -193,14 +199,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </h1>
         </div>
 
-        <button
-          type="button"
+        <GlassButton
+          size="sm"
+          icon={<Share2 className="w-3.5 h-3.5" />}
+          iconPosition="start"
           onClick={handleOpenShareRecap}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-pill hover:bg-white/[0.12] text-xs font-semibold text-white transition-colors cursor-pointer"
         >
-          <Share2 className="w-3.5 h-3.5 text-slate-200" />
-          <span>Share Recap</span>
-        </button>
+          Share Recap
+        </GlassButton>
       </div>
 
       {/* Time Listened Card */}
@@ -223,30 +229,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
             </div>
 
-            <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/10 text-xs">
-              <button
-                type="button"
-                onClick={() => setPeriod("week")}
-                className={`px-3.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
-                  period === "week"
-                    ? "bg-white text-black shadow-sm"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                Week
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriod("month")}
-                className={`px-3.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
-                  period === "month"
-                    ? "bg-white text-black shadow-sm"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                Month
-              </button>
-            </div>
+            <GlassTabs<AnalyticsPeriod>
+              aria-label="Listening recap period"
+              size="sm"
+              value={period}
+              onValueChange={setPeriod}
+              options={[
+                { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
+              ]}
+            />
           </div>
 
           <div ref={chartContainerRef} className="w-full pt-1">
@@ -545,134 +537,96 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </div>
 
-      {/* Share Recap Poster Preview Modal (Clear Liquid Glass Tier 2) */}
-      {createPortal(
-        <AnimatePresence>
-          {shareModalOpen && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="fixed inset-0 z-[100] bg-black/65 flex items-center justify-center p-4"
+      {/* Share Recap Poster Preview Modal (WebGL2 GlassDialog + GlassTabs) */}
+      <GlassDialog open={shareModalOpen} onOpenChange={setShareModalOpen}>
+        <GlassDialogContent className="w-full max-w-lg !p-0 overflow-hidden flex flex-col max-h-[90vh] text-slate-100">
+          <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+            <GlassDialogTitle className="!text-sm font-semibold text-white">
+              Share Listening Recap
+            </GlassDialogTitle>
+            <GlassButton
+              size="sm"
               onClick={() => setShareModalOpen(false)}
+              className="!px-0 w-8 h-8 rounded-full"
+              aria-label="Close"
             >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.96, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 6 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                onClick={(e) => e.stopPropagation()}
-                className="liquid-glass-popover w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]"
-              >
-                <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
-                  <h3 className="text-sm font-semibold text-white">
-                    Share Listening Recap
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShareModalOpen(false)}
-                    className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.1] active:scale-[0.95] transition-all cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+              <X className="w-4 h-4" />
+            </GlassButton>
+          </div>
 
-                {/* 3 Recap Card Sliding Frosted Pills */}
-                <div className="px-5 pt-3.5 pb-3 border-b border-white/[0.06] shrink-0">
-                  <div className="flex items-center p-1 rounded-full bg-white/[0.05] border border-white/10 gap-1">
-                    {RECAP_CARD_OPTIONS.map((opt) => {
-                      const active = selectedCard === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => void renderCardPreview(opt.id)}
-                          className={`relative flex-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                            active
-                              ? "text-white font-semibold"
-                              : "text-slate-400 hover:text-white"
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="shareRecapTabPill"
-                              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                              className="absolute inset-0 rounded-full bg-white/[0.18] border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                            />
-                          )}
-                          <span className="relative z-10">{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+          {/* 3 Recap Card WebGL2 Travelling Lens Tabs */}
+          <div className="px-5 pt-3.5 pb-3 border-b border-white/[0.06] flex justify-center shrink-0">
+            <GlassTabs<RecapCardKind>
+              aria-label="Recap card style"
+              size="sm"
+              value={selectedCard}
+              onValueChange={(next) => void renderCardPreview(next)}
+              options={RECAP_CARD_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+            />
+          </div>
 
-                <div className="p-4 flex-1 min-h-0 overflow-y-auto flex items-center justify-center bg-black/25">
-                  {rendering || !sharePreviewUrl ? (
-                    <p className="text-xs text-slate-300 py-16">
-                      Rendering recap poster...
-                    </p>
-                  ) : (
-                    <img
-                      src={sharePreviewUrl}
-                      alt="Listening Recap"
-                      className="max-h-[54vh] rounded-2xl border border-white/10 shadow-2xl"
-                    />
-                  )}
-                </div>
+          <div className="p-4 flex-1 min-h-0 overflow-y-auto flex items-center justify-center bg-black/25">
+            {rendering || !sharePreviewUrl ? (
+              <p className="text-xs text-slate-300 py-16">
+                Rendering recap poster...
+              </p>
+            ) : (
+              <img
+                src={sharePreviewUrl}
+                alt="Listening Recap"
+                className="max-h-[54vh] rounded-2xl border border-white/10 shadow-2xl"
+              />
+            )}
+          </div>
 
-                {/* Caption preview & copy */}
-                <div className="px-4 py-2.5 border-t border-white/[0.06] bg-white/[0.02] flex items-center gap-2 shrink-0">
-                  <p
-                    className="flex-1 text-[11px] text-slate-300/85 truncate"
-                    title={RECAP_SHARE_CAPTION}
-                  >
-                    {RECAP_SHARE_CAPTION}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleCopyCaption}
-                    className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white active:scale-[0.97] transition-all shrink-0 cursor-pointer"
-                  >
-                    {copiedCaption ? "Copied Caption" : "Copy Caption"}
-                  </button>
-                </div>
+          {/* Caption preview & copy */}
+          <div className="px-4 py-2.5 border-t border-white/[0.06] bg-white/[0.02] flex items-center gap-2 shrink-0">
+            <p
+              className="flex-1 text-[11px] text-slate-300/85 truncate"
+              title={RECAP_SHARE_CAPTION}
+            >
+              {RECAP_SHARE_CAPTION}
+            </p>
+            <GlassButton size="sm" onClick={handleCopyCaption}>
+              {copiedCaption ? "Copied Caption" : "Copy Caption"}
+            </GlassButton>
+          </div>
 
-                <div className="px-4 py-3.5 border-t border-white/[0.08] flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={!shareBlob}
-                    onClick={handleCopyRecap}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-white hover:bg-white/90 text-black active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
-                  >
-                    {copiedNotice ? (
-                      <Check className="w-3.5 h-3.5" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {copiedNotice
-                        ? "Copied! Paste into WhatsApp"
-                        : "Copy Image for WhatsApp"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!sharePreviewUrl}
-                    onClick={handleDownloadRecap}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/12 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Save PNG</span>
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+          <div className="px-4 py-3.5 border-t border-white/[0.08] flex items-center gap-2.5 shrink-0">
+            <GlassButton
+              size="md"
+              material="tinted"
+              disabled={!shareBlob}
+              onClick={handleCopyRecap}
+              icon={
+                copiedNotice ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )
+              }
+              iconPosition="start"
+              className="flex-1 bg-white text-black"
+            >
+              {copiedNotice
+                ? "Copied! Paste into WhatsApp"
+                : "Copy Image for WhatsApp"}
+            </GlassButton>
+            <GlassButton
+              size="md"
+              disabled={!sharePreviewUrl}
+              onClick={handleDownloadRecap}
+              icon={<Download className="w-4 h-4" />}
+              iconPosition="start"
+            >
+              Save PNG
+            </GlassButton>
+          </div>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 };

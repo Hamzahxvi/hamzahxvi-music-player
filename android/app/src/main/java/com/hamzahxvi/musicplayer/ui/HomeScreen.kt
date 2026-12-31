@@ -1437,12 +1437,12 @@ fun SettingsPane(
                         .background(Color.White.copy(alpha = 0.06f)),
                 )
 
-                // Dock Labels Toggle
+                // Dock Labels Toggle (GlassSwitch)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onToggleDockLabels(!showDockLabels) }
-                        .padding(vertical = 2.dp),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1459,15 +1459,45 @@ fun SettingsPane(
                             fontSize = 12.sp,
                         )
                     }
-                    Switch(
+                    GlassSwitch(
                         checked = showDockLabels,
                         onCheckedChange = onToggleDockLabels,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF0A0B0E),
-                            checkedTrackColor = Color.White,
-                            uncheckedThumbColor = Color(0xFFB5BECD),
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
-                        ),
+                    )
+                }
+
+                // Hairline separator
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.06f)),
+                )
+
+                // Specular Rim Highlights Toggle (GlassSwitch — parity with Windows Settings)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { GlassColors.specularRimsEnabled = !GlassColors.specularRimsEnabled }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Specular rim highlights",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Top-lit optical glass rim on dock & popovers",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    GlassSwitch(
+                        checked = GlassColors.specularRimsEnabled,
+                        onCheckedChange = { GlassColors.specularRimsEnabled = it },
                     )
                 }
             }

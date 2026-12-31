@@ -224,13 +224,14 @@ fun NowPlayingScreen(
                     val (pillStart, pillEnd) = rememberCoupledTabPillBounds(activeTabIdx, tabEntries.size)
                     val pillOffset = segWidth * pillStart
                     val pillWidth = segWidth * (pillEnd - pillStart).coerceAtLeast(1f)
+                    val stretchDelta = (pillEnd - pillStart - 1f).coerceAtLeast(0f)
 
                     Box(
                         modifier = Modifier
                             .offset(x = pillOffset)
                             .width(pillWidth)
                             .fillMaxHeight()
-                            .frostedPill(active = true),
+                            .travelingLensPill(stretchDelta),
                     )
 
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -441,7 +442,7 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(44.dp).pressScale()) {
                         Icon(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
@@ -449,7 +450,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(50.dp)) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(50.dp).pressScale()) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
                             contentDescription = "Previous",
@@ -473,7 +474,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(34.dp),
                         )
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(50.dp)) {
+                    IconButton(onClick = onNext, modifier = Modifier.size(50.dp).pressScale()) {
                         Icon(
                             imageVector = Icons.Default.SkipNext,
                             contentDescription = "Next",
@@ -481,7 +482,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(32.dp),
                         )
                     }
-                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp).pressScale()) {
                         Icon(
                             imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                             contentDescription = "Repeat",
@@ -497,7 +498,12 @@ fun NowPlayingScreen(
     if (showOnlineLyricsDialog) {
         AlertDialog(
             onDismissRequest = { showOnlineLyricsDialog = false },
-            containerColor = GlassColors.ModalFill,
+            modifier = Modifier.frostedGlass(
+                cornerRadius = 28.dp,
+                fillColor = GlassColors.ModalFill,
+                elevated = true,
+            ),
+            containerColor = Color.Transparent,
             shape = RoundedCornerShape(28.dp),
             title = {
                 Text(

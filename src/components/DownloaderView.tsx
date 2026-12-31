@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { GlassActionButton, GlassButton } from "@/components/liquid-glass";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
 import {
   AlertCircle,
   Check,
@@ -347,21 +355,23 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
           </div>
 
           {!toolsReady && (
-            <button
-              type="button"
+            <GlassButton
+              size="sm"
+              material="tinted"
               onClick={handleInstall}
               disabled={installing}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-white hover:bg-white/90 text-black active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer"
+              icon={
+                installing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Wrench className="w-3.5 h-3.5" />
+                )
+              }
+              iconPosition="start"
+              className="bg-white text-black"
             >
-              {installing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Wrench className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {installing ? "Installing Tools..." : "Install Downloader Tools"}
-              </span>
-            </button>
+              {installing ? "Installing Tools..." : "Install Downloader Tools"}
+            </GlassButton>
           )}
         </div>
 
@@ -384,25 +394,21 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
               {status?.downloadFolder ?? "Loading..."}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handlePickDownloadFolder}
-              className="px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/10 active:scale-[0.97] transition-all cursor-pointer"
-            >
+          <div className="flex items-center gap-2 shrink-0">
+            <GlassButton size="sm" onClick={handlePickDownloadFolder}>
               Change Folder
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
+              size="sm"
               onClick={() =>
                 status?.downloadFolder &&
                 api.openFolderInExplorer(status.downloadFolder).catch(console.error)
               }
-              className="p-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 border border-white/10 active:scale-[0.97] transition-all cursor-pointer"
-              title="Open downloads folder in Windows Explorer"
+              className="!px-0 w-8 h-8 rounded-full"
+              aria-label="Open downloads folder in Windows Explorer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-            </button>
+            </GlassButton>
           </div>
         </div>
       </div>
@@ -451,68 +457,63 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
           )}
         </div>
 
-        <textarea
+        <GlassInput
+          size="lg"
           value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
+          onValueChange={setUrlInput}
+          start={<Search className="w-4 h-4 text-slate-400" />}
+          placeholder="e.g. au revoir malice mizer — or paste a YouTube / music URL"
+          clearLabel="Clear search"
+          className="w-full"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && isSongSearchMode && parsedLines.length === 1) {
+            if (e.key === "Enter" && parsedLines.length > 0) {
               e.preventDefault();
               void handleDownloadSubmit(e);
             }
           }}
-          rows={3}
-          placeholder="e.g. au revoir malice mizer&#10;or paste https://www.youtube.com/watch?v=... (one per line)"
-          className="w-full px-4 py-3 rounded-2xl bg-white/[0.055] border border-white/10 text-xs text-white placeholder-slate-400/70 focus:outline-none focus:border-white/30 transition-colors resize-y font-mono"
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4">
-            <label
-              className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none"
-              title="Automatically hides Music Videos, Concerts/Live performances, Covers, Karaoke & Nightcore when searching by song name"
-            >
-              <input
-                type="checkbox"
-                checked={avoidMvLiveCover}
-                onChange={(e) => setAvoidMvLiveCover(e.target.checked)}
-                className="accent-white rounded"
-              />
-              <span>Avoid MV, Concert &amp; Covers</span>
-            </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-5">
+            <Checkbox
+              theme="dark"
+              size="sm"
+              color="#ffffff"
+              checked={avoidMvLiveCover}
+              onChange={setAvoidMvLiveCover}
+              label="Avoid MV, Concert & Covers"
+            />
 
             {!isSongSearchMode && (
-              <label className="inline-flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={allowPlaylist}
-                  onChange={(e) => setAllowPlaylist(e.target.checked)}
-                  className="accent-white rounded"
-                />
-                <span>Allow full playlist URLs</span>
-              </label>
+              <Checkbox
+                theme="dark"
+                size="sm"
+                color="#ffffff"
+                checked={allowPlaylist}
+                onChange={setAllowPlaylist}
+                label="Allow full playlist URLs"
+              />
             )}
           </div>
 
-          <button
-            type="submit"
+          <GlassActionButton
+            size="md"
+            material="tinted"
             disabled={!toolsReady || parsedLines.length === 0 || submitting || searchingSong}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-white/90 text-black active:scale-[0.98] disabled:bg-white/10 disabled:text-slate-500 transition-all cursor-pointer"
+            pendingLabel={isSongSearchMode ? "Searching" : "Downloading"}
+            successLabel={isSongSearchMode ? "Found" : "Queued"}
+            resetAfter={1800}
+            onAction={async () => {
+              await handleDownloadSubmit({
+                preventDefault: () => {},
+              } as React.FormEvent);
+            }}
+            className="bg-white text-black"
           >
-            {searchingSong || submitting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : isSongSearchMode ? (
-              <Search className="w-3.5 h-3.5" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {searchingSong
-                ? "Searching..."
-                : isSongSearchMode
-                ? "Search Song"
-                : `Download Song${parsedLines.length > 1 ? `s (${parsedLines.length})` : ""}`}
-            </span>
-          </button>
+            {isSongSearchMode
+              ? "Search Song"
+              : `Download Song${parsedLines.length > 1 ? `s (${parsedLines.length})` : ""}`}
+          </GlassActionButton>
         </div>
       </form>
 
@@ -893,30 +894,21 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Confirmation Popup Modal for Song Search Results (Clear Liquid Glass Tier 2) */}
-      <AnimatePresence>
-        {searchModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-            onClick={() => !submitting && setSearchModal(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="liquid-glass-popover w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden"
-            >
+      {/* Confirmation Popup Modal for Song Search Results (WebGL2 GlassDialog) */}
+      <GlassDialog
+        open={searchModal !== null}
+        onOpenChange={(open) => {
+          if (!open && !submitting) setSearchModal(null);
+        }}
+      >
+        <GlassDialogContent className="w-full max-w-2xl max-h-[82vh] !p-0 flex flex-col overflow-hidden text-slate-100">
+          {searchModal && (
+            <>
               <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-white truncate">
+                  <GlassDialogTitle className="!text-sm font-semibold text-white truncate">
                     Confirm Song to Download
-                  </h3>
+                  </GlassDialogTitle>
                   <p className="text-[11px] text-slate-400 truncate mt-0.5">
                     Results for &ldquo;{searchModal.query}&rdquo;
                     {searchModal.filteredOutCount > 0 && (
@@ -928,13 +920,14 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                     )}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <GlassButton
+                  size="sm"
                   onClick={() => setSearchModal(null)}
-                  className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.1] active:scale-[0.95] transition-all cursor-pointer"
+                  className="!px-0 w-8 h-8 rounded-full"
+                  aria-label="Close"
                 >
                   <X className="w-4 h-4" />
-                </button>
+                </GlassButton>
               </div>
 
               {searchModal.candidates.length === 0 ? (
@@ -1019,17 +1012,17 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                 <span className="text-[11px] text-slate-400 truncate">
                   Best quality · Saves to Downloads folder
                 </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <GlassButton
+                    size="sm"
                     disabled={submitting}
                     onClick={() => setSearchModal(null)}
-                    className="px-3.5 py-1.5 rounded-full text-xs text-slate-300 hover:text-white hover:bg-white/[0.1] active:scale-[0.97] transition-all cursor-pointer"
                   >
                     Cancel
-                  </button>
-                  <button
-                    type="button"
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
                     disabled={
                       submitting ||
                       !searchModal.candidates.some((c) => c.id === selectedCandidateId)
@@ -1040,21 +1033,24 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                       );
                       if (chosen) void handleConfirmCandidateDownload(chosen);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-white hover:bg-white/90 text-black active:scale-[0.98] disabled:bg-white/10 disabled:text-slate-500 transition-all cursor-pointer"
+                    icon={
+                      submitting ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )
+                    }
+                    iconPosition="start"
+                    className="bg-white text-black"
                   >
-                    {submitting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    <span>Download Song</span>
-                  </button>
+                    Download Song
+                  </GlassButton>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   );
 };

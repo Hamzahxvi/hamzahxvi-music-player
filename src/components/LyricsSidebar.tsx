@@ -14,7 +14,8 @@ import {
 import type { Track } from "../types/music";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
-import { MOTION_PRESS, MOTION_SMOOTH } from "../lib/motion";
+import { MOTION_PRESS } from "../lib/motion";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { findActiveLyricIndex, parseSyncedLyrics } from "../lib/syncedLyrics";
 
 export type RightPanelTab = "queue" | "lyrics" | "details";
@@ -147,44 +148,24 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
         </div>
       )}
 
-      {/* Top Header: Segmented Pill (Queue | Lyrics | Details) + Close Button */}
+      {/* Top Header: WebGL2 Liquid Glass Segmented Tabs (Queue | Lyrics | Details) + Close Button */}
       <div className="relative z-10 h-14 px-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
-        <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/10">
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectTab(tab.id)}
-                className={`relative px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  active ? "text-white" : "text-slate-400 hover:text-white"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="rightPanelTabPill"
-                    transition={MOTION_SMOOTH}
-                    className="absolute inset-0 rounded-full bg-white/[0.18] border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                  />
-                )}
-                <span className="relative z-10">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <GlassTabs<RightPanelTab>
+          aria-label="Right panel view"
+          size="sm"
+          value={activeTab}
+          onValueChange={onSelectTab}
+          options={TABS.map((t) => ({ value: t.id, label: t.label }))}
+        />
 
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          transition={MOTION_PRESS}
-          type="button"
+        <GlassButton
+          size="sm"
           onClick={onClose}
-          className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
-          title="Close panel"
+          className="!px-0 w-8 h-8 rounded-full shrink-0"
           aria-label="Close panel"
         >
           <X className="w-4 h-4" />
-        </motion.button>
+        </GlassButton>
       </div>
 
       {/* Tab Content */}

@@ -618,14 +618,15 @@ fun HamzahxviApp(
                 val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex, dockItems.size)
                 val pillOffset = itemWidth * pillStart
                 val pillWidth = itemWidth * (pillEnd - pillStart).coerceAtLeast(1f)
+                val stretchDelta = (pillEnd - pillStart - 1f).coerceAtLeast(0f)
 
-                // Coupled-edge liquid stretching & settling frosted active pill
+                // Coupled-edge traveling glass lens with vertical swell & rim highlight
                 Box(
                     modifier = Modifier
                         .offset(x = pillOffset)
                         .width(pillWidth)
                         .fillMaxHeight()
-                        .frostedPill(active = true),
+                        .travelingLensPill(stretchDelta),
                 )
 
                 Row(

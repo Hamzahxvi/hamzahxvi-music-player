@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useState } from "react";
 import { motion } from "motion/react";
 import {
   Check,
@@ -25,10 +24,25 @@ import {
   type GlassSettings,
 } from "../lib/theme";
 import type { PendingUpdateInfo } from "./UpdateAvailableModal";
+import {
+  GlassActionButton,
+  GlassBadge,
+  GlassButton,
+  GlassTabs,
+} from "@/components/liquid-glass";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
+import { toast } from "@/components/liquid-glass/glass-toast";
 
 const APP_VERSION = pkg.version;
 
 interface SettingsModalProps {
+  open: boolean;
   themeId: AppThemeId;
   glassSettings: GlassSettings;
   availableUpdate?: PendingUpdateInfo | null;
@@ -41,10 +55,10 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const GLASS_MODES: Array<{ id: GlassMode; label: string }> = [
-  { id: "clear", label: "Clear" },
-  { id: "default", label: "Default" },
-  { id: "tinted", label: "Tinted" },
+const GLASS_MODES: Array<{ value: GlassMode; label: string }> = [
+  { value: "clear", label: "Clear" },
+  { value: "default", label: "Default" },
+  { value: "tinted", label: "Tinted" },
 ];
 
 interface SliderSpec {
@@ -64,6 +78,7 @@ const SLIDER_SPECS: SliderSpec[] = [
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
   themeId,
   glassSettings,
   availableUpdate = null,
@@ -78,14 +93,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateIsError, setUpdateIsError] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
 
   const handleCheckForUpdates = async () => {
     setCheckingUpdate(true);
@@ -102,33 +109,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         });
       } else {
         setUpdateMsg(`You're up to date (v${res.currentVersion}).`);
+        toast.success("Up to date", {
+          description: `hamzahxvi music player v${res.currentVersion} is the latest version.`,
+        });
       }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       setUpdateIsError(true);
       setUpdateMsg(`Update check failed: ${detail}`);
+      toast.error("Update check failed", { description: detail });
     } finally {
       setCheckingUpdate(false);
     }
   };
 
-  return createPortal(
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16 }}
-      className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4"
-      onClick={onClose}
+  return (
+    <GlassDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.94, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 8 }}
-        transition={{ type: "spring", stiffness: 400, damping: 32 }}
-        onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-popover w-full max-w-[480px] overflow-hidden text-slate-100"
-      >
+      <GlassDialogContent className="w-full max-w-[490px] !p-0 overflow-hidden text-slate-100">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -136,21 +138,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Settings className="w-3.5 h-3.5 text-[var(--app-accent)]" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">Settings</h2>
+              <GlassDialogTitle className="!text-sm font-semibold text-slate-100">
+                Settings
+              </GlassDialogTitle>
               <p className="text-[11px] text-slate-400">
                 Appearance, liquid glass, sync &amp; updates
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             onClick={onClose}
-            className="p-1.5 rounded-full text-slate-400 hover:text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer"
-            title="Close settings"
+            className="!px-0 w-8 h-8 rounded-full"
+            aria-label="Close settings"
           >
             <X className="w-4 h-4" />
-          </button>
+          </GlassButton>
         </div>
 
         {/* Body */}
@@ -164,32 +168,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Download className="w-4 h-4 text-white" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white truncate">
-                      Update Available · v{availableUpdate.remoteVersion}
-                    </p>
-                    <p className="text-[11px] text-slate-300/80">
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-semibold text-white truncate">
+                        Update Available
+                      </p>
+                      <GlassBadge className="bg-white text-black text-[10px] font-bold">
+                        {`v${availableUpdate.remoteVersion}`}
+                      </GlassBadge>
+                    </div>
+                    <p className="text-[11px] text-slate-300/80 mt-0.5">
                       Current: v{availableUpdate.currentVersion} · Ready to install
                     </p>
                   </div>
                 </div>
                 {onDismissAvailableUpdate && (
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="sm"
                     onClick={onDismissAvailableUpdate}
-                    className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
-                    title="Dismiss"
+                    className="!px-0 w-7 h-7 rounded-full shrink-0"
+                    aria-label="Dismiss update"
                   >
                     <X className="w-3.5 h-3.5" />
-                  </button>
+                  </GlassButton>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => onInstallAvailableUpdate?.(availableUpdate)}
-                className="w-full py-2 rounded-full text-xs font-semibold bg-white text-black hover:bg-white/90 active:scale-[0.98] transition-all cursor-pointer"
+              <GlassActionButton
+                size="md"
+                material="tinted"
+                pendingLabel="Opening updater"
+                successLabel="Ready"
+                resetAfter={1500}
+                onAction={() => {
+                  onInstallAvailableUpdate?.(availableUpdate);
+                }}
+                className="w-full bg-white text-black"
               >
                 Update Now
-              </button>
+              </GlassActionButton>
             </div>
           )}
 
@@ -200,15 +215,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <Palette className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 <span>Appearance / Theme</span>
               </div>
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
+                icon={<RotateCcw className="w-3 h-3" />}
+                iconPosition="start"
                 onClick={() => onUpdateGlassSettings({ ...DEFAULT_GLASS_SETTINGS })}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
-                title="Reset all glass sliders to defaults"
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset glass</span>
-              </button>
+                Reset glass
+              </GlassButton>
             </div>
 
             {/* Theme Presets */}
@@ -253,46 +267,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
 
-            {/* Glass Mode Segmented Pill: Clear / Default / Tinted */}
-            <div className="pt-1 space-y-2">
-              <div className="flex items-center justify-between">
+            {/* Glass Mode WebGL2 Tabs: Clear / Default / Tinted */}
+            <div className="pt-1 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
                   <Sparkles className="w-3 h-3 text-[var(--app-accent)]" />
                   <span>Glass mode</span>
                 </span>
-                <div className="inline-flex items-center p-0.5 rounded-full bg-white/[0.05] border border-white/10">
-                  {GLASS_MODES.map((m) => {
-                    const active = glassSettings.mode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateGlassSettings({
-                            ...GLASS_MODE_PRESETS[m.id],
-                            roundedCorners: glassSettings.roundedCorners,
-                          })
-                        }
-                        className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? "bg-white text-black shadow-sm"
-                            : "text-slate-300 hover:text-white"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <GlassTabs<GlassMode>
+                  aria-label="Glass mode"
+                  size="sm"
+                  value={glassSettings.mode}
+                  onValueChange={(mode) =>
+                    onUpdateGlassSettings({
+                      ...GLASS_MODE_PRESETS[mode],
+                      roundedCorners: glassSettings.roundedCorners,
+                    })
+                  }
+                  options={GLASS_MODES}
+                />
               </div>
 
-              {/* 5 Live Glass Sliders with Reset-to-Default Icon */}
-              <div className="space-y-2.5 pt-1 rounded-xl bg-white/[0.03] border border-white/10 p-3">
+              {/* Boolean Specular Rim Switch */}
+              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                <Switch
+                  theme="dark"
+                  size="sm"
+                  color="#ffffff"
+                  label="Specular rim highlights"
+                  description="Top-lit glass rim on chrome & popovers"
+                  checked={glassSettings.edgeHighlights > 0}
+                  onChange={(on) =>
+                    onUpdateGlassSettings({
+                      ...glassSettings,
+                      edgeHighlights: on ? DEFAULT_GLASS_SETTINGS.edgeHighlights : 0,
+                    })
+                  }
+                />
+              </div>
+
+              {/* 5 Live WebGL2 Glass RangeSliders */}
+              <div className="space-y-3 pt-1 rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">
                 {SLIDER_SPECS.map((spec) => {
                   const value = glassSettings[spec.key];
                   const defVal = DEFAULT_GLASS_SETTINGS[spec.key];
                   const isModified = value !== defVal;
-                  const pct = ((value - spec.min) / (spec.max - spec.min)) * 100;
 
                   return (
                     <div key={spec.key} className="space-y-1">
@@ -326,28 +345,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="relative h-4 flex items-center">
-                        <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--app-accent)] transition-[width] duration-75"
-                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                          />
-                        </div>
-                        <input
-                          type="range"
-                          min={spec.min}
-                          max={spec.max}
-                          value={value}
-                          onChange={(e) =>
-                            onUpdateGlassSettings({
-                              ...glassSettings,
-                              [spec.key]: Number(e.target.value),
-                            })
-                          }
-                          className="player-slider absolute inset-0 w-full h-full m-0"
-                          aria-label={spec.label}
-                        />
-                      </div>
+                      <RangeSlider
+                        label=""
+                        showValue={false}
+                        theme="dark"
+                        size="sm"
+                        color="#ffffff"
+                        lensScale={0.68}
+                        min={spec.min}
+                        max={spec.max}
+                        step={1}
+                        value={value}
+                        onChange={(next) =>
+                          onUpdateGlassSettings({
+                            ...glassSettings,
+                            [spec.key]: Math.round(next),
+                          })
+                        }
+                      />
                     </div>
                   );
                 })}
@@ -358,7 +373,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="border-t border-white/10" />
 
           {/* 2. Sync with another device + 3. Check for Updates */}
-          <section className="space-y-2">
+          <section className="space-y-2.5">
             <motion.button
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.99 }}
@@ -367,9 +382,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClose();
                 onOpenSync();
               }}
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer text-left"
+              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer text-left"
             >
-              <span className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
                 <Smartphone className="w-4 h-4 text-[var(--app-accent)]" />
               </span>
               <span className="flex-1 min-w-0">
@@ -389,9 +404,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               disabled={checkingUpdate}
               onClick={handleCheckForUpdates}
-              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer disabled:opacity-55 text-left"
+              className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer disabled:opacity-55 text-left"
             >
-              <span className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
                 <RefreshCw
                   className={`w-4 h-4 text-[var(--app-accent)] ${
                     checkingUpdate ? "animate-spin" : ""
@@ -420,8 +435,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
         </div>
-      </motion.div>
-    </motion.div>,
-    document.body
+      </GlassDialogContent>
+    </GlassDialog>
   );
 };

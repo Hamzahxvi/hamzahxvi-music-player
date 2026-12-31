@@ -13,9 +13,19 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ShaderBrush
 import kotlinx.coroutines.launch
@@ -262,13 +272,25 @@ object GlassColors {
     val DestructiveRed: Color = Color(0xFFFF453A)
     val IdleAmbient: Color = Color(0xFF314078)
 
-    // 4-stop vertical optical specular rim (top light catch -> clear center -> bottom grounding edge)
-    val SpecularRimBrush: Brush = Brush.verticalGradient(
+    // User-toggleable specular rim highlights (parity with Windows Settings Switch)
+    var specularRimsEnabled by mutableStateOf(true)
+
+    private val ActiveSpecularRimBrush: Brush = Brush.verticalGradient(
         0.0f to Color.White.copy(alpha = 0.34f),
         0.333f to Color.Transparent,
         0.667f to Color.Transparent,
         1.0f to Color.Black.copy(alpha = 0.193f),
     )
+
+    private val QuietSpecularRimBrush: Brush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.10f),
+        0.5f to Color.Transparent,
+        1.0f to Color.Black.copy(alpha = 0.08f),
+    )
+
+    // 4-stop vertical optical specular rim (top light catch -> clear center -> bottom grounding edge)
+    val SpecularRimBrush: Brush
+        get() = if (specularRimsEnabled) ActiveSpecularRimBrush else QuietSpecularRimBrush
 
     val SubtleRimBrush: Brush = Brush.verticalGradient(
         0.0f to Color.White.copy(alpha = 0.16f),
@@ -411,20 +433,65 @@ fun Modifier.frostedPill(
     )
 
 /**
- * Tactile 60/120 FPS critically damped spring press-scale feedback (0.30s response, 0 bounce).
- * Uses non-consuming pointer observation so it pairs cleanly with Modifier.clickable().
+ * Traveling-lens active tab pill: subtle vertical swell (scaleY up to 1.06f) and brighter
+ * top/bottom optical rim highlight while the coupled edges are stretched apart during travel,
+ * settling cleanly back to 1.0f when anchored.
  */
-fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
+fun Modifier.travelingLensPill(stretchDelta: Float): Modifier = composed {
+    val travelFactor = stretchDelta.coerceIn(0f, 1.5f) / 1.5f
+    val swellY = 1f + (travelFactor * 0.06f)
+    val rimAlpha = 0.34f + (travelFactor * 0.24f)
+    this
+        .graphicsLayer {
+            scaleY = swellY
+        }
+        .clip(CircleShape)
+        .background(GlassColors.ActivePillFill.copy(alpha = (0.20f + travelFactor * 0.08f).coerceAtMost(0.32f)))
+        .border(
+            width = (1f + travelFactor * 0.35f).dp,
+            brush = Brush.verticalGradient(
+                0.0f to Color.White.copy(alpha = if (GlassColors.specularRimsEnabled) rimAlpha else 0.14f),
+                0.333f to Color.Transparent,
+                0.667f to Color.Transparent,
+                1.0f to Color.Black.copy(alpha = 0.22f),
+            ),
+            shape = CircleShape,
+        )
+}
+
+/**
+ * Tactile 60/120 FPS critically damped spring press-scale feedback (0.30s response, 0 bounce)
+ * paired with a subtle inner specular highlight pulse while pressed.
+ * Uses non-consuming pointer observation with try/finally so scroll drags never leave it stuck.
+ */
+fun Modifier.pressScale(pressedScale: Float = 0.95f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = liquidSpring(MotionTokens.MICRO_PRESS_RESPONSE, bounce = 0f),
         label = "pressScale",
     )
+    val pressGlow by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = liquidSpring(MotionTokens.MICRO_PRESS_RESPONSE, bounce = 0f),
+        label = "pressGlow",
+    )
     this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
+        }
+        .drawWithContent {
+            drawContent()
+            if (pressGlow > 0.01f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.14f * pressGlow),
+                        0.6f to Color.White.copy(alpha = 0.04f * pressGlow),
+                        1f to Color.Transparent,
+                    ),
+                )
+            }
         }
         .pointerInput(Unit) {
             while (true) {
@@ -439,6 +506,129 @@ fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
                 }
             }
         }
+}
+
+/**
+ * Clear-glass liquid Switch (parity with Windows `Switch`):
+ * translucent capsule track + swelling clear-glass pill thumb gliding via `liquidSpring`.
+ */
+@Composable
+fun GlassSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val thumbProgress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = liquidSpring(response = 0.28f, bounce = 0.18f),
+        label = "glassSwitchProgress",
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = if (pressed) 28.dp else 22.dp,
+        animationSpec = liquidSpring(response = 0.26f, bounce = 0.12f),
+        label = "glassSwitchThumbW",
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(180),
+        label = "glassSwitchTrack",
+    )
+    val maxTravelDp = 50.dp - thumbWidth - 6.dp
+
+    Box(
+        modifier = modifier
+            .width(50.dp)
+            .height(28.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(0.75.dp, GlassColors.SubtleRimBrush, CircleShape)
+            .pointerInput(Unit) {
+                while (true) {
+                    try {
+                        awaitPointerEventScope {
+                            awaitFirstDown(requireUnconsumed = false)
+                            pressed = true
+                            waitForUpOrCancellation()
+                        }
+                    } finally {
+                        pressed = false
+                    }
+                }
+            }
+            .clickable { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = maxTravelDp * thumbProgress)
+                .width(thumbWidth)
+                .height(22.dp)
+                .clip(CircleShape)
+                .background(
+                    if (pressed) Color.White.copy(alpha = 0.34f)
+                    else if (checked) Color(0xFF0A0B0E)
+                    else Color.White.copy(alpha = 0.90f),
+                )
+                .border(
+                    width = 1.dp,
+                    brush = GlassColors.SpecularRimBrush,
+                    shape = CircleShape,
+                ),
+        )
+    }
+}
+
+/**
+ * Clear-glass liquid Checkbox (parity with Windows `Checkbox`):
+ * recessed rounded glass cap that swells via `liquidSpring` when toggled.
+ */
+@Composable
+fun GlassCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fill by animateColorAsState(
+        targetValue = if (checked) Color.White else GlassColors.FieldFill,
+        animationSpec = tween(160),
+        label = "glassCheckFill",
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.4f,
+        animationSpec = liquidSpring(response = 0.24f, bounce = 0.22f),
+        label = "glassCheckMarkScale",
+    )
+
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .pressScale(0.88f)
+            .clip(RoundedCornerShape(7.dp))
+            .background(fill)
+            .border(
+                width = 1.dp,
+                brush = if (checked) GlassColors.SpecularRimBrush else GlassColors.SubtleRimBrush,
+                shape = RoundedCornerShape(7.dp),
+            )
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = Color(0xFF0A0B0E),
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer {
+                        scaleX = checkScale
+                        scaleY = checkScale
+                    },
+            )
+        }
+    }
 }
 
 /**

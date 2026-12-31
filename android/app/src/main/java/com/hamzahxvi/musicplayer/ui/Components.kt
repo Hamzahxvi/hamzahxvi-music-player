@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -435,8 +437,10 @@ fun TrackRow(
 }
 
 /**
- * Sleek modern straight-line seek bar with thin rounded track and smooth circular thumb
- * (replaces the bulky Material3 vertical-stick Slider thumb).
+ * Clear-glass expanding-lens audio scrubber (`RangeSlider` parity):
+ * - Resting: slim white pill resting on the translucent progress track.
+ * - Dragging: smoothly swells via `liquidSpring(response = 0.28f)` into a wider clear-glass
+ *   refracting pill with top/bottom specular rim, inward sheen, and track brightening underneath.
  */
 @Composable
 fun ModernSeekBar(
@@ -454,24 +458,34 @@ fun ModernSeekBar(
     val activeFraction = dragFraction
         ?: (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
-    val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 8.5.dp else 6.dp,
-        animationSpec = tween(150),
-        label = "seekThumbRadius",
+    val thumbWidthDp by animateDpAsState(
+        targetValue = if (isDragging) 38.dp else 18.dp,
+        animationSpec = liquidSpring(response = 0.28f, bounce = 0.14f),
+        label = "seekLensWidth",
+    )
+    val thumbHeightDp by animateDpAsState(
+        targetValue = if (isDragging) 22.dp else 11.dp,
+        animationSpec = liquidSpring(response = 0.28f, bounce = 0.14f),
+        label = "seekLensHeight",
     )
     val trackHeightDp by animateDpAsState(
-        targetValue = if (isDragging) 5.dp else 3.5.dp,
-        animationSpec = tween(150),
+        targetValue = if (isDragging) 6.dp else 4.dp,
+        animationSpec = liquidSpring(response = 0.28f, bounce = 0f),
         label = "seekTrackHeight",
     )
-    val inactiveTrackColor = Color.White.copy(alpha = 0.16f)
-    val activeTrackColor = AppColors.Teal500
-    val thumbColor = AppColors.PlayBg
+    val lensGlassAlpha by animateFloatAsState(
+        targetValue = if (isDragging) 1f else 0f,
+        animationSpec = liquidSpring(response = 0.28f, bounce = 0f),
+        label = "seekLensGlassAlpha",
+    )
+
+    val inactiveTrackColor = Color.White.copy(alpha = if (isDragging) 0.22f else 0.15f)
+    val activeTrackColor = Color.White.copy(alpha = if (isDragging) 1.0f else 0.88f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(30.dp)
+            .height(34.dp)
             .pointerInput(safeDuration) {
                 detectTapGestures { offset ->
                     val w = size.width.toFloat().coerceAtLeast(1f)
@@ -521,42 +535,81 @@ fun ModernSeekBar(
             val w = size.width
             val cy = size.height * 0.5f
             val trackH = trackHeightDp.toPx()
-            val radius = trackH * 0.5f
-            val thumbR = thumbRadiusDp.toPx()
-            val thumbX = (w * activeFraction).coerceIn(thumbR, (w - thumbR).coerceAtLeast(thumbR))
+            val trackR = trackH * 0.5f
+            val pillW = thumbWidthDp.toPx()
+            val pillH = thumbHeightDp.toPx()
+            val pillR = pillH * 0.5f
+            val halfW = pillW * 0.5f
+            val thumbX = (w * activeFraction).coerceIn(halfW, (w - halfW).coerceAtLeast(halfW))
 
-            // Subtle background track
+            // Translucent background track
             drawRoundRect(
                 color = inactiveTrackColor,
-                topLeft = Offset(0f, cy - radius),
+                topLeft = Offset(0f, cy - trackR),
                 size = Size(w, trackH),
-                cornerRadius = CornerRadius(radius, radius),
+                cornerRadius = CornerRadius(trackR, trackR),
             )
 
-            // Active filled track
+            // Active filled track (brightens subtly while dragged)
             val fillW = (w * activeFraction).coerceAtLeast(0f)
             if (fillW > 0f) {
                 drawRoundRect(
                     color = activeTrackColor,
-                    topLeft = Offset(0f, cy - radius),
+                    topLeft = Offset(0f, cy - trackR),
                     size = Size(fillW, trackH),
-                    cornerRadius = CornerRadius(radius, radius),
+                    cornerRadius = CornerRadius(trackR, trackR),
                 )
             }
 
-            // Soft glow halo around thumb
-            drawCircle(
-                color = activeTrackColor.copy(alpha = if (isDragging) 0.28f else 0.16f),
-                radius = thumbR * 1.9f,
-                center = Offset(thumbX, cy),
+            // Soft inward halo while lens is expanded
+            if (lensGlassAlpha > 0.02f) {
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.14f * lensGlassAlpha),
+                    topLeft = Offset(thumbX - halfW - 3.dp.toPx(), cy - pillR - 3.dp.toPx()),
+                    size = Size(pillW + 6.dp.toPx(), pillH + 6.dp.toPx()),
+                    cornerRadius = CornerRadius(pillR + 3.dp.toPx(), pillR + 3.dp.toPx()),
+                )
+            }
+
+            // Pill thumb: transitions from crisp frosted-white resting pill into clear-glass lens
+            val pillTopLeft = Offset(thumbX - halfW, cy - pillR)
+            val pillSize = Size(pillW, pillH)
+            val restOpacity = 1f - (lensGlassAlpha * 0.78f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = restOpacity),
+                topLeft = pillTopLeft,
+                size = pillSize,
+                cornerRadius = CornerRadius(pillR, pillR),
             )
 
-            // Crisp circular thumb
-            drawCircle(
-                color = thumbColor,
-                radius = thumbR,
-                center = Offset(thumbX, cy),
-            )
+            // Inward top-lit sheen & crisp specular rim while expanded
+            if (lensGlassAlpha > 0.02f) {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.36f * lensGlassAlpha),
+                        0.45f to Color.White.copy(alpha = 0.05f * lensGlassAlpha),
+                        1f to Color.Black.copy(alpha = 0.16f * lensGlassAlpha),
+                        startY = pillTopLeft.y,
+                        endY = pillTopLeft.y + pillH,
+                    ),
+                    topLeft = pillTopLeft,
+                    size = pillSize,
+                    cornerRadius = CornerRadius(pillR, pillR),
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.72f * lensGlassAlpha),
+                        0.4f to Color.White.copy(alpha = 0.12f * lensGlassAlpha),
+                        1f to Color.White.copy(alpha = 0.35f * lensGlassAlpha),
+                        startY = pillTopLeft.y,
+                        endY = pillTopLeft.y + pillH,
+                    ),
+                    topLeft = pillTopLeft,
+                    size = pillSize,
+                    cornerRadius = CornerRadius(pillR, pillR),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.25.dp.toPx()),
+                )
+            }
         }
     }
 }

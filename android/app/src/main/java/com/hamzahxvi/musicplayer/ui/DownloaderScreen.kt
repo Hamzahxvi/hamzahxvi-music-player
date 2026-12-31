@@ -168,26 +168,23 @@ fun DownloaderScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Filter toggle (quality is always best automatically)
+                // Filter toggle (GlassCheckbox — quality is always best automatically)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { avoidMvLiveCover = !avoidMvLiveCover },
+                        .clickable { avoidMvLiveCover = !avoidMvLiveCover }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
                 ) {
-                    Checkbox(
+                    GlassCheckbox(
                         checked = avoidMvLiveCover,
                         onCheckedChange = { avoidMvLiveCover = it },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = Color.White,
-                            checkmarkColor = Color(0xFF0A0B0E),
-                            uncheckedColor = Color.White.copy(alpha = 0.45f),
-                        ),
                     )
                     Text(
                         text = "Avoid MV, Concert & Cover",
-                        color = Color.White.copy(alpha = 0.80f),
+                        color = Color.White.copy(alpha = 0.85f),
                         fontSize = 12.5.sp,
                     )
                 }
