@@ -159,13 +159,16 @@ fun NowPlayingScreen(
     val npHazeState = remember { HazeState() }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Background Haze source
+        // Background Haze source with living prime-period IGN-dithered cover backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = npHazeState),
         ) {
-            AppBackdropLayer(currentTrack = track)
+            LivingCoverBackdropLayer(
+                currentTrack = track,
+                isPlaying = isPlaying,
+            )
             DigitalEqualizerBackdrop(
                 isPlaying = isPlaying,
                 seedKey = track.relativeKey,
@@ -218,19 +221,14 @@ fun NowPlayingScreen(
                         .padding(3.dp),
                 ) {
                     val segWidth = maxWidth / tabEntries.size
-                    val slideX by animateDpAsState(
-                        targetValue = segWidth * activeTabIdx,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        label = "npTabSlide",
-                    )
+                    val (pillStart, pillEnd) = rememberCoupledTabPillBounds(activeTabIdx)
+                    val pillOffset = segWidth * pillStart
+                    val pillWidth = segWidth * (pillEnd - pillStart).coerceAtLeast(1f)
 
                     Box(
                         modifier = Modifier
-                            .offset(x = slideX)
-                            .width(segWidth)
+                            .offset(x = pillOffset)
+                            .width(pillWidth)
                             .fillMaxHeight()
                             .frostedPill(active = true),
                     )

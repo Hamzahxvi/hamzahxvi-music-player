@@ -557,8 +557,14 @@ fun HamzahxviApp(
         ) {
             AnimatedVisibility(
                 visible = currentTrack != null,
-                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(220)),
-                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(tween(180)),
+                enter = slideInVertically(
+                    animationSpec = liquidSpring(MotionTokens.SLOT_REVEAL_RESPONSE),
+                    initialOffsetY = { it / 2 },
+                ) + fadeIn(tween(MotionTokens.QUICK_FADE_MS)),
+                exit = slideOutVertically(
+                    animationSpec = liquidSpring(MotionTokens.SLOT_REVEAL_RESPONSE),
+                    targetOffsetY = { it / 2 },
+                ) + fadeOut(tween(MotionTokens.QUICK_FADE_MS)),
             ) {
                 if (currentTrack != null) {
                     MiniPlayerBar(
@@ -606,20 +612,15 @@ fun HamzahxviApp(
                     .padding(5.dp),
             ) {
                 val itemWidth = maxWidth / dockItems.size
-                val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * selectedTabIndex,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "dockSlideIndicator",
-                )
+                val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex)
+                val pillOffset = itemWidth * pillStart
+                val pillWidth = itemWidth * (pillEnd - pillStart).coerceAtLeast(1f)
 
-                // Horizontally sliding frosted active pill
+                // Coupled-edge liquid stretching & settling frosted active pill
                 Box(
                     modifier = Modifier
-                        .offset(x = indicatorOffset)
-                        .width(itemWidth)
+                        .offset(x = pillOffset)
+                        .width(pillWidth)
                         .fillMaxHeight()
                         .frostedPill(active = true),
                 )

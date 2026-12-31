@@ -2,13 +2,24 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Color as AndroidColor
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
 import android.util.LruCache
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.ShaderBrush
+import kotlinx.coroutines.launch
+import kotlin.math.cos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,11 +164,80 @@ val PITCH_NOIR_SPECTRUM_COLORS: List<Pair<String, Color>> = listOf(
 )
 
 /**
+ * Unified SwiftUI-style (response, bounce) spring converter mapped to Compose SpringSpec.
+ * - dampingRatio = (1 - bounce).coerceIn(0.05f, 1.0f) (0 bounce = critically damped, zero overshoot)
+ * - stiffness = (2π / response)²
+ */
+fun <T> liquidSpring(
+    response: Float,
+    bounce: Float = 0f,
+    visibilityThreshold: T? = null,
+): SpringSpec<T> {
+    val dampingRatio = (1f - bounce).coerceIn(0.05f, 1.0f)
+    val omega = (2.0 * PI / response.coerceAtLeast(0.05f)).toFloat()
+    return spring(
+        dampingRatio = dampingRatio,
+        stiffness = omega * omega,
+        visibilityThreshold = visibilityThreshold,
+    )
+}
+
+/**
+ * Centralized motion timing & spring tokens for all Compose transitions.
+ */
+object MotionTokens {
+    const val TAB_LEAD_RESPONSE: Float = 0.26f
+    const val TAB_TRAIL_RESPONSE: Float = 0.38f
+    const val SLOT_REVEAL_RESPONSE: Float = 0.40f
+    const val MICRO_PRESS_RESPONSE: Float = 0.30f
+    const val QUICK_FADE_MS: Int = 250
+    const val AMBIENT_SHADE_MS: Int = 500
+    const val TAB_QUICK_JUMP_MS: Int = 120
+}
+
+/**
+ * Tracks two coupled Animatable edges (leading & trailing) for a liquid stretching-and-settling
+ * active tab pill indicator. Returns (startIndexFloat, endIndexFloat) where end >= start + 1.
+ */
+@Composable
+fun rememberCoupledTabPillBounds(selectedIndex: Int): Pair<Float, Float> {
+    val startEdge = remember { Animatable(selectedIndex.toFloat()) }
+    val endEdge = remember { Animatable((selectedIndex + 1).toFloat()) }
+
+    LaunchedEffect(selectedIndex) {
+        val targetStart = selectedIndex.toFloat()
+        val targetEnd = (selectedIndex + 1).toFloat()
+        val movingRight = targetStart >= startEdge.value
+
+        val leadSpec = liquidSpring<Float>(MotionTokens.TAB_LEAD_RESPONSE, bounce = 0f, visibilityThreshold = 0.001f)
+        val trailSpec = liquidSpring<Float>(MotionTokens.TAB_TRAIL_RESPONSE, bounce = 0f, visibilityThreshold = 0.001f)
+
+        launch {
+            startEdge.animateTo(
+                targetValue = targetStart,
+                animationSpec = if (movingRight) trailSpec else leadSpec,
+            )
+        }
+        launch {
+            endEdge.animateTo(
+                targetValue = targetEnd,
+                animationSpec = if (movingRight) leadSpec else trailSpec,
+            )
+        }
+    }
+
+    val left = minOf(startEdge.value, endEdge.value - 1f)
+    val right = maxOf(endEdge.value, left + 1f)
+    return left to right
+}
+
+/**
  * 2-Tier Clear Liquid Glass Material System:
  * - Tier 1 (Resting Content Surfaces): Borderless translucent fill (white/055) with a faint
  *   0.5.dp top-only specular hairline — zero full-perimeter wireframe boxes.
  * - Tier 2 (Floating Liquid Glass Chrome): Real-time Haze backdrop blur (28.dp), lighter frosted
- *   tint, top-lit directional specular rim (0.35 -> 0.06 -> 0.02), and soft downward sheen.
+ *   tint, 4-stop top-lit specular rim (0.0 white -> 0.333/0.667 clear -> 1.0 grounding shadow),
+ *   and soft downward sheen.
  */
 object GlassColors {
     val SurfaceFill: Color = Color(0xFF161920).copy(alpha = 0.58f)
@@ -167,23 +247,26 @@ object GlassColors {
     val PillFill: Color = Color.White.copy(alpha = 0.07f)
     val ActivePillFill: Color = Color.White.copy(alpha = 0.18f)
     val ActivePillBorder: Color = Color.White.copy(alpha = 0.28f)
-    val RimBorder: Color = Color.White.copy(alpha = 0.14f)
+    val RimBorder: Color = Color(0x24FFFFFF)
     val SubtleBorder: Color = Color.White.copy(alpha = 0.08f)
     val TopHairline: Color = Color.White.copy(alpha = 0.08f)
     val HeartPink: Color = Color(0xFFFF83AC)
     val DestructiveRed: Color = Color(0xFFFF453A)
     val IdleAmbient: Color = Color(0xFF314078)
 
+    // 4-stop vertical optical specular rim (top light catch -> clear center -> bottom grounding edge)
     val SpecularRimBrush: Brush = Brush.verticalGradient(
-        0.0f to Color.White.copy(alpha = 0.35f),
-        0.48f to Color.White.copy(alpha = 0.06f),
-        1.0f to Color.White.copy(alpha = 0.02f),
+        0.0f to Color.White.copy(alpha = 0.34f),
+        0.333f to Color.Transparent,
+        0.667f to Color.Transparent,
+        1.0f to Color.Black.copy(alpha = 0.193f),
     )
 
     val SubtleRimBrush: Brush = Brush.verticalGradient(
         0.0f to Color.White.copy(alpha = 0.16f),
-        0.50f to Color.White.copy(alpha = 0.04f),
-        1.0f to Color.Transparent,
+        0.333f to Color.Transparent,
+        0.667f to Color.Transparent,
+        1.0f to Color.Black.copy(alpha = 0.10f),
     )
 
     val SpecularSheenBrush: Brush = Brush.verticalGradient(
@@ -320,17 +403,14 @@ fun Modifier.frostedPill(
     )
 
 /**
- * Tactile 60 FPS spring press-scale feedback for buttons, pills, and cards.
+ * Tactile 60/120 FPS critically damped spring press-scale feedback (0.30s response, 0 bounce).
  * Uses non-consuming pointer observation so it pairs cleanly with Modifier.clickable().
  */
 fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = liquidSpring(MotionTokens.MICRO_PRESS_RESPONSE, bounce = 0f),
         label = "pressScale",
     )
     this
@@ -351,7 +431,7 @@ fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
 }
 
 /**
- * Smooth vertical top/bottom fade mask for lyrics lists without hard edge clipping.
+ * Quintic-eased vertical top/bottom fade mask for lyrics & scrolling lists without hard clipping.
  */
 fun Modifier.verticalEdgeFade(
     topFraction: Float = 0.10f,
@@ -360,11 +440,17 @@ fun Modifier.verticalEdgeFade(
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
+        val tf = topFraction.coerceIn(0.02f, 0.45f)
+        val bf = bottomFraction.coerceIn(0.02f, 0.45f)
         drawRect(
             brush = Brush.verticalGradient(
                 0f to Color.Transparent,
-                topFraction.coerceIn(0.01f, 0.45f) to Color.Black,
-                (1f - bottomFraction.coerceIn(0.01f, 0.45f)) to Color.Black,
+                (tf * 0.40f) to Color.Black.copy(alpha = 0.317f),
+                (tf * 0.72f) to Color.Black.copy(alpha = 0.858f),
+                tf to Color.Black,
+                (1f - bf) to Color.Black,
+                (1f - bf * 0.72f) to Color.Black.copy(alpha = 0.858f),
+                (1f - bf * 0.40f) to Color.Black.copy(alpha = 0.317f),
                 1f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,
@@ -513,10 +599,201 @@ fun rememberAmbientTintColor(currentTrack: Track?): Color {
 
     val animatedAmbient by animateColorAsState(
         targetValue = targetAmbient,
-        animationSpec = tween(durationMillis = 650),
+        animationSpec = tween(durationMillis = MotionTokens.AMBIENT_SHADE_MS, easing = FastOutSlowInEasing),
         label = "ambientWashTint",
     )
     return animatedAmbient
+}
+
+private val blurredCoverCache = LruCache<String, Bitmap>(12)
+
+private fun createSoftBlurredCover(source: Bitmap): Bitmap {
+    val w = 48
+    val h = 48
+    val scaled = Bitmap.createScaledBitmap(source, w, h, true)
+    val argb = scaled.copy(Bitmap.Config.ARGB_8888, true)
+    if (scaled !== source && scaled !== argb) scaled.recycle()
+
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    argb.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    // 3 passes of 5x5 box blur produce a silky Gaussian-like ambient canvas at negligible cost
+    repeat(3) {
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                var r = 0; var g = 0; var b = 0; var c = 0
+                for (dx in -2..2) {
+                    val px = pixels[row + (x + dx).coerceIn(0, w - 1)]
+                    r += (px shr 16) and 0xFF; g += (px shr 8) and 0xFF; b += px and 0xFF; c++
+                }
+                temp[row + x] = (0xFF shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
+            }
+        }
+        for (x in 0 until w) {
+            for (y in 0 until h) {
+                var r = 0; var g = 0; var b = 0; var c = 0
+                for (dy in -2..2) {
+                    val px = temp[(y + dy).coerceIn(0, h - 1) * w + x]
+                    r += (px shr 16) and 0xFF; g += (px shr 8) and 0xFF; b += px and 0xFF; c++
+                }
+                pixels[y * w + x] = (0xFF shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
+            }
+        }
+    }
+    argb.setPixels(pixels, 0, w, 0, 0, w, h)
+    return argb
+}
+
+private const val LIVING_BACKDROP_AGSL = """
+uniform shader cover;
+uniform float2 bmpSize;
+uniform float2 viewSize;
+uniform float3 turnZoom;
+uniform float2 drift;
+uniform float satBoost;
+uniform float brightness;
+
+half4 main(float2 p) {
+    float2 n = (p - viewSize * 0.5 - drift) / max(viewSize, float2(1.0));
+    float2 rot = float2(
+        turnZoom.x * n.x + turnZoom.y * n.y,
+        turnZoom.x * n.y - turnZoom.y * n.x
+    );
+    half4 c = cover.eval(bmpSize * (rot * turnZoom.z + 0.5));
+    float3 rgb = float3(c.rgb) * brightness;
+    float lum = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    float3 diff = (rgb - float3(lum)) * satBoost;
+    float m = length(diff) / 0.632;
+    diff = diff / pow(1.0 + m * m * m * m, 0.25);
+    rgb = clamp(float3(lum) + diff, 0.0, 1.0);
+    // Quintic vertical readability vignette into deep dark bottom
+    float ty = clamp(p.y / max(viewSize.y, 1.0), 0.0, 1.0);
+    float q = ty * ty * ty * (ty * (ty * 6.0 - 15.0) + 10.0);
+    rgb *= mix(0.78, 0.28, q);
+    // Interleaved Gradient Noise (IGN) dithering to prevent 8-bit OLED banding
+    float ign = fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5;
+    return half4(half3(clamp(rgb + ign / 255.0, 0.0, 1.0)), 1.0);
+}
+"""
+
+/**
+ * Living prime-period blurred cover backdrop for Now Playing:
+ * - API 33+: Single-pass AGSL RuntimeShader with 37s breathing zoom (1.33x ± 0.083x),
+ *   71s/47s Lissajous drift (±3.125%), 53s ±12° tilt, quintic dark vignette, and IGN dithering.
+ * - API 26-32: Lightweight dual-bloom fallback (zero GPU shader overhead).
+ */
+@Composable
+fun LivingCoverBackdropLayer(
+    currentTrack: Track?,
+    isPlaying: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val artKey = currentTrack?.customCoverPath ?: currentTrack?.contentUri
+    var blurredBitmap by remember(artKey) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(artKey) {
+        if (artKey.isNullOrBlank()) {
+            blurredBitmap = null
+            return@LaunchedEffect
+        }
+        blurredCoverCache.get(artKey)?.let { cached ->
+            blurredBitmap = cached
+            return@LaunchedEffect
+        }
+        val computed = withContext(Dispatchers.IO) {
+            try {
+                val raw = if (!currentTrack?.customCoverPath.isNullOrBlank()) {
+                    val f = File(currentTrack!!.customCoverPath!!)
+                    if (f.isFile) {
+                        BitmapFactory.decodeFile(
+                            f.absolutePath,
+                            BitmapFactory.Options().apply { inSampleSize = 4 },
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    EmbeddedTagReader.loadAlbumArt(context, currentTrack!!.contentUri, 128)
+                }
+                raw?.let { createSoftBlurredCover(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (computed != null) {
+            blurredCoverCache.put(artKey, computed)
+        }
+        blurredBitmap = computed
+    }
+
+    val bmp = blurredBitmap
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bmp != null) {
+        LivingCoverBackdropShaderCanvas(
+            bmp = bmp,
+            isPlaying = isPlaying,
+            modifier = modifier,
+        )
+    } else {
+        AppBackdropLayer(currentTrack = currentTrack, modifier = modifier)
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun LivingCoverBackdropShaderCanvas(
+    bmp: Bitmap,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isPlaying) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    elapsedSec += if (isPlaying) dt else dt * 0.25f
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    val shader = remember(bmp) {
+        RuntimeShader(LIVING_BACKDROP_AGSL).apply {
+            val bmpShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            setInputShader("cover", bmpShader)
+            setFloatUniform("bmpSize", bmp.width.toFloat(), bmp.height.toFloat())
+            setFloatUniform("satBoost", 1.38f)
+            setFloatUniform("brightness", 0.56f)
+        }
+    }
+    val brush = remember(shader) { ShaderBrush(shader) }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        val twoPi = (2.0 * PI)
+        val zoom = (1.33 + 0.083333 * sin(twoPi * elapsedSec / 37.0)).toFloat()
+        val driftX = (w * 0.03125 * sin(twoPi * elapsedSec / 71.0)).toFloat()
+        val driftY = (h * 0.03125 * sin(twoPi * elapsedSec / 47.0 + PI / 2.0)).toFloat()
+        val angleRad = Math.toRadians(12.0 * sin(twoPi * elapsedSec / 53.0))
+
+        shader.setFloatUniform("viewSize", w, h)
+        shader.setFloatUniform(
+            "turnZoom",
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat(),
+            1f / zoom,
+        )
+        shader.setFloatUniform("drift", driftX, driftY)
+        drawRect(brush = brush)
+    }
 }
 
 /**

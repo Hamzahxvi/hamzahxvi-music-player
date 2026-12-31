@@ -590,7 +590,7 @@ fun MiniPlayerBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(64.dp)
                 .pressScale(0.985f)
                 .frostedGlass(
                     cornerRadius = 22.dp,
