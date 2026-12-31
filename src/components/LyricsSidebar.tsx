@@ -131,7 +131,7 @@ export const LyricsSidebar: React.FC<LyricsSidebarProps> = ({
   }, [queueTracks, track]);
 
   return (
-    <aside className="relative w-[320px] shrink-0 mt-0 h-[calc(100%-108px)] glass-island rounded-[20px] flex flex-col overflow-hidden select-none">
+    <aside className="relative w-full h-full glass-island rounded-[20px] flex flex-col overflow-hidden select-none">
       {/* Subtle Ambient Cover-Art Tint */}
       {coverUrl && (
         <div

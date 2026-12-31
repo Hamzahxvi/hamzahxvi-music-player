@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, Download, Music2, Play, Share2, X } from "lucide-react";
 
 import type { Track } from "../types/music";
@@ -544,114 +545,134 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </div>
 
-      {/* Share Recap Poster Preview Modal */}
-      {shareModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] bg-black/75 flex items-center justify-center p-4"
-            onClick={() => setShareModalOpen(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="animate-pop-in w-full max-w-lg rounded-2xl bg-[var(--app-panel)] border border-white/10 shadow-2xl shadow-black/80 overflow-hidden flex flex-col max-h-[90vh]"
+      {/* Share Recap Poster Preview Modal (Clear Liquid Glass Tier 2) */}
+      {createPortal(
+        <AnimatePresence>
+          {shareModalOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="fixed inset-0 z-[100] bg-black/65 flex items-center justify-center p-4"
+              onClick={() => setShareModalOpen(false)}
             >
-              <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
-                <h3 className="text-sm font-semibold text-white">
-                  Share Listening Recap
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShareModalOpen(false)}
-                  className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 6 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="liquid-glass-popover w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]"
+              >
+                <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+                  <h3 className="text-sm font-semibold text-white">
+                    Share Listening Recap
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShareModalOpen(false)}
+                    className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/[0.1] active:scale-[0.95] transition-all cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-              {/* 3 Recap Card Tabs */}
-              <div className="px-5 pt-3 pb-2.5 border-b border-white/10 flex items-center gap-2 bg-white/[0.02] shrink-0">
-                {RECAP_CARD_OPTIONS.map((opt) => {
-                  const active = selectedCard === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => void renderCardPreview(opt.id)}
-                      className={`flex-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? "bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold"
-                          : "bg-white/[0.04] text-slate-200 border border-white/10 hover:bg-white/[0.08]"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+                {/* 3 Recap Card Sliding Frosted Pills */}
+                <div className="px-5 pt-3.5 pb-3 border-b border-white/[0.06] shrink-0">
+                  <div className="flex items-center p-1 rounded-full bg-white/[0.05] border border-white/10 gap-1">
+                    {RECAP_CARD_OPTIONS.map((opt) => {
+                      const active = selectedCard === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void renderCardPreview(opt.id)}
+                          className={`relative flex-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? "text-white font-semibold"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="shareRecapTabPill"
+                              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 rounded-full bg-white/[0.18] border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              <div className="p-4 flex-1 min-h-0 overflow-y-auto flex items-center justify-center bg-black/30">
-                {rendering || !sharePreviewUrl ? (
-                  <p className="text-xs text-slate-300 py-16">
-                    Rendering recap poster...
-                  </p>
-                ) : (
-                  <img
-                    src={sharePreviewUrl}
-                    alt="Listening Recap"
-                    className="max-h-[54vh] rounded-xl border border-white/10 shadow-xl"
-                  />
-                )}
-              </div>
-
-              {/* Caption preview & copy */}
-              <div className="px-4 py-2.5 border-t border-white/10 bg-white/[0.02] flex items-center gap-2 shrink-0">
-                <p
-                  className="flex-1 text-[11px] text-slate-300 truncate"
-                  title={RECAP_SHARE_CAPTION}
-                >
-                  {RECAP_SHARE_CAPTION}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleCopyCaption}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-slate-100 shrink-0 cursor-pointer"
-                >
-                  {copiedCaption ? "Copied Caption" : "Copy Caption"}
-                </button>
-              </div>
-
-              <div className="px-4 py-3 border-t border-white/10 bg-[var(--app-panel)] flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={!shareBlob}
-                  onClick={handleCopyRecap}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full text-xs font-semibold bg-[#25D366] hover:bg-[#22c55e] text-[#08120c] transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {copiedNotice ? (
-                    <Check className="w-3.5 h-3.5" />
+                <div className="p-4 flex-1 min-h-0 overflow-y-auto flex items-center justify-center bg-black/25">
+                  {rendering || !sharePreviewUrl ? (
+                    <p className="text-xs text-slate-300 py-16">
+                      Rendering recap poster...
+                    </p>
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    <img
+                      src={sharePreviewUrl}
+                      alt="Listening Recap"
+                      className="max-h-[54vh] rounded-2xl border border-white/10 shadow-2xl"
+                    />
                   )}
-                  <span>
-                    {copiedNotice
-                      ? "Copied! Paste into WhatsApp"
-                      : "Copy Image for WhatsApp"}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!sharePreviewUrl}
-                  onClick={handleDownloadRecap}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.1] text-white border border-white/10 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Save PNG</span>
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+                </div>
+
+                {/* Caption preview & copy */}
+                <div className="px-4 py-2.5 border-t border-white/[0.06] bg-white/[0.02] flex items-center gap-2 shrink-0">
+                  <p
+                    className="flex-1 text-[11px] text-slate-300/85 truncate"
+                    title={RECAP_SHARE_CAPTION}
+                  >
+                    {RECAP_SHARE_CAPTION}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyCaption}
+                    className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white active:scale-[0.97] transition-all shrink-0 cursor-pointer"
+                  >
+                    {copiedCaption ? "Copied Caption" : "Copy Caption"}
+                  </button>
+                </div>
+
+                <div className="px-4 py-3.5 border-t border-white/[0.08] flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!shareBlob}
+                    onClick={handleCopyRecap}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-white hover:bg-white/90 text-black active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
+                  >
+                    {copiedNotice ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {copiedNotice
+                        ? "Copied! Paste into WhatsApp"
+                        : "Copy Image for WhatsApp"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!sharePreviewUrl}
+                    onClick={handleDownloadRecap}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/12 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Save PNG</span>
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 };

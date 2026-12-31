@@ -150,22 +150,21 @@ fun SyncScreen(
             if (ui.discoveredPcs.isNotEmpty()) {
                 Text(
                     text = "FOUND ON YOUR WI-FI",
-                    color = AppColors.Teal400,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
                 )
                 for (pc in ui.discoveredPcs) {
                     val isSelected = ipText == pc.ip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) AppColors.Teal500.copy(alpha = 0.16f) else AppColors.Slate950)
-                            .border(
-                                1.dp,
-                                if (isSelected) AppColors.Teal400 else AppColors.Slate800,
-                                RoundedCornerShape(10.dp),
+                            .pressScale()
+                            .frostedGlass(
+                                cornerRadius = 16.dp,
+                                fillColor = if (isSelected) GlassColors.ActivePillFill else GlassColors.FieldFill,
+                                borderColor = if (isSelected) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
                             )
                             .clickable {
                                 ipText = pc.ip
@@ -177,28 +176,29 @@ fun SyncScreen(
                         Icon(
                             imageVector = Icons.Default.Computer,
                             contentDescription = null,
-                            tint = AppColors.Teal400,
-                            modifier = Modifier.size(22.dp),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = pc.pcName,
-                                color = AppColors.Slate100,
+                                color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = "${pc.trackCount} songs · ${pc.ip}",
-                                color = AppColors.Slate400,
-                                fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.56f),
+                                fontSize = 11.5.sp,
                             )
                         }
                         Text(
                             text = if (isSelected) "SELECTED" else "TAP",
-                            color = AppColors.Teal300,
+                            color = Color.White.copy(alpha = if (isSelected) 0.95f else 0.60f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
                         )
                     }
                 }
@@ -206,8 +206,7 @@ fun SyncScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AppColors.Slate950.copy(alpha = 0.7f))
+                        .restingGlassCard(cornerRadius = 14.dp, fillColor = GlassColors.FieldFill)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -215,23 +214,24 @@ fun SyncScreen(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = AppColors.Teal400,
+                        color = Color.White,
                     )
                     Text(
-                        text = "Scanning Wi-Fi for your Windows PC...",
-                        color = AppColors.Slate400,
+                        text = "Scanning Wi-Fi for your Windows PC…",
+                        color = Color.White.copy(alpha = 0.65f),
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = "Scan Again",
-                        color = AppColors.Teal400,
-                        fontSize = 11.sp,
+                        color = Color.White,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .pressScale()
+                            .frostedPill(active = false)
                             .clickable { viewModel.startPcDiscovery(forceRescan = true) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
 
@@ -239,18 +239,19 @@ fun SyncScreen(
                 OutlinedTextField(
                     value = ipText,
                     onValueChange = { ipText = it },
-                    label = { Text("PC Address (or wait for auto-find)", color = AppColors.Slate400, fontSize = 12.sp) },
-                    placeholder = { Text("e.g. 192.168.1.58", color = AppColors.Slate500) },
+                    label = { Text("PC Address (or wait for auto-find)", color = Color.White.copy(alpha = 0.56f), fontSize = 12.sp) },
+                    placeholder = { Text("e.g. 192.168.1.58", color = Color.White.copy(alpha = 0.36f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate800,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                        focusedContainerColor = AppColors.Slate950,
-                        unfocusedContainerColor = AppColors.Slate950,
+                        focusedBorderColor = Color.White.copy(alpha = 0.36f),
+                        unfocusedBorderColor = GlassColors.SubtleBorder,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = GlassColors.FieldFill,
+                        unfocusedContainerColor = GlassColors.FieldFill,
+                        cursorColor = Color.White,
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -259,19 +260,20 @@ fun SyncScreen(
             OutlinedTextField(
                 value = pinText,
                 onValueChange = { if (it.length <= 6) pinText = it.filter { ch -> ch.isDigit() } },
-                label = { Text("4-Digit Code from PC", color = AppColors.Slate400, fontSize = 12.sp) },
-                placeholder = { Text("e.g. 4829", color = AppColors.Slate500) },
+                label = { Text("4-Digit Code from PC", color = Color.White.copy(alpha = 0.56f), fontSize = 12.sp) },
+                placeholder = { Text("e.g. 4829", color = Color.White.copy(alpha = 0.36f)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AppColors.Teal500,
-                    unfocusedBorderColor = AppColors.Slate800,
-                    focusedTextColor = AppColors.Slate100,
-                    unfocusedTextColor = AppColors.Slate100,
-                    focusedContainerColor = AppColors.Slate950,
-                    unfocusedContainerColor = AppColors.Slate950,
+                    focusedBorderColor = Color.White.copy(alpha = 0.36f),
+                    unfocusedBorderColor = GlassColors.SubtleBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedContainerColor = GlassColors.FieldFill,
+                    unfocusedContainerColor = GlassColors.FieldFill,
+                    cursorColor = Color.White,
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 

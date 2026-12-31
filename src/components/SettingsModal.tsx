@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import {
   Check,
   ChevronRight,
+  Download,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -30,10 +31,13 @@ const APP_VERSION = pkg.version;
 interface SettingsModalProps {
   themeId: AppThemeId;
   glassSettings: GlassSettings;
+  availableUpdate?: PendingUpdateInfo | null;
   onSelectTheme: (id: AppThemeId) => void;
   onUpdateGlassSettings: (next: GlassSettings) => void;
   onOpenSync: () => void;
   onUpdateFound: (info: PendingUpdateInfo) => void;
+  onInstallAvailableUpdate?: (info: PendingUpdateInfo) => void;
+  onDismissAvailableUpdate?: () => void;
   onClose: () => void;
 }
 
@@ -62,10 +66,13 @@ const SLIDER_SPECS: SliderSpec[] = [
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   themeId,
   glassSettings,
+  availableUpdate = null,
   onSelectTheme,
   onUpdateGlassSettings,
   onOpenSync,
   onUpdateFound,
+  onInstallAvailableUpdate,
+  onDismissAvailableUpdate,
   onClose,
 }) => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -148,6 +155,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Body */}
         <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+          {/* Relocated App Update Glass Card (top of Settings — never intrudes on Home) */}
+          {availableUpdate && (
+            <div className="rounded-2xl bg-white/[0.08] border border-white/15 p-4 space-y-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-full bg-white/[0.14] border border-white/15 flex items-center justify-center shrink-0">
+                    <Download className="w-4 h-4 text-white" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">
+                      Update Available · v{availableUpdate.remoteVersion}
+                    </p>
+                    <p className="text-[11px] text-slate-300/80">
+                      Current: v{availableUpdate.currentVersion} · Ready to install
+                    </p>
+                  </div>
+                </div>
+                {onDismissAvailableUpdate && (
+                  <button
+                    type="button"
+                    onClick={onDismissAvailableUpdate}
+                    className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
+                    title="Dismiss"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onInstallAvailableUpdate?.(availableUpdate)}
+                className="w-full py-2 rounded-full text-xs font-semibold bg-white text-black hover:bg-white/90 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                Update Now
+              </button>
+            </div>
+          )}
+
           {/* 1. Appearance / Theme */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">

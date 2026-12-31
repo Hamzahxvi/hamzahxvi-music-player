@@ -221,7 +221,7 @@ fun NowPlayingScreen(
                         .padding(3.dp),
                 ) {
                     val segWidth = maxWidth / tabEntries.size
-                    val (pillStart, pillEnd) = rememberCoupledTabPillBounds(activeTabIdx)
+                    val (pillStart, pillEnd) = rememberCoupledTabPillBounds(activeTabIdx, tabEntries.size)
                     val pillOffset = segWidth * pillStart
                     val pillWidth = segWidth * (pillEnd - pillStart).coerceAtLeast(1f)
 

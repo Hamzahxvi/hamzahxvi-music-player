@@ -197,16 +197,22 @@ object MotionTokens {
 
 /**
  * Tracks two coupled Animatable edges (leading & trailing) for a liquid stretching-and-settling
- * active tab pill indicator. Returns (startIndexFloat, endIndexFloat) where end >= start + 1.
+ * active tab pill indicator. Strictly clamps to [0, itemCount] and keeps width >= 1 slot even
+ * under rapid non-adjacent taps (LaunchedEffect cancels prior coroutines automatically).
  */
 @Composable
-fun rememberCoupledTabPillBounds(selectedIndex: Int): Pair<Float, Float> {
-    val startEdge = remember { Animatable(selectedIndex.toFloat()) }
-    val endEdge = remember { Animatable((selectedIndex + 1).toFloat()) }
+fun rememberCoupledTabPillBounds(
+    selectedIndex: Int,
+    itemCount: Int = 6,
+): Pair<Float, Float> {
+    val maxIdx = (itemCount - 1).coerceAtLeast(0)
+    val safeIndex = selectedIndex.coerceIn(0, maxIdx)
+    val startEdge = remember { Animatable(safeIndex.toFloat()) }
+    val endEdge = remember { Animatable((safeIndex + 1).toFloat()) }
 
-    LaunchedEffect(selectedIndex) {
-        val targetStart = selectedIndex.toFloat()
-        val targetEnd = (selectedIndex + 1).toFloat()
+    LaunchedEffect(safeIndex, itemCount) {
+        val targetStart = safeIndex.toFloat()
+        val targetEnd = (safeIndex + 1).toFloat()
         val movingRight = targetStart >= startEdge.value
 
         val leadSpec = liquidSpring<Float>(MotionTokens.TAB_LEAD_RESPONSE, bounce = 0f, visibilityThreshold = 0.001f)
@@ -226,8 +232,10 @@ fun rememberCoupledTabPillBounds(selectedIndex: Int): Pair<Float, Float> {
         }
     }
 
-    val left = minOf(startEdge.value, endEdge.value - 1f)
-    val right = maxOf(endEdge.value, left + 1f)
+    val rawStart = startEdge.value.coerceIn(0f, maxIdx.toFloat())
+    val rawEnd = endEdge.value.coerceIn(1f, itemCount.coerceAtLeast(1).toFloat())
+    val left = minOf(rawStart, rawEnd - 1f).coerceIn(0f, maxIdx.toFloat())
+    val right = maxOf(rawEnd, left + 1f).coerceIn(left + 1f, itemCount.coerceAtLeast(1).toFloat())
     return left to right
 }
 
@@ -420,10 +428,13 @@ fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
         }
         .pointerInput(Unit) {
             while (true) {
-                awaitPointerEventScope {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    waitForUpOrCancellation()
+                try {
+                    awaitPointerEventScope {
+                        awaitFirstDown(requireUnconsumed = false)
+                        pressed = true
+                        waitForUpOrCancellation()
+                    }
+                } finally {
                     pressed = false
                 }
             }

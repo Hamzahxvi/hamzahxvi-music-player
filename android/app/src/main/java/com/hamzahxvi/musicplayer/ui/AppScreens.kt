@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -102,6 +103,7 @@ import com.hamzahxvi.musicplayer.model.LyricEntry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -357,7 +359,8 @@ fun HamzahxviApp(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .clipToBounds(),
                 ) {
             if (!hasAudioPermission && activeTab != BottomTab.SETTINGS && activeTab != BottomTab.DOWNLOAD) {
                 PermissionPrompt(onRequestPermission = onRequestPermission)
@@ -365,8 +368,8 @@ fun HamzahxviApp(
                 AnimatedContent(
                     targetState = activeTab,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 32 }) togetherWith
-                            fadeOut(tween(150))
+                        (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.985f)) togetherWith
+                            fadeOut(tween(140))
                     },
                     label = "tabTransition",
                 ) { currentTab ->
@@ -376,22 +379,6 @@ fun HamzahxviApp(
                             tracks = ui.tracks,
                             listeningLog = ui.listeningLog,
                             currentTrackKey = ui.currentTrackKey,
-                            availableUpdate = ui.availableUpdate,
-                            updateDownloadProgress = ui.updateDownloadProgress,
-                            onInstallUpdate = {
-                                viewModel.downloadAndInstallUpdate { installIntent ->
-                                    try {
-                                        context.startActivity(installIntent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(
-                                            context,
-                                            "Allow installing unknown apps in Settings to finish updating.",
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                    }
-                                }
-                            },
-                            onDismissUpdate = viewModel::dismissUpdateBanner,
                             onPlayTrack = { track, queue -> viewModel.playTrack(track, queue) },
                         )
                     }
@@ -530,12 +517,28 @@ fun HamzahxviApp(
                             SettingsPane(
                                 currentThemeId = ui.themeId,
                                 showDockLabels = ui.showDockLabels,
+                                availableUpdate = ui.availableUpdate,
+                                updateDownloadProgress = ui.updateDownloadProgress,
                                 checkingUpdate = ui.checkingUpdate,
                                 updateStatusMessage = ui.updateStatusMessage,
                                 onSelectTheme = viewModel::setThemeId,
                                 onOpenSync = { showSyncInSettings = true },
                                 onToggleDockLabels = viewModel::setShowDockLabels,
                                 onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                                onInstallUpdate = {
+                                    viewModel.downloadAndInstallUpdate { installIntent ->
+                                        try {
+                                            context.startActivity(installIntent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(
+                                                context,
+                                                "Allow installing unknown apps in Settings to finish updating.",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onDismissUpdate = viewModel::dismissUpdateBanner,
                             )
                         }
                     }
@@ -612,7 +615,7 @@ fun HamzahxviApp(
                     .padding(5.dp),
             ) {
                 val itemWidth = maxWidth / dockItems.size
-                val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex)
+                val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex, dockItems.size)
                 val pillOffset = itemWidth * pillStart
                 val pillWidth = itemWidth * (pillEnd - pillStart).coerceAtLeast(1f)
 

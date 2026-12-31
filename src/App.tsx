@@ -182,9 +182,35 @@ export const App: React.FC = () => {
     loadGlassSettings()
   );
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<PendingUpdateInfo | null>(
+    null
+  );
   const [pendingUpdate, setPendingUpdate] = useState<PendingUpdateInfo | null>(
     null
   );
+
+  // Silent startup update check (populates Settings card + subtle Sidebar dot; never interrupts Home)
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      api
+        .checkWindowsUpdate()
+        .then((res) => {
+          if (active && res.updateAvailable && res.downloadUrl) {
+            setAvailableUpdate({
+              remoteVersion: res.remoteVersion,
+              currentVersion: res.currentVersion,
+              downloadUrl: res.downloadUrl,
+            });
+          }
+        })
+        .catch(() => {});
+    }, 3500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     applyTheme(themeId);
@@ -1173,7 +1199,7 @@ export const App: React.FC = () => {
       <WindowControlsPill />
 
       {/* Main 3-Column Floating Islands Workspace (uniform pt-9 so all top edges align pixel-for-pixel) */}
-      <div className="relative z-10 flex-1 flex pt-9 px-3 pb-3 gap-3 min-h-0 overflow-hidden">
+      <div className="relative z-10 flex-1 flex pt-9 px-3 pb-3 min-h-0 overflow-hidden">
         {/* Left Detached Floating Glass Sidebar (Show covers only <-> Open library) */}
         <Sidebar
           collapsed={sidebarCollapsed}
@@ -1186,6 +1212,7 @@ export const App: React.FC = () => {
           folderTree={folderTree}
           playlists={playlists}
           isScanning={isScanning}
+          hasUpdateAvailable={availableUpdate !== null}
           onAddMusicFolder={handleAddMusicFolder}
           onRemoveMusicFolder={handleRemoveMusicFolder}
           onOpenSettings={() => setSettingsModalOpen(true)}
@@ -1194,7 +1221,7 @@ export const App: React.FC = () => {
         />
 
         {/* Center Main Scrollable Canvas + Floating TopBar + Floating PlaybackBar */}
-        <main className="relative flex-1 flex flex-col min-w-0 min-h-0 rounded-[var(--glass-radius)] overflow-hidden">
+        <main className="relative flex-1 flex flex-col min-w-0 min-h-0 ml-3 rounded-[var(--glass-radius)] overflow-hidden">
           <TopBar
             title={viewHeader.title}
             subtitle={viewHeader.subtitle}
@@ -1388,39 +1415,54 @@ export const App: React.FC = () => {
             </AnimatePresence>
           </main>
 
-          {/* Right Detached Floating Glass Panel: Queue | Lyrics | Details (flush top & ends 12px above full-width dock) */}
-          {lyricsPanelOpen && (
-            <LyricsSidebar
-              activeTab={rightPanelTab}
-              onSelectTab={setRightPanelTab}
-              track={lyricsSidebarTrack}
-              isCurrentTrack={
-                lyricsSidebarTrack !== null &&
-                lyricsSidebarTrack.path === playback.currentPath
-              }
-              isPlaying={playback.isPlaying}
-              queueTracks={queueTracks}
-              queueSourceLabel={queueSourceLabel}
-              onPlayQueueTrack={(track) => {
-                const paths = queueTracks.map((t) => t.path);
-                lastQueueRef.current = paths;
-                api
-                  .playTrack(track.path, paths)
-                  .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
-              }}
-              onToggleFavourite={handleToggleFavourite}
-              onEditTrackDetails={handleEditTrackDetails}
-              onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
-              onOpenSideBySide={(track) =>
-                setLyricsStudio({
-                  trackPath: track.path,
-                  layout: "side-by-side",
-                })
-              }
-              onQuickFetchLyrics={handleQuickFetchLyrics}
-              onClose={() => setLyricsPanelOpen(false)}
-            />
-          )}
+          {/* Right Detached Floating Glass Panel: Queue | Lyrics | Details (animated width + slide + opacity) */}
+          <div
+            aria-hidden={!lyricsPanelOpen}
+            className={`shrink-0 h-[calc(100%-108px)] overflow-hidden transition-[width,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              lyricsPanelOpen
+                ? "w-[360px] opacity-100 ml-3"
+                : "w-0 opacity-0 ml-0 pointer-events-none"
+            }`}
+          >
+            <div
+              className={`w-[360px] h-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                lyricsPanelOpen
+                  ? "translate-x-0 opacity-100"
+                  : "translate-x-4 opacity-0"
+              }`}
+            >
+              <LyricsSidebar
+                activeTab={rightPanelTab}
+                onSelectTab={setRightPanelTab}
+                track={lyricsSidebarTrack}
+                isCurrentTrack={
+                  lyricsSidebarTrack !== null &&
+                  lyricsSidebarTrack.path === playback.currentPath
+                }
+                isPlaying={playback.isPlaying}
+                queueTracks={queueTracks}
+                queueSourceLabel={queueSourceLabel}
+                onPlayQueueTrack={(track) => {
+                  const paths = queueTracks.map((t) => t.path);
+                  lastQueueRef.current = paths;
+                  api
+                    .playTrack(track.path, paths)
+                    .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
+                }}
+                onToggleFavourite={handleToggleFavourite}
+                onEditTrackDetails={handleEditTrackDetails}
+                onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
+                onOpenSideBySide={(track) =>
+                  setLyricsStudio({
+                    trackPath: track.path,
+                    layout: "side-by-side",
+                  })
+                }
+                onQuickFetchLyrics={handleQuickFetchLyrics}
+                onClose={() => setLyricsPanelOpen(false)}
+              />
+            </div>
+          </div>
       </div>
 
       {/* Full-Width Floating Frosted Bottom Playback Capsule (below both sidebars; center scroll glides behind it) */}
@@ -1474,16 +1516,25 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Settings Modal (Appearance/Liquid Glass, Sync with another device, Check for Updates) */}
+      {/* Settings Modal (Appearance/Liquid Glass, Sync with another device, App Update Card) */}
       <AnimatePresence>
         {settingsModalOpen && (
           <SettingsModal
             themeId={themeId}
             glassSettings={glassSettings}
+            availableUpdate={availableUpdate}
             onSelectTheme={setThemeId}
             onUpdateGlassSettings={setGlassSettings}
             onOpenSync={() => setSyncModalOpen(true)}
-            onUpdateFound={(info) => setPendingUpdate(info)}
+            onUpdateFound={(info) => {
+              setAvailableUpdate(info);
+              setPendingUpdate(info);
+            }}
+            onInstallAvailableUpdate={(info) => {
+              setSettingsModalOpen(false);
+              setPendingUpdate(info);
+            }}
+            onDismissAvailableUpdate={() => setAvailableUpdate(null)}
             onClose={() => setSettingsModalOpen(false)}
           />
         )}

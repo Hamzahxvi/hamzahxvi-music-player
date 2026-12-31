@@ -1,5 +1,7 @@
 package com.hamzahxvi.musicplayer.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,23 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +35,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -109,59 +106,63 @@ fun DownloaderScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Engine status card
+        // Editorial Screen Header
         item {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Song Downloader",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                )
+                Text(
+                    text = when {
+                        engineState.initializing -> "Preparing downloader…"
+                        engineState.ready -> "Saves to ${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}"
+                        else -> engineState.error ?: "Downloader unavailable"
+                    },
+                    color = if (engineState.ready) Color.White.copy(alpha = 0.56f) else AppColors.Rose400,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+
+        // Tier-1 Translucent Glass Input Well
+        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AppColors.Slate900)
-                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp))
+                    .restingGlassCard(cornerRadius = 22.dp)
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Song Downloader",
-                        color = AppColors.Slate100,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = when {
-                            engineState.initializing -> "Preparing downloader..."
-                            engineState.ready -> "Saves to ${Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER}"
-                            else -> engineState.error ?: "Downloader unavailable"
-                        },
-                        color = if (engineState.ready) AppColors.Teal400 else AppColors.Slate400,
-                        fontSize = 11.sp,
-                    )
-                }
-
-                // Song Name or URL input
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     placeholder = {
                         Text(
-                            "Type a song name (e.g. Never Ending Kalafina) or paste link...",
-                            color = AppColors.Slate500,
-                            fontSize = 12.sp,
+                            "Type a song name or paste a link…",
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 13.sp,
                         )
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate800,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                        focusedContainerColor = AppColors.Slate950,
-                        unfocusedContainerColor = AppColors.Slate950,
+                        focusedBorderColor = Color.White.copy(alpha = 0.36f),
+                        unfocusedBorderColor = GlassColors.SubtleBorder,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = GlassColors.FieldFill,
+                        unfocusedContainerColor = GlassColors.FieldFill,
+                        cursorColor = Color.White,
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(16.dp),
                     minLines = 1,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
@@ -172,65 +173,73 @@ fun DownloaderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { avoidMvLiveCover = !avoidMvLiveCover },
                 ) {
                     Checkbox(
                         checked = avoidMvLiveCover,
                         onCheckedChange = { avoidMvLiveCover = it },
                         colors = CheckboxDefaults.colors(
-                            checkedColor = AppColors.Teal500,
-                            checkmarkColor = AppColors.Slate950,
+                            checkedColor = Color.White,
+                            checkmarkColor = Color(0xFF0A0B0E),
+                            uncheckedColor = Color.White.copy(alpha = 0.45f),
                         ),
                     )
                     Text(
                         text = "Avoid MV, Concert & Cover",
-                        color = AppColors.Slate300,
-                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.80f),
+                        fontSize = 12.5.sp,
                     )
                 }
 
                 val trimmed = inputText.trim()
                 val looksLikeUrl = trimmed.startsWith("http://", ignoreCase = true) ||
                     trimmed.startsWith("https://", ignoreCase = true)
+                val canSubmit = engineState.ready && trimmed.isNotEmpty() && !ui.songSearching
 
-                Button(
-                    onClick = {
-                        if (looksLikeUrl) {
-                            val lines = trimmed.lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
-                            lines.forEach { link ->
-                                viewModel.startMp3Download(link, link, true)
+                // White Primary Capsule Action
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .pressScale()
+                        .clip(CircleShape)
+                        .background(if (canSubmit) Color.White else Color.White.copy(alpha = 0.16f))
+                        .clickable(enabled = canSubmit) {
+                            if (looksLikeUrl) {
+                                val lines = trimmed.lines().map { it.trim() }.filter { it.startsWith("http") }.distinct()
+                                lines.forEach { link ->
+                                    viewModel.startMp3Download(link, link, true)
+                                }
+                                inputText = ""
+                            } else {
+                                viewModel.searchSongsForDownload(trimmed, avoidMvLiveCover)
                             }
-                            inputText = ""
-                        } else {
-                            viewModel.searchSongsForDownload(trimmed, avoidMvLiveCover)
-                        }
-                    },
-                    enabled = engineState.ready && trimmed.isNotEmpty() && !ui.songSearching,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.Teal500,
-                        contentColor = AppColors.Slate950,
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val fg = if (canSubmit) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.45f)
                     if (ui.songSearching) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = AppColors.Slate950,
+                            color = fg,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Searching clean audio...", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Searching clean audio…", color = fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     } else {
                         Icon(
                             imageVector = if (looksLikeUrl) Icons.Default.Download else Icons.Default.Search,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            tint = fg,
+                            modifier = Modifier.size(17.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (looksLikeUrl) "Download Song" else "Find & Download Song",
-                            fontWeight = FontWeight.SemiBold,
+                            color = fg,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                         )
                     }
@@ -246,23 +255,31 @@ fun DownloaderScreen(
             }
         }
 
-        // Active & Recent Download Queue
+        // Active Download Queue
         if (ui.downloadJobs.isNotEmpty()) {
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "DOWNLOAD QUEUE (${ui.downloadJobs.size})",
-                        color = AppColors.Slate400,
+                        color = Color.White.copy(alpha = 0.50f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
+                        letterSpacing = 1.2.sp,
                     )
-                    TextButton(onClick = viewModel::clearFinishedDownloads) {
-                        Text("Clear finished", color = AppColors.Teal400, fontSize = 11.sp)
+                    Box(
+                        modifier = Modifier
+                            .pressScale()
+                            .frostedPill(active = false)
+                            .clickable { viewModel.clearFinishedDownloads() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text("Clear finished", color = Color.White.copy(alpha = 0.80f), fontSize = 11.sp)
                     }
                 }
             }
@@ -276,11 +293,11 @@ fun DownloaderScreen(
         item {
             Text(
                 text = "DOWNLOADED SONGS (${downloadedTracks.size})",
-                color = AppColors.Slate400,
+                color = Color.White.copy(alpha = 0.50f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(top = 4.dp),
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
             )
         }
 
@@ -289,15 +306,13 @@ fun DownloaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(AppColors.Slate900.copy(alpha = 0.6f))
-                        .border(1.dp, AppColors.Slate800, RoundedCornerShape(10.dp))
+                        .restingGlassCard(cornerRadius = 18.dp)
                         .padding(18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Songs you download appear here automatically and can be moved to any folder.",
-                        color = AppColors.Slate500,
+                        color = Color.White.copy(alpha = 0.52f),
                         fontSize = 12.sp,
                     )
                 }
@@ -317,54 +332,58 @@ fun DownloaderScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(16.dp)) }
+        // Generous bottom clearance so content glides smoothly behind the blurred Mini Player & Bottom Dock
+        item { Spacer(modifier = Modifier.height(168.dp)) }
     }
 
-    // Confirmation Dialog when searching by Song Name
+    // Confirmation Dialog when searching by Song Name (Clear Liquid Glass Tier 2)
     val searchRes = ui.songSearchResult
     if (searchRes != null && searchRes.candidates.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = viewModel::dismissSongSearchResult,
-            containerColor = AppColors.Slate900,
+            modifier = Modifier.frostedGlass(
+                cornerRadius = 26.dp,
+                fillColor = GlassColors.ModalFill,
+                elevated = true,
+            ),
+            containerColor = Color.Transparent,
             title = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Select Song to Download",
-                        color = AppColors.Slate100,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
                     )
                     if (searchRes.filteredOutCount > 0) {
                         Text(
                             text = "Filtered out ${searchRes.filteredOutCount} MV / Concert / Cover results",
-                            color = AppColors.Teal400,
-                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.58f),
+                            fontSize = 11.5.sp,
                         )
                     }
                 }
             },
             text = {
                 LazyColumn(
-                    modifier = Modifier.height(300.dp),
+                    modifier = Modifier.height(320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(searchRes.candidates.take(6), key = { it.id }) { cand ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(AppColors.Slate950)
-                                .border(
-                                    1.dp,
-                                    if (cand.isOfficialTopic) AppColors.Teal500.copy(alpha = 0.5f) else AppColors.Slate800,
-                                    RoundedCornerShape(10.dp),
+                                .restingGlassCard(
+                                    cornerRadius = 16.dp,
+                                    fillColor = if (cand.isOfficialTopic) GlassColors.ActivePillFill else GlassColors.FieldFill,
                                 )
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = cand.title,
-                                color = AppColors.Slate100,
+                                color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
@@ -376,7 +395,7 @@ fun DownloaderScreen(
                             ) {
                                 Text(
                                     text = cand.channel,
-                                    color = AppColors.Slate400,
+                                    color = Color.White.copy(alpha = 0.60f),
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -385,48 +404,54 @@ fun DownloaderScreen(
                                 if (cand.durationSecs > 0) {
                                     Text(
                                         text = formatDuration(cand.durationSecs * 1000L),
-                                        color = AppColors.Slate500,
+                                        color = Color.White.copy(alpha = 0.45f),
                                         fontSize = 11.sp,
                                     )
                                 }
                                 if (cand.isOfficialTopic) {
-                                    Text(
-                                        text = "OFFICIAL AUDIO",
-                                        color = AppColors.Teal300,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .frostedCapsule(fillColor = GlassColors.ActivePillFill, borderColor = GlassColors.SubtleBorder)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = "OFFICIAL",
+                                            color = Color.White,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp,
+                                        )
+                                    }
                                 }
                             }
 
-                            // Download Song button
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(AppColors.Teal500)
+                                    .height(36.dp)
+                                    .pressScale()
+                                    .clip(CircleShape)
+                                    .background(Color.White)
                                     .clickable {
                                         viewModel.startMp3Download(cand.url, cand.title, true)
                                         viewModel.dismissSongSearchResult()
                                         inputText = ""
-                                    }
-                                    .padding(vertical = 8.dp),
+                                    },
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Download,
                                     contentDescription = "Download Song",
-                                    tint = Color(0xFF0A0C10),
+                                    tint = Color(0xFF0A0B0E),
                                     modifier = Modifier.size(14.dp),
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Download Song",
-                                    color = Color(0xFF0A0C10),
+                                    color = Color(0xFF0A0B0E),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    style = androidx.compose.ui.text.TextStyle(shadow = null),
                                 )
                             }
                         }
@@ -435,30 +460,47 @@ fun DownloaderScreen(
             },
             confirmButton = {
                 TextButton(onClick = viewModel::dismissSongSearchResult) {
-                    Text("Cancel", color = AppColors.Slate400)
+                    Text("Cancel", color = Color.White.copy(alpha = 0.72f))
                 }
             },
         )
     }
 
-    // Move to new folder dialog
+    // Move to new folder dialog (Clear Liquid Glass Tier 2)
     val movingTrack = customFolderMoveTrack
     if (movingTrack != null) {
         AlertDialog(
             onDismissRequest = { customFolderMoveTrack = null },
-            containerColor = AppColors.Slate900,
-            title = { Text("Move to New Folder", color = AppColors.Slate100, fontSize = 16.sp) },
+            modifier = Modifier.frostedGlass(
+                cornerRadius = 24.dp,
+                fillColor = GlassColors.ModalFill,
+                elevated = true,
+            ),
+            containerColor = Color.Transparent,
+            title = {
+                Text(
+                    text = "Move to New Folder",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
                 OutlinedTextField(
                     value = customFolderName,
                     onValueChange = { customFolderName = it },
-                    placeholder = { Text("Folder name (e.g. Japanese)", color = AppColors.Slate500) },
+                    placeholder = { Text("Folder name (e.g. Japanese)", color = Color.White.copy(alpha = 0.42f)) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate700,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
+                        focusedBorderColor = Color.White.copy(alpha = 0.36f),
+                        unfocusedBorderColor = GlassColors.SubtleBorder,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = GlassColors.FieldFill,
+                        unfocusedContainerColor = GlassColors.FieldFill,
+                        cursorColor = Color.White,
                     ),
                 )
             },
@@ -471,12 +513,12 @@ fun DownloaderScreen(
                         }
                     },
                 ) {
-                    Text("Move", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+                    Text("Move", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { customFolderMoveTrack = null }) {
-                    Text("Cancel", color = AppColors.Slate400)
+                    Text("Cancel", color = Color.White.copy(alpha = 0.65f))
                 }
             },
         )
@@ -485,14 +527,18 @@ fun DownloaderScreen(
 
 @Composable
 private fun DownloadJobCard(job: AndroidDownloadJob) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = job.progress.coerceIn(0f, 1f),
+        animationSpec = tween(220),
+        label = "dlProgress",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AppColors.Slate900)
-            .border(1.dp, AppColors.Slate800, RoundedCornerShape(10.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .restingGlassCard(cornerRadius = 18.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -501,9 +547,9 @@ private fun DownloadJobCard(job: AndroidDownloadJob) {
         ) {
             Text(
                 text = job.title,
-                color = AppColors.Slate100,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -513,7 +559,7 @@ private fun DownloadJobCard(job: AndroidDownloadJob) {
                 DownloadStatus.COMPLETED -> Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = AppColors.Teal400,
+                    tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
 
@@ -525,30 +571,30 @@ private fun DownloadJobCard(job: AndroidDownloadJob) {
                 )
 
                 else -> Text(
-                    text = "${(job.progress * 100).toInt()}%",
-                    color = AppColors.Teal400,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "${(animatedProgress * 100).toInt()}%",
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
 
         if (job.status == DownloadStatus.DOWNLOADING || job.status == DownloadStatus.CONVERTING) {
             LinearProgressIndicator(
-                progress = { job.progress.coerceIn(0f, 1f) },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = AppColors.Teal400,
-                trackColor = AppColors.Slate800,
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.14f),
             )
         }
 
         Text(
             text = job.error ?: job.detail,
-            color = if (job.status == DownloadStatus.FAILED) AppColors.Rose400 else AppColors.Slate400,
-            fontSize = 11.sp,
+            color = if (job.status == DownloadStatus.FAILED) AppColors.Rose400 else Color.White.copy(alpha = 0.56f),
+            fontSize = 11.5.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -568,59 +614,59 @@ private fun DownloadedTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AppColors.Slate900)
-            .border(1.dp, AppColors.Slate800, RoundedCornerShape(10.dp))
+            .pressScale()
+            .restingGlassCard(cornerRadius = 18.dp)
             .clickable(onClick = onPlay)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArtBox(contentUri = track.contentUri, size = 40.dp, cornerRadius = 6.dp, maxDecodePx = 128)
-        Spacer(modifier = Modifier.width(10.dp))
+        AlbumArtBox(contentUri = track.contentUri, size = 44.dp, cornerRadius = 10.dp, maxDecodePx = 128)
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                color = AppColors.Slate100,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                color = AppColors.Slate400,
-                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.56f),
+                fontSize = 11.5.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
         Box {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AppColors.Slate800)
+                    .pressScale()
+                    .frostedPill(active = false)
                     .clickable { menuExpanded = true }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
                     contentDescription = "Move to folder",
-                    tint = AppColors.Teal400,
+                    tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(14.dp),
                 )
-                Text("Move", color = AppColors.Slate200, fontSize = 11.sp)
+                Text("Move", color = Color.White.copy(alpha = 0.90f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
             }
 
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = AppColors.Slate900,
+                containerColor = GlassColors.ModalFill,
             ) {
                 for (folder in otherFolders) {
                     DropdownMenuItem(
-                        text = { Text(folder, color = AppColors.Slate100, fontSize = 13.sp) },
+                        text = { Text(folder, color = Color.White, fontSize = 13.sp) },
                         onClick = {
                             menuExpanded = false
                             onMoveToFolder(folder)
@@ -628,7 +674,7 @@ private fun DownloadedTrackRow(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("+ New Folder...", color = AppColors.Teal400, fontSize = 13.sp) },
+                    text = { Text("+ New Folder…", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
                     onClick = {
                         menuExpanded = false
                         onMoveToNewFolder()

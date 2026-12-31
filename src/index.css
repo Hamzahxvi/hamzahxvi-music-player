@@ -392,3 +392,12 @@ input[type="range"].player-slider:hover::-webkit-slider-thumb {
 .eq-bar-3 {
   animation: eq-bar-3 0.95s ease-in-out infinite;
 }
+
+.sidebar-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
+}

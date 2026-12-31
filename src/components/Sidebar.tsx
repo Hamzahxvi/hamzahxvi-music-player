@@ -47,6 +47,7 @@ interface SidebarProps {
   folderTree: FolderTreeNode[];
   playlists: Playlist[];
   isScanning: boolean;
+  hasUpdateAvailable?: boolean;
   onAddMusicFolder: () => void;
   onRemoveMusicFolder: (path: string) => Promise<void>;
   onOpenSettings: () => void;
@@ -65,18 +66,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
   folderTree,
   playlists,
   isScanning,
+  hasUpdateAvailable = false,
   onAddMusicFolder,
   onRemoveMusicFolder,
   onOpenSettings,
   onCreatePlaylist,
   onReorderPlaylists,
 }) => {
+  const asideRef = useRef<HTMLElement>(null);
   const scrollNavRef = useRef<HTMLDivElement>(null);
   const folderPopoverRef = useRef<HTMLDivElement>(null);
+  const portalFolderPopoverRef = useRef<HTMLDivElement>(null);
+  const collapsedFolderBtnRef = useRef<HTMLButtonElement>(null);
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
+  const [collapsedPopoverPos, setCollapsedPopoverPos] = useState<{
+    left: number;
+    bottom: number;
+  } | null>(null);
   const [confirmRemoveFolder, setConfirmRemoveFolder] =
     useState<FolderTreeNode | null>(null);
   const [removingFolder, setRemovingFolder] = useState(false);
@@ -99,28 +108,53 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     setHoveredTip(null);
+    setFolderDrawerOpen(false);
   }, [collapsed]);
 
   useEffect(() => {
     if (!folderDrawerOpen) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (
-        folderPopoverRef.current &&
-        !folderPopoverRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      const inAnchor = folderPopoverRef.current?.contains(target) ?? false;
+      const inPortal = portalFolderPopoverRef.current?.contains(target) ?? false;
+      if (!inAnchor && !inPortal) {
         setFolderDrawerOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setFolderDrawerOpen(false);
     };
+    const onResize = () => setFolderDrawerOpen(false);
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
     };
   }, [folderDrawerOpen]);
+
+  const toggleCollapsedFolderDrawer = () => {
+    setFolderDrawerOpen((open) => {
+      const next = !open;
+      if (next && collapsedFolderBtnRef.current) {
+        const btnRect = collapsedFolderBtnRef.current.getBoundingClientRect();
+        const railRight = asideRef.current?.getBoundingClientRect().right ?? btnRect.right;
+        const estimatedHeight = 290;
+        const rawBottom = window.innerHeight - btnRect.bottom;
+        const clampedBottom = Math.max(
+          16,
+          Math.min(rawBottom, window.innerHeight - estimatedHeight - 16)
+        );
+        setCollapsedPopoverPos({
+          left: Math.round(railRight + 12),
+          bottom: Math.round(clampedBottom),
+        });
+      }
+      return next;
+    });
+  };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,137 +179,164 @@ export const Sidebar: React.FC<SidebarProps> = ({
         : "text-slate-400 hover:bg-white/[0.08] hover:text-white"
     }`;
 
-  const renderFolderPopover = () => (
+  const folderPopoverBody = (
+    <>
+      <div className="px-2 py-1.5 flex items-center justify-between border-b border-white/10 mb-1.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Folders
+        </span>
+        <button
+          type="button"
+          onClick={() => setFolderDrawerOpen(false)}
+          className="p-0.5 rounded text-slate-500 hover:text-white cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {downloadFolder && (
+        <div className="flex items-center gap-1 mb-1">
+          <button
+            type="button"
+            onClick={() => {
+              onSelectView({ type: "folder", path: downloadFolder });
+              setFolderDrawerOpen(false);
+            }}
+            className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+              activeView.type === "folder" &&
+              normalizePath(activeView.path) === normalizePath(downloadFolder)
+                ? "bg-white/[0.14] text-white font-medium"
+                : "hover:bg-white/[0.07] text-slate-200"
+            }`}
+            title={downloadFolder}
+          >
+            <FolderOpen className="w-3.5 h-3.5 text-white shrink-0" />
+            <span className="truncate flex-1">Download Folder</span>
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              {downloadedCount}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              api.openFolderInExplorer(downloadFolder).catch(console.error);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+            title="Open Download Folder in Explorer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {folderTree.length > 0 && (
+        <div className="max-h-40 overflow-y-auto space-y-0.5 py-1 border-t border-white/10">
+          {folderTree.map((node) => {
+            const isActive =
+              activeView.type === "folder" &&
+              normalizePath(activeView.path) === normalizePath(node.fullPath);
+            return (
+              <div key={node.fullPath} className="group flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectView({ type: "folder", path: node.fullPath });
+                    setFolderDrawerOpen(false);
+                  }}
+                  className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                    isActive
+                      ? "bg-white/[0.14] text-white font-medium"
+                      : "hover:bg-white/[0.07] text-slate-300"
+                  }`}
+                  title={node.fullPath}
+                >
+                  <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate flex-1">{node.name}</span>
+                  <span className="text-[11px] text-slate-500 tabular-nums">
+                    {node.trackCount}
+                  </span>
+                </button>
+                {node.isRoot && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFolderDrawerOpen(false);
+                      setConfirmRemoveFolder(node);
+                    }}
+                    className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                    title={`Remove "${node.name}"`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="pt-1.5 mt-1 border-t border-white/10">
+        <button
+          type="button"
+          disabled={isScanning}
+          onClick={() => {
+            setFolderDrawerOpen(false);
+            onAddMusicFolder();
+          }}
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-white text-black hover:bg-white/90 transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          <FolderPlus className="w-3.5 h-3.5" />
+          <span>{isScanning ? "Scanning..." : "Add Music Folder"}</span>
+        </button>
+      </div>
+    </>
+  );
+
+  const renderInlineFolderPopover = () => (
     <AnimatePresence>
-      {folderDrawerOpen && (
+      {!collapsed && folderDrawerOpen && (
         <motion.div
           initial={{ opacity: 0, y: 8, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 6, scale: 0.96 }}
           transition={MOTION_BOUNCY}
-          className={`glass-popover absolute z-50 p-2 text-xs text-slate-200 ${
-            collapsed
-              ? "left-[70px] bottom-1 w-64"
-              : "left-2.5 right-2.5 bottom-full mb-2 w-auto"
-          }`}
+          className="glass-popover absolute z-50 p-2 text-xs text-slate-200 left-2.5 right-2.5 bottom-full mb-2 w-auto"
         >
-          <div className="px-2 py-1.5 flex items-center justify-between border-b border-white/10 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Folders
-            </span>
-            <button
-              type="button"
-              onClick={() => setFolderDrawerOpen(false)}
-              className="p-0.5 rounded text-slate-500 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {downloadFolder && (
-            <div className="flex items-center gap-1 mb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectView({ type: "folder", path: downloadFolder });
-                  setFolderDrawerOpen(false);
-                }}
-                className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                  activeView.type === "folder" &&
-                  normalizePath(activeView.path) === normalizePath(downloadFolder)
-                    ? "bg-white/[0.14] text-white font-medium"
-                    : "hover:bg-white/[0.07] text-slate-200"
-                }`}
-                title={downloadFolder}
-              >
-                <FolderOpen className="w-3.5 h-3.5 text-white shrink-0" />
-                <span className="truncate flex-1">Download Folder</span>
-                <span className="text-[11px] text-slate-400 tabular-nums">
-                  {downloadedCount}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  api.openFolderInExplorer(downloadFolder).catch(console.error);
-                }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-                title="Open Download Folder in Explorer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {folderTree.length > 0 && (
-            <div className="max-h-40 overflow-y-auto space-y-0.5 py-1 border-t border-white/10">
-              {folderTree.map((node) => {
-                const isActive =
-                  activeView.type === "folder" &&
-                  normalizePath(activeView.path) === normalizePath(node.fullPath);
-                return (
-                  <div key={node.fullPath} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectView({ type: "folder", path: node.fullPath });
-                        setFolderDrawerOpen(false);
-                      }}
-                      className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                        isActive
-                          ? "bg-white/[0.14] text-white font-medium"
-                          : "hover:bg-white/[0.07] text-slate-300"
-                      }`}
-                      title={node.fullPath}
-                    >
-                      <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate flex-1">{node.name}</span>
-                      <span className="text-[11px] text-slate-500 tabular-nums">
-                        {node.trackCount}
-                      </span>
-                    </button>
-                    {node.isRoot && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFolderDrawerOpen(false);
-                          setConfirmRemoveFolder(node);
-                        }}
-                        className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
-                        title={`Remove "${node.name}"`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="pt-1.5 mt-1 border-t border-white/10">
-            <button
-              type="button"
-              disabled={isScanning}
-              onClick={() => {
-                setFolderDrawerOpen(false);
-                onAddMusicFolder();
-              }}
-              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-white text-black hover:bg-white/90 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <FolderPlus className="w-3.5 h-3.5" />
-              <span>{isScanning ? "Scanning..." : "Add Music Folder"}</span>
-            </button>
-          </div>
+          {folderPopoverBody}
         </motion.div>
       )}
     </AnimatePresence>
   );
 
+  const renderPortaledCollapsedFolderPopover = () =>
+    createPortal(
+      <AnimatePresence>
+        {collapsed && folderDrawerOpen && collapsedPopoverPos && (
+          <motion.div
+            ref={portalFolderPopoverRef}
+            initial={{ opacity: 0, x: -6, scale: 0.97 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -6, scale: 0.97 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              left: collapsedPopoverPos.left,
+              bottom: collapsedPopoverPos.bottom,
+              maxHeight: "calc(100vh - 32px)",
+            }}
+            className="glass-popover fixed z-[120] w-64 p-2 text-xs text-slate-200 overflow-y-auto sidebar-scroll"
+          >
+            {folderPopoverBody}
+          </motion.div>
+        )}
+      </AnimatePresence>,
+      document.body
+    );
+
   const toggleTooltipText = collapsed ? "Open library" : "Show covers only";
 
   return (
     <motion.aside
+      ref={asideRef}
       initial={false}
       animate={{ width: collapsed ? 74 : 256 }}
       transition={MOTION_SMOOTH}
@@ -328,7 +389,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Scrollable Primary Nav: Home -> All Songs -> Favourite -> Playlists */}
       <div
         ref={scrollNavRef}
-        className={`flex-1 overflow-y-auto overflow-x-hidden pb-3 ${
+        className={`flex-1 overflow-y-auto overflow-x-hidden sidebar-scroll pb-3 ${
           collapsed ? "px-2 flex flex-col items-center gap-1.5" : "px-2.5 space-y-5"
         }`}
       >
@@ -668,13 +729,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             : "p-2.5 space-y-1"
         }`}
       >
-        {renderFolderPopover()}
+        {renderInlineFolderPopover()}
+        {renderPortaledCollapsedFolderPopover()}
 
         {collapsed ? (
           <>
             <button
+              ref={collapsedFolderBtnRef}
               type="button"
-              onClick={() => setFolderDrawerOpen((v) => !v)}
+              onClick={toggleCollapsedFolderDrawer}
               onMouseEnter={(e) =>
                 showRightTooltip(e.currentTarget, "Download Folder")
               }
@@ -708,12 +771,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              onMouseEnter={(e) => showRightTooltip(e.currentTarget, "Settings")}
+              onMouseEnter={(e) =>
+                showRightTooltip(
+                  e.currentTarget,
+                  hasUpdateAvailable ? "Settings (Update available)" : "Settings"
+                )
+              }
               onMouseLeave={() => setHoveredTip(null)}
-              className={railIconBtnClass(false)}
+              className={`relative ${railIconBtnClass(false)}`}
               aria-label="Settings"
             >
               <Settings className="w-4 h-4" />
+              {hasUpdateAvailable && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.75)]" />
+              )}
             </button>
           </>
         ) : (
@@ -767,6 +838,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <Settings className="w-4 h-4 shrink-0 text-slate-400" />
               <span className="flex-1 text-left truncate">Settings</span>
+              {hasUpdateAvailable && (
+                <span className="w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.75)] shrink-0" />
+              )}
             </motion.button>
           </>
         )}

@@ -336,10 +336,6 @@ fun HomeOverviewPane(
     tracks: List<Track>,
     listeningLog: List<ListeningEntry>,
     currentTrackKey: String?,
-    availableUpdate: AppUpdateInfo?,
-    updateDownloadProgress: Float?,
-    onInstallUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -455,16 +451,6 @@ fun HomeOverviewPane(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
-
-        // In-App Update Notification Banner
-        if (availableUpdate != null) {
-            UpdateNotificationBanner(
-                update = availableUpdate,
-                progress = updateDownloadProgress,
-                onUpdateClick = onInstallUpdate,
-                onDismiss = onDismissUpdate,
-            )
         }
 
         // Listening Recap Section Title
@@ -868,15 +854,20 @@ fun HomeOverviewPane(
         Spacer(modifier = Modifier.height(168.dp))
     }
 
-    // Share Recap Visual Preview Picker & WhatsApp Dialog
+    // Share Recap Visual Preview Picker & WhatsApp Dialog (Clear Liquid Glass Tier 2)
     if (showShareSheet) {
         AlertDialog(
             onDismissRequest = { if (!sharingBusy) showShareSheet = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            containerColor = AppColors.Slate900,
+                .padding(horizontal = 16.dp)
+                .frostedGlass(
+                    cornerRadius = 26.dp,
+                    fillColor = GlassColors.ModalFill,
+                    elevated = true,
+                ),
+            containerColor = Color.Transparent,
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -885,16 +876,25 @@ fun HomeOverviewPane(
                 ) {
                     Text(
                         text = "Share Listening Recap",
-                        color = AppColors.Slate100,
-                        fontSize = 17.sp,
+                        color = Color.White,
+                        fontSize = 18.sp,
                         fontFamily = EditorialSerif,
                         fontWeight = FontWeight.Bold,
                     )
-                    IconButton(
-                        onClick = { if (!sharingBusy) showShareSheet = false },
-                        modifier = Modifier.size(30.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .pressScale()
+                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                            .clickable(enabled = !sharingBusy) { showShareSheet = false },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.Slate400)
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             },
@@ -903,19 +903,23 @@ fun HomeOverviewPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // 3 Selectable Recap Card Frosted Pills
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .frostedCapsule(fillColor = GlassColors.FieldFill, borderColor = GlassColors.SubtleBorder)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         RecapCardKind.entries.forEach { kind ->
                             val selected = selectedRecapCard == kind
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .pressScale()
                                     .frostedPill(active = selected)
                                     .clickable { selectedRecapCard = kind }
                                     .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -923,7 +927,7 @@ fun HomeOverviewPane(
                             ) {
                                 Text(
                                     text = kind.label,
-                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -938,9 +942,7 @@ fun HomeOverviewPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 240.dp, max = 380.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AppColors.Slate950)
-                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp)),
+                            .restingGlassCard(cornerRadius = 18.dp, fillColor = GlassColors.FieldFill),
                         contentAlignment = Alignment.Center,
                     ) {
                         val bmp = previewBitmap
@@ -948,7 +950,7 @@ fun HomeOverviewPane(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(28.dp),
                                 strokeWidth = 2.5.dp,
-                                color = AppColors.Teal400,
+                                color = Color.White,
                             )
                         } else if (bmp != null) {
                             Image(
@@ -958,47 +960,64 @@ fun HomeOverviewPane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 370.dp)
-                                    .padding(6.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(14.dp)),
                             )
                             if (previewRendering) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
                                     strokeWidth = 2.dp,
-                                    color = AppColors.Teal400,
+                                    color = Color.White,
                                 )
                             }
                         }
                     }
 
-                    Button(
-                        onClick = { triggerShare(preferWhatsApp = true) },
-                        enabled = !sharingBusy && !previewRendering,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF25D366),
-                            contentColor = Color(0xFF0A140D),
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    // Primary White Capsule Action
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .pressScale()
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(enabled = !sharingBusy && !previewRendering) {
+                                triggerShare(preferWhatsApp = true)
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = null,
+                            tint = Color(0xFF0A0B0E),
+                            modifier = Modifier.size(16.dp),
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (sharingBusy) "Sharing…" else "Share to WhatsApp",
+                            color = Color(0xFF0A0B0E),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                         )
                     }
-                    OutlinedButton(
-                        onClick = { triggerShare(preferWhatsApp = false) },
-                        enabled = !sharingBusy && !previewRendering,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
+
+                    // Secondary Frosted Capsule Action
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .pressScale()
+                            .frostedPill(active = false)
+                            .clickable(enabled = !sharingBusy && !previewRendering) {
+                                triggerShare(preferWhatsApp = false)
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "Share to Other Apps",
-                            color = AppColors.Teal300,
-                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -1203,11 +1222,13 @@ fun UpdateNotificationBanner(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AppColors.AnalyticsSurface)
-            .border(1.dp, AppColors.Teal500.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .frostedGlass(
+                cornerRadius = 22.dp,
+                fillColor = GlassColors.ElevatedFill,
+                elevated = true,
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1216,64 +1237,90 @@ fun UpdateNotificationBanner(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                Icon(
-                    imageVector = Icons.Default.SystemUpdate,
-                    contentDescription = null,
-                    tint = AppColors.Teal400,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Update Available · v${update.versionName}",
-                        color = AppColors.Slate100,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Current: v${BuildConfig.VERSION_NAME} · Tap to download & install",
-                        color = AppColors.Slate400,
-                        fontSize = 11.sp,
+                        text = "Current: v${BuildConfig.VERSION_NAME} · Ready to install",
+                        color = Color.White.copy(alpha = 0.58f),
+                        fontSize = 11.5.sp,
                     )
                 }
             }
             if (progress == null) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .pressScale()
+                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss",
-                        tint = AppColors.Slate500,
-                        modifier = Modifier.size(16.dp),
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
         }
 
         if (progress != null) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                color = AppColors.Teal400,
-                trackColor = AppColors.Slate800,
-            )
-            Text(
-                text = "Downloading update… ${(progress * 100).roundToInt()}%",
-                color = AppColors.Slate400,
-                fontSize = 11.sp,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                )
+                Text(
+                    text = "Downloading update… ${(progress * 100).roundToInt()}%",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.5.sp,
+                )
+            }
         } else {
-            Button(
-                onClick = onUpdateClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Teal500,
-                    contentColor = if (AppColors.IsLight) Color(0xFFFAF9F6) else AppColors.Slate950,
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .pressScale()
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { onUpdateClick() },
+                contentAlignment = Alignment.Center,
             ) {
-                Text("Update Now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "Update Now",
+                    color = Color(0xFF0A0B0E),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
@@ -1283,12 +1330,16 @@ fun UpdateNotificationBanner(
 fun SettingsPane(
     currentThemeId: String,
     showDockLabels: Boolean,
+    availableUpdate: AppUpdateInfo? = null,
+    updateDownloadProgress: Float? = null,
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
     onSelectTheme: (String) -> Unit,
     onOpenSync: () -> Unit,
     onToggleDockLabels: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -1296,7 +1347,7 @@ fun SettingsPane(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             text = "Settings",
@@ -1307,199 +1358,265 @@ fun SettingsPane(
             letterSpacing = (-0.5).sp,
         )
 
-        // 1. Theme / Appearance Selector (synced theme IDs with Windows)
-        Text(
-            text = "Theme",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
-        )
+        // Relocated App Update Glass Card (top of Settings — never clutters Home)
+        if (availableUpdate != null) {
+            UpdateNotificationBanner(
+                update = availableUpdate,
+                progress = updateDownloadProgress,
+                onUpdateClick = onInstallUpdate,
+                onDismiss = onDismissUpdate,
+            )
+        }
+
+        // Section 1: Appearance (Tier 1 borderless glass group)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            APP_THEME_OPTIONS.chunked(2).forEach { rowThemes ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowThemes.forEach { option ->
-                        val selected = option.id == currentThemeId
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .frostedGlass(
-                                    cornerRadius = 18.dp,
-                                    fillColor = if (selected) GlassColors.ActivePillFill else GlassColors.CardFill,
-                                    borderColor = if (selected) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
-                                )
-                                .clickable { onSelectTheme(option.id) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
+            Text(
+                text = "APPEARANCE",
+                color = Color.White.copy(alpha = 0.50f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .restingGlassCard(cornerRadius = 22.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                APP_THEME_OPTIONS.chunked(2).forEach { rowThemes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowThemes.forEach { option ->
+                            val selected = option.id == currentThemeId
+                            Row(
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(option.accentColor)
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                            )
-                            Text(
-                                text = option.name,
+                                    .weight(1f)
+                                    .pressScale()
+                                    .frostedGlass(
+                                        cornerRadius = 16.dp,
+                                        fillColor = if (selected) GlassColors.ActivePillFill else GlassColors.FieldFill,
+                                        borderColor = if (selected) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
+                                    )
+                                    .clickable { onSelectTheme(option.id) }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(option.accentColor)
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                )
+                                Text(
+                                    text = option.name,
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (rowThemes.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Hairline separator
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.06f)),
+                )
+
+                // Dock Labels Toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleDockLabels(!showDockLabels) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dock labels",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Show text labels under bottom dock icons",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = showDockLabels,
+                        onCheckedChange = onToggleDockLabels,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF0A0B0E),
+                            checkedTrackColor = Color.White,
+                            uncheckedThumbColor = Color(0xFFB5BECD),
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Section 2: Library & Sync
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "LIBRARY & SYNC",
+                color = Color.White.copy(alpha = 0.50f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .restingGlassCard(cornerRadius = 22.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressScale()
+                        .clickable { onOpenSync() }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sync with another device",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "LAN Wi-Fi pairing & library backup",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        // Section 3: Updates & About
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "UPDATES & ABOUT",
+                color = Color.White.copy(alpha = 0.50f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .restingGlassCard(cornerRadius = 22.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressScale()
+                        .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
                                 color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp),
                             )
                         }
                     }
-                    if (rowThemes.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME}",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                        )
                     }
-                }
-            }
-        }
-
-        // 2. Sync with another device
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
-                .clickable { onOpenSync() }
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Sync,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Sync with another device",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "LAN Wi-Fi pairing & library backup",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.45f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        // 3. Dock Labels Toggle Switch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
-                .clickable { onToggleDockLabels(!showDockLabels) }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Dock labels",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Show text labels under bottom dock icons",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                )
-            }
-            Switch(
-                checked = showDockLabels,
-                onCheckedChange = onToggleDockLabels,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF0A0B0E),
-                    checkedTrackColor = Color.White,
-                    uncheckedThumbColor = Color(0xFFB5BECD),
-                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
-                ),
-            )
-        }
-
-        // 4. Check for Updates
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
-                .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (checkingUpdate) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp),
-                    )
-                } else {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp),
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                if (!updateStatusMessage.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .height(0.5.dp)
+                            .background(Color.White.copy(alpha = 0.06f)),
+                    )
+                    Text(
+                        text = updateStatusMessage,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Version ${BuildConfig.VERSION_NAME}",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.45f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        if (!updateStatusMessage.isNullOrBlank()) {
-            Text(
-                text = updateStatusMessage,
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
         }
 
         Spacer(modifier = Modifier.height(168.dp))
