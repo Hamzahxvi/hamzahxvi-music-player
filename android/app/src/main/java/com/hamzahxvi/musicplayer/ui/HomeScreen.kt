@@ -1224,7 +1224,7 @@ fun UpdateNotificationBanner(
             .fillMaxWidth()
             .frostedGlass(
                 cornerRadius = 22.dp,
-                fillColor = GlassColors.ElevatedFill,
+                fillColor = GlassColors.SurfaceFill,
                 elevated = true,
             )
             .padding(16.dp),
