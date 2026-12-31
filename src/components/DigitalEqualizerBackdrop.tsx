@@ -71,9 +71,9 @@ export const DigitalEqualizerBackdrop: React.FC<DigitalEqualizerBackdropProps> =
         const segGap = 4;
         const step = segH + segGap;
 
-        // Subtle emerald-tinted ambient bars
-        const rgb = "30, 215, 96";
-        const baseAlpha = active ? 0.075 : 0.025;
+        // Subtle neutral monochrome ambient bars
+        const rgb = "230, 236, 248";
+        const baseAlpha = active ? 0.055 : 0.018;
 
         for (let i = 0; i < BAR_COUNT; i++) {
           const normX = i / (BAR_COUNT - 1);

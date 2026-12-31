@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   ArrowLeftRight,
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   Columns2,
   FileText,
   Languages,
@@ -21,6 +24,7 @@ import {
 
 import type { LyricEntry, TagUpdate, Track } from "../types/music";
 import { getCoverUrl } from "../lib/api";
+import { MOTION_APPEAR } from "../lib/motion";
 import { stripLrcTimestamps } from "../lib/syncedLyrics";
 
 export const LANGUAGE_PRESETS = [
@@ -35,6 +39,144 @@ export const LANGUAGE_PRESETS = [
   "Spanish",
   "French",
 ];
+
+const READ_FADE_MASK: React.CSSProperties = {
+  maskImage:
+    "linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%)",
+  WebkitMaskImage:
+    "linear-gradient(to bottom, transparent 0%, black 8%, black 90%, transparent 100%)",
+};
+
+interface FrostedSelectPillProps {
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  align?: "left" | "right";
+}
+
+const FrostedSelectPill: React.FC<FrostedSelectPillProps> = ({
+  value,
+  options,
+  onChange,
+  align = "left",
+}) => {
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; minWidth: number } | null>(
+    null
+  );
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = () => {
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = Math.max(rect.width, 152);
+    const estHeight = Math.min(options.length * 36 + 12, 260);
+    let left = align === "right" ? rect.right - menuWidth : rect.left;
+    left = Math.max(12, Math.min(left, window.innerWidth - menuWidth - 12));
+    let top = rect.bottom + 8;
+    if (top + estHeight > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - estHeight - 8);
+    }
+    setCoords({ top, left, minWidth: menuWidth });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        btnRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    const handleCloseOnViewport = () => setOpen(false);
+
+    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("resize", handleCloseOnViewport);
+    window.addEventListener("scroll", handleCloseOnViewport, true);
+    return () => {
+      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("resize", handleCloseOnViewport);
+      window.removeEventListener("scroll", handleCloseOnViewport, true);
+    };
+  }, [open, options.length, align]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/[0.14] border border-white/14 text-white transition-colors cursor-pointer"
+      >
+        <span>{value || "Select"}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-white/60 transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {createPortal(
+        <AnimatePresence>
+          {open && coords && (
+            <motion.div
+              ref={menuRef}
+              initial={{ opacity: 0, scale: 0.96, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -4 }}
+              transition={MOTION_APPEAR}
+              style={{
+                position: "fixed",
+                top: coords.top,
+                left: coords.left,
+                minWidth: coords.minWidth,
+              }}
+              className="z-[9999] p-1.5 rounded-2xl glass-popover border border-white/15 max-h-64 overflow-y-auto scrollbar-none"
+            >
+              {options.map((opt) => {
+                const isActive = opt === value;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt);
+                      setOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-white/[0.16] text-white font-semibold"
+                        : "text-white/75 hover:text-white hover:bg-white/[0.09]"
+                    }`}
+                  >
+                    <span className="truncate">{opt}</span>
+                    {isActive && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+    </>
+  );
+};
 
 interface LyricsStudioProps {
   track: Track;
@@ -104,6 +246,14 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
     type: "success" | "error";
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !addingLang) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, addingLang]);
 
   // Sync with track changes
   useEffect(() => {
@@ -226,40 +376,65 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
   const availablePresets = LANGUAGE_PRESETS.filter(
     (p) => !existingLangs.has(p.toLowerCase())
   );
+  const entryLanguages = entries.map((e) => e.language);
 
   return (
-    <div className="fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-5">
-      <div className="w-full max-w-5xl h-[86vh] bg-slate-900 border border-slate-800 rounded-xl flex flex-col overflow-hidden shadow-2xl shadow-black/70">
+    <div
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 sm:p-5"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={MOTION_APPEAR}
+        className="relative w-full max-w-5xl h-[86vh] rounded-[28px] glass-popover border border-white/15 backdrop-blur-2xl flex flex-col overflow-hidden"
+      >
+        {/* Subtle ambient cover-art tint */}
+        {coverUrl && (
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <img
+              src={coverUrl}
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover scale-125 blur-3xl opacity-[0.18] saturate-150"
+            />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#0c0e14]/76 via-[#0c0e14]/84 to-[#08090c]/94" />
+          </div>
+        )}
+
         {/* Top Bar */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="relative z-10 px-6 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-md bg-slate-800 border border-slate-700/60 overflow-hidden shrink-0 flex items-center justify-center">
+            <div className="w-11 h-11 rounded-xl bg-white/[0.06] border border-white/12 overflow-hidden shrink-0 flex items-center justify-center shadow-md">
               {coverUrl ? (
                 <img src={coverUrl} alt="" className="w-full h-full object-cover" />
               ) : (
-                <Music2 className="w-5 h-5 text-slate-600" />
+                <Music2 className="w-5 h-5 text-white/30" />
               )}
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-slate-100 truncate">
+              <h2 className="text-[15px] font-semibold text-white truncate">
                 {track.title}
               </h2>
-              <p className="text-xs text-slate-400 truncate">
-                {track.artist} · {track.album}
+              <p className="text-xs text-white/55 truncate">
+                {track.artist}
+                {track.album && track.album !== "Unknown Album" ? ` · ${track.album}` : ""}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Single vs Side-by-Side Toggle */}
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-md p-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Single vs Side-by-Side Segmented Pill */}
+            <div className="flex items-center bg-white/[0.06] border border-white/10 rounded-full p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setLayout("single")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors cursor-pointer ${
                   layout === "single"
-                    ? "bg-teal-500/20 text-teal-300 font-medium"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white/[0.18] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "text-white/60 hover:text-white"
                 }`}
                 title="Display one language"
               >
@@ -269,10 +444,10 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setLayout("side-by-side")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors cursor-pointer ${
                   layout === "side-by-side"
-                    ? "bg-teal-500/20 text-teal-300 font-medium"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white/[0.18] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "text-white/60 hover:text-white"
                 }`}
                 title="Compare two languages side by side"
               >
@@ -281,15 +456,15 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               </button>
             </div>
 
-            {/* Sync Scroll Toggle (Side by Side mode) */}
+            {/* Sync Scroll Pill (Side by Side mode) */}
             {layout === "side-by-side" && (
               <button
                 type="button"
                 onClick={() => setSyncScroll((s) => !s)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs border transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
                   syncScroll
-                    ? "bg-teal-500/15 border-teal-500/40 text-teal-300 font-medium"
-                    : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
+                    ? "bg-white/[0.18] border-white/20 text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "bg-white/[0.06] border-white/10 text-white/60 hover:text-white hover:bg-white/[0.1]"
                 }`}
                 title={
                   syncScroll
@@ -306,15 +481,15 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               </button>
             )}
 
-            {/* Read vs Edit Toggle */}
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-md p-0.5 text-xs">
+            {/* Read vs Edit Segmented Pill */}
+            <div className="flex items-center bg-white/[0.06] border border-white/10 rounded-full p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setMode("read")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors cursor-pointer ${
                   mode === "read"
-                    ? "bg-slate-800 text-slate-100 font-medium"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white/[0.18] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "text-white/60 hover:text-white"
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -323,10 +498,10 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setMode("edit")}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors cursor-pointer ${
                   mode === "edit"
-                    ? "bg-slate-800 text-slate-100 font-medium"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white/[0.18] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    : "text-white/60 hover:text-white"
                 }`}
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -337,7 +512,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               title="Close Lyrics View"
             >
               <X className="w-4 h-4" />
@@ -346,11 +521,11 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
         </div>
 
         {/* Language Pills & Add Language Bar */}
-        <div className="px-5 py-2.5 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="relative z-10 px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Languages className="w-3.5 h-3.5 text-teal-400 mr-1" />
+            <Languages className="w-3.5 h-3.5 text-white/50 mr-1" />
             {entries.length === 0 ? (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-white/50">
                 No languages added yet — add Japanese, English, Romaji, or any language:
               </span>
             ) : (
@@ -366,10 +541,10 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                 return (
                   <div
                     key={entry.language}
-                    className={`inline-flex items-center gap-1 rounded-md text-xs border transition-colors ${
+                    className={`inline-flex items-center rounded-full text-xs border transition-colors ${
                       active
-                        ? "bg-teal-500/15 border-teal-500/40 text-teal-300"
-                        : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
+                        ? "bg-white/[0.18] border-white/20 text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                        : "bg-white/[0.05] border-white/10 text-white/65 hover:text-white hover:bg-white/[0.1]"
                     }`}
                   >
                     <button
@@ -383,7 +558,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                           }
                         }
                       }}
-                      className="px-2.5 py-1 cursor-pointer"
+                      className="px-3 py-1 cursor-pointer"
                     >
                       {entry.language}
                     </button>
@@ -391,7 +566,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteLang(entry.language)}
-                        className="pr-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="pr-2 text-white/45 hover:text-[#FF83AC] cursor-pointer"
                         title={`Delete ${entry.language} lyrics`}
                       >
                         <X className="w-3 h-3" />
@@ -408,7 +583,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                   e.preventDefault();
                   addLanguage(customLang);
                 }}
-                className="inline-flex items-center gap-1 bg-slate-900 border border-teal-500/50 rounded-md px-2 py-0.5"
+                className="inline-flex items-center gap-1 bg-white/[0.08] border border-white/25 rounded-full px-3 py-0.5"
               >
                 <input
                   type="text"
@@ -417,16 +592,17 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                   onChange={(e) => setCustomLang(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
+                      e.stopPropagation();
                       setAddingLang(false);
                       setCustomLang("");
                     }
                   }}
                   placeholder="Language (e.g. Japanese)"
-                  className="w-36 bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                  className="w-36 bg-transparent text-xs text-white placeholder-white/40 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="text-teal-400 hover:text-teal-300 p-0.5 cursor-pointer"
+                  className="text-white/80 hover:text-white p-0.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                 </button>
@@ -436,7 +612,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                     setAddingLang(false);
                     setCustomLang("");
                   }}
-                  className="text-slate-500 hover:text-slate-300 p-0.5 cursor-pointer"
+                  className="text-white/45 hover:text-white p-0.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -445,7 +621,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setAddingLang(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-900 border border-dashed border-slate-700 text-teal-400 hover:border-teal-500/60 hover:bg-slate-800 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.06] border border-dashed border-white/20 text-white/80 hover:text-white hover:bg-white/[0.12] hover:border-white/35 transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Language</span>
@@ -459,7 +635,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               type="button"
               onClick={handleSave}
               disabled={saving || !dirty}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/[0.22] hover:bg-white/[0.3] border border-white/25 text-white disabled:bg-white/[0.05] disabled:border-white/10 disabled:text-white/35 transition-colors cursor-pointer"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -473,14 +649,14 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
 
         {/* Quick Preset Chips when adding or when empty */}
         {(addingLang || entries.length === 0) && availablePresets.length > 0 && (
-          <div className="px-5 py-2 bg-slate-950/40 border-b border-slate-800/60 flex flex-wrap items-center gap-1.5 shrink-0">
-            <span className="text-[11px] text-slate-500 mr-1">Quick add:</span>
+          <div className="relative z-10 px-6 py-1.5 flex flex-wrap items-center gap-1.5 shrink-0">
+            <span className="text-[11px] text-white/45 mr-1">Quick add:</span>
             {availablePresets.map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => addLanguage(preset)}
-                className="px-2 py-0.5 rounded text-[11px] bg-slate-800/80 hover:bg-teal-500/20 text-slate-300 hover:text-teal-300 border border-slate-700/70 transition-colors cursor-pointer"
+                className="px-3 py-1 rounded-full text-[11px] bg-white/[0.06] hover:bg-white/[0.15] text-white/75 hover:text-white border border-white/12 transition-colors cursor-pointer"
               >
                 + {preset}
               </button>
@@ -490,9 +666,9 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
 
         {/* Delete Lyric Language Confirmation Banner */}
         {confirmDeleteLang && (
-          <div className="px-5 py-2.5 bg-rose-500/15 border-b border-rose-500/40 flex items-center justify-between gap-3 text-xs shrink-0">
-            <div className="flex items-center gap-2 text-rose-200">
-              <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <div className="relative z-10 mx-6 mt-2 px-4 py-2 rounded-2xl bg-[#FF83AC]/12 border border-[#FF83AC]/30 flex items-center justify-between gap-3 text-xs shrink-0">
+            <div className="flex items-center gap-2 text-rose-100">
+              <Trash2 className="w-3.5 h-3.5 text-[#FF83AC] shrink-0" />
               <span>
                 Are you sure you want to delete <strong>{confirmDeleteLang}</strong> lyrics?
               </span>
@@ -501,7 +677,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteLang(null)}
-                className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"
+                className="px-3 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white/80 text-xs cursor-pointer"
               >
                 Cancel
               </button>
@@ -511,7 +687,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                   removeLanguage(confirmDeleteLang);
                   setConfirmDeleteLang(null);
                 }}
-                className="px-2.5 py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold text-xs cursor-pointer"
+                className="px-3 py-1 rounded-full bg-[#FF4757] hover:bg-[#ff5f6d] text-white font-semibold text-xs cursor-pointer"
               >
                 Confirm Delete
               </button>
@@ -522,10 +698,10 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
         {/* Status Toast */}
         {status && (
           <div
-            className={`px-5 py-2 text-xs flex items-center gap-2 border-b shrink-0 ${
+            className={`relative z-10 mx-6 mt-2 px-4 py-2 rounded-2xl text-xs flex items-center gap-2 border shrink-0 ${
               status.type === "success"
-                ? "bg-teal-500/10 border-teal-500/30 text-teal-300"
-                : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                ? "bg-white/[0.1] border-white/20 text-white"
+                : "bg-rose-500/15 border-rose-500/35 text-rose-200"
             }`}
           >
             {status.type === "success" ? (
@@ -538,32 +714,32 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
         )}
 
         {/* Main Content Area */}
-        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+        <div className="relative z-10 flex-1 min-h-0 overflow-hidden flex flex-col px-6 pb-6 pt-3">
           {entries.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-              <Languages className="w-11 h-11 text-slate-700 mb-3" />
-              <h3 className="text-sm font-medium text-slate-200">
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center rounded-3xl bg-white/[0.03] border border-white/[0.07]">
+              <Languages className="w-11 h-11 text-white/20 mb-3" />
+              <h3 className="text-sm font-medium text-white">
                 Add multi-language lyrics for this song
               </h3>
-              <p className="text-xs text-slate-500 max-w-md mt-1.5 leading-relaxed">
+              <p className="text-xs text-white/50 max-w-md mt-1.5 leading-relaxed">
                 Add Japanese, English, Romaji, Malay, or any custom language above. View one
                 language at a time or compare two languages side by side.
               </p>
             </div>
           ) : layout === "single" ? (
             /* Single Language View / Editor */
-            <div className="flex-1 min-h-0 flex flex-col max-w-3xl w-full mx-auto p-6">
+            <div className="flex-1 min-h-0 flex flex-col max-w-3xl w-full mx-auto rounded-3xl bg-white/[0.035] border border-white/[0.08] p-5">
               {singleEntry && (
                 <>
                   <div className="flex items-center justify-between mb-3 shrink-0">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-teal-400">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-white/70">
                       {singleEntry.language}
                     </span>
                     {mode === "edit" && (
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteLang(singleEntry.language)}
-                        className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] text-white/50 hover:text-[#FF83AC] hover:bg-white/[0.06] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                         <span>Delete language</span>
@@ -572,9 +748,13 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                   </div>
 
                   {mode === "read" ? (
-                    <div className="flex-1 overflow-y-auto pr-2">
-                      <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-200 select-text">
-                        {stripLrcTimestamps(singleEntry.content) || "No lyrics written yet for this language."}
+                    <div
+                      className="flex-1 overflow-y-auto scrollbar-none py-4"
+                      style={READ_FADE_MASK}
+                    >
+                      <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-white/85 select-text">
+                        {stripLrcTimestamps(singleEntry.content) ||
+                          "No lyrics written yet for this language."}
                       </pre>
                     </div>
                   ) : (
@@ -584,7 +764,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                         updateContent(singleEntry.language, e.target.value)
                       }
                       placeholder={`Paste or type ${singleEntry.language} lyrics...`}
-                      className="flex-1 w-full p-4 rounded-lg bg-slate-950 border border-slate-800 text-sm leading-7 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-teal-500/60 resize-none"
+                      className="flex-1 w-full p-4 rounded-2xl bg-white/[0.05] border border-white/10 text-sm leading-7 text-white placeholder-white/35 focus:outline-none focus:border-white/30 resize-none"
                     />
                   )}
                 </>
@@ -592,57 +772,47 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
             </div>
           ) : (
             /* Side-by-Side View / Editor */
-            <div className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 flex flex-col gap-3">
               {/* Column Language Selectors */}
-              <div className="px-5 py-2.5 border-b border-slate-800/70 grid grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0 bg-slate-900/50">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
-                    Left:
+              <div className="px-4 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] grid grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[11px] uppercase tracking-wider text-white/45 font-semibold">
+                    Left
                   </span>
-                  <select
+                  <FrostedSelectPill
                     value={leftEntry?.language ?? ""}
-                    onChange={(e) => setLeftLang(e.target.value)}
-                    className="px-2.5 py-1 rounded bg-slate-950 border border-slate-800 text-xs text-teal-300 focus:outline-none focus:border-teal-500/60"
-                  >
-                    {entries.map((e) => (
-                      <option key={e.language} value={e.language}>
-                        {e.language}
-                      </option>
-                    ))}
-                  </select>
+                    options={entryLanguages}
+                    onChange={setLeftLang}
+                    align="left"
+                  />
                 </div>
 
                 <button
                   type="button"
                   onClick={swapSideBySide}
                   disabled={entries.length < 2}
-                  className="p-1.5 rounded-md bg-slate-950 border border-slate-800 text-slate-400 hover:text-teal-300 hover:border-teal-500/50 disabled:opacity-40 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/12 text-white/75 hover:text-white disabled:opacity-35 flex items-center justify-center transition-colors cursor-pointer"
                   title="Swap left and right languages"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
                 </button>
 
-                <div className="flex items-center gap-2 justify-end">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
-                    Right:
+                <div className="flex items-center gap-2.5 justify-end">
+                  <span className="text-[11px] uppercase tracking-wider text-white/45 font-semibold">
+                    Right
                   </span>
                   {entries.length >= 2 ? (
-                    <select
+                    <FrostedSelectPill
                       value={rightEntry?.language ?? ""}
-                      onChange={(e) => setRightLang(e.target.value)}
-                      className="px-2.5 py-1 rounded bg-slate-950 border border-slate-800 text-xs text-teal-300 focus:outline-none focus:border-teal-500/60"
-                    >
-                      {entries.map((e) => (
-                        <option key={e.language} value={e.language}>
-                          {e.language}
-                        </option>
-                      ))}
-                    </select>
+                      options={entryLanguages}
+                      onChange={setRightLang}
+                      align="right"
+                    />
                   ) : (
                     <button
                       type="button"
                       onClick={() => setAddingLang(true)}
-                      className="px-2.5 py-1 rounded text-xs bg-teal-500/15 border border-teal-500/40 text-teal-300 hover:bg-teal-500/25 cursor-pointer"
+                      className="px-3 py-1 rounded-full text-xs font-medium bg-white/[0.12] hover:bg-white/[0.2] border border-white/18 text-white transition-colors cursor-pointer"
                     >
                       + Add 2nd Language
                     </button>
@@ -651,17 +821,18 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
               </div>
 
               {/* Side-by-Side Columns */}
-              <div className="flex-1 min-h-0 grid grid-cols-2 divide-x divide-slate-800/80">
+              <div className="flex-1 min-h-0 grid grid-cols-2 gap-4">
                 {/* Left Column */}
-                <div className="flex flex-col min-h-0 p-5">
+                <div className="flex flex-col min-h-0 rounded-3xl bg-white/[0.035] border border-white/[0.08] p-5">
                   {leftEntry &&
                     (mode === "read" ? (
                       <div
                         ref={leftScrollRef}
                         onScroll={() => handlePaneScroll("left", false)}
-                        className="flex-1 overflow-y-auto pr-2"
+                        className="flex-1 overflow-y-auto scrollbar-none py-3"
+                        style={READ_FADE_MASK}
                       >
-                        <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-100 select-text">
+                        <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-white/90 select-text">
                           {stripLrcTimestamps(leftEntry.content) || "No lyrics written yet."}
                         </pre>
                       </div>
@@ -674,16 +845,16 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                           updateContent(leftEntry.language, e.target.value)
                         }
                         placeholder={`Paste or type ${leftEntry.language} lyrics...`}
-                        className="flex-1 w-full p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-sm leading-7 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-teal-500/60 resize-none"
+                        className="flex-1 w-full p-3.5 rounded-2xl bg-white/[0.05] border border-white/10 text-sm leading-7 text-white placeholder-white/35 focus:outline-none focus:border-white/30 resize-none"
                       />
                     ))}
                 </div>
 
                 {/* Right Column */}
-                <div className="flex flex-col min-h-0 p-5">
+                <div className="flex flex-col min-h-0 rounded-3xl bg-white/[0.035] border border-white/[0.08] p-5">
                   {entries.length < 2 ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
-                      <p className="text-xs font-medium text-slate-300 mb-2">
+                      <p className="text-xs font-medium text-white/75 mb-3">
                         Add a second language to view side by side
                       </p>
                       <div className="flex flex-wrap justify-center gap-1.5 max-w-xs">
@@ -692,7 +863,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                             key={preset}
                             type="button"
                             onClick={() => addLanguage(preset)}
-                            className="px-2.5 py-1 rounded text-xs bg-slate-800 hover:bg-teal-500/20 text-slate-300 hover:text-teal-300 border border-slate-700 cursor-pointer"
+                            className="px-3 py-1 rounded-full text-xs bg-white/[0.06] hover:bg-white/[0.15] text-white/75 hover:text-white border border-white/12 transition-colors cursor-pointer"
                           >
                             + {preset}
                           </button>
@@ -705,9 +876,10 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                       <div
                         ref={rightScrollRef}
                         onScroll={() => handlePaneScroll("right", false)}
-                        className="flex-1 overflow-y-auto pr-2"
+                        className="flex-1 overflow-y-auto scrollbar-none py-3"
+                        style={READ_FADE_MASK}
                       >
-                        <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-200 select-text">
+                        <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-white/80 select-text">
                           {stripLrcTimestamps(rightEntry.content) || "No lyrics written yet."}
                         </pre>
                       </div>
@@ -720,7 +892,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
                           updateContent(rightEntry.language, e.target.value)
                         }
                         placeholder={`Paste or type ${rightEntry.language} lyrics...`}
-                        className="flex-1 w-full p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-sm leading-7 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-teal-500/60 resize-none"
+                        className="flex-1 w-full p-3.5 rounded-2xl bg-white/[0.05] border border-white/10 text-sm leading-7 text-white placeholder-white/35 focus:outline-none focus:border-white/30 resize-none"
                       />
                     ))
                   )}
@@ -729,7 +901,7 @@ export const LyricsStudio: React.FC<LyricsStudioProps> = ({
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -323,6 +324,8 @@ fun TrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 enabled = !reorderMode,
                 onClick = onPlay,
@@ -335,24 +338,24 @@ fun TrackRow(
                     null
                 },
             )
-            .background(if (isCurrent) AppColors.Teal500.copy(alpha = 0.14f) else Color.Transparent)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .background(if (isCurrent) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtBox(
             contentUri = track.contentUri,
             customCoverPath = track.customCoverPath,
             size = 46.dp,
-            cornerRadius = 8.dp,
+            cornerRadius = 10.dp,
             maxDecodePx = 160,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                color = if (isCurrent) AppColors.Teal400 else AppColors.Slate100,
+                color = if (isCurrent) Color.White else AppColors.Slate100,
                 fontSize = 14.sp,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -372,7 +375,7 @@ fun TrackRow(
                 if (displayCount) {
                     Text(
                         text = if (count == 1) "1 listen" else "$count listens",
-                        color = AppColors.Teal400,
+                        color = Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -390,7 +393,7 @@ fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.ArrowUpward,
                     contentDescription = "Move Up",
-                    tint = if (canMoveUp) AppColors.Teal400 else AppColors.Slate700,
+                    tint = if (canMoveUp) Color.White else AppColors.Slate700,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -402,18 +405,28 @@ fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.ArrowDownward,
                     contentDescription = "Move Down",
-                    tint = if (canMoveDown) AppColors.Teal400 else AppColors.Slate700,
+                    tint = if (canMoveDown) Color.White else AppColors.Slate700,
                     modifier = Modifier.size(18.dp),
                 )
             }
         } else {
-            IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onToggleFavourite, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "Toggle Favourite",
-                    tint = if (isFavourite) AppColors.Teal400 else AppColors.Slate500,
-                    modifier = Modifier.size(20.dp),
+                    tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.42f),
+                    modifier = Modifier.size(19.dp),
                 )
+            }
+            if (onLongClick != null) {
+                IconButton(onClick = onLongClick, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = "More options",
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -550,9 +563,11 @@ fun ModernSeekBar(
 fun MiniPlayerBar(
     track: Track,
     isPlaying: Boolean,
+    isFavourite: Boolean = false,
     positionMs: Long,
     durationMs: Long,
     onClick: () -> Unit,
+    onToggleFavourite: (() -> Unit)? = null,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSeek: (Long) -> Unit = {},
@@ -564,22 +579,17 @@ fun MiniPlayerBar(
         0f
     }
 
-    val barText = AppColors.Slate100
-    val barSubText = AppColors.Slate400
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(AppColors.Slate900)
-                .border(1.dp, AppColors.HairlineBorder, RoundedCornerShape(14.dp))
+                .frostedGlass(cornerRadius = 26.dp, fillColor = GlassColors.SurfaceFill)
                 .clickable(onClick = onClick)
-                .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
@@ -590,14 +600,14 @@ fun MiniPlayerBar(
                 AlbumArtBox(
                     contentUri = track.contentUri,
                     customCoverPath = track.customCoverPath,
-                    size = 42.dp,
+                    size = 44.dp,
                     cornerRadius = 12.dp,
                     maxDecodePx = 128,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        color = barText,
+                        color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -605,39 +615,56 @@ fun MiniPlayerBar(
                     )
                     Text(
                         text = track.artist,
-                        color = barSubText,
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(38.dp)) {
+                if (onToggleFavourite != null) {
+                    IconButton(onClick = onToggleFavourite, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Favourite",
+                            tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(onClick = onTogglePlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = barText,
-                        modifier = Modifier.size(26.dp),
+                        tint = Color(0xFF0A0B0E),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
-                        tint = barText,
-                        modifier = Modifier.size(26.dp),
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
-            // Sleek straight-line progress indicator
+            // Sleek hairline progress bar
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 14.dp)
                     .height(2.5.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = AppColors.Teal500,
+                color = Color.White,
                 trackColor = Color.White.copy(alpha = 0.14f),
             )
         }

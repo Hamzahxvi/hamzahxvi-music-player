@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -22,11 +23,38 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val exoPlayer = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+
+        // Auto-start playback when Next/Previous is triggered from lock screen or notification while paused
+        val autoPlayOnSkipPlayer = object : ForwardingPlayer(exoPlayer) {
+            override fun seekToNext() {
+                super.seekToNext()
+                playWhenReady = true
+                play()
+            }
+
+            override fun seekToNextMediaItem() {
+                super.seekToNextMediaItem()
+                playWhenReady = true
+                play()
+            }
+
+            override fun seekToPrevious() {
+                super.seekToPrevious()
+                playWhenReady = true
+                play()
+            }
+
+            override fun seekToPreviousMediaItem() {
+                super.seekToPreviousMediaItem()
+                playWhenReady = true
+                play()
+            }
+        }
 
         val openAppIntent = PendingIntent.getActivity(
             this,
@@ -37,7 +65,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, autoPlayOnSkipPlayer)
             .setSessionActivity(openAppIntent)
             .build()
     }

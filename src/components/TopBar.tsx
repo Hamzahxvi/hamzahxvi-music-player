@@ -1,25 +1,31 @@
 import React, { useEffect, useRef } from "react";
-import { PanelRight, Search, X } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { motion } from "motion/react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+
+import { MOTION_PRESS } from "../lib/motion";
 
 interface TopBarProps {
   title: string;
   subtitle: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onGoBack: () => void;
+  onGoForward: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSubmitLink?: (url: string) => void;
-  lyricsPanelOpen: boolean;
-  onToggleLyricsPanel: () => void;
   selectedCount: number;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
-  title,
-  subtitle,
+  canGoBack,
+  canGoForward,
+  onGoBack,
+  onGoForward,
   searchQuery,
   onSearchChange,
   onSubmitLink,
-  lyricsPanelOpen,
-  onToggleLyricsPanel,
   selectedCount,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -46,26 +52,56 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   };
 
+  const handleDoubleClickDrag = () => {
+    getCurrentWindow().toggleMaximize().catch(() => {});
+  };
+
   return (
-    <header className="h-14 px-5 border-b liquid-glass-panel grid grid-cols-[1fr_minmax(240px,400px)_1fr] items-center gap-4 shrink-0">
-      {/* Left: View Title */}
-      <div className="min-w-0">
-        <div className="flex items-center gap-2.5">
-          <h2 className="font-editorial text-base font-bold text-slate-100 truncate">
-            {title}
-          </h2>
-          {selectedCount > 1 && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--app-accent-soft)] text-[var(--app-accent)] border border-[var(--app-accent)]/30 shrink-0">
-              {selectedCount} selected
-            </span>
-          )}
+    <header className="pointer-events-none absolute top-0 left-0 right-0 z-30 h-10 pt-0 px-0 flex items-center justify-between gap-3 select-none">
+      {/* Left: Frosted Back / Forward Pill (< | >) flush with sidebar top edge */}
+      <div
+        data-tauri-drag-region
+        onDoubleClick={handleDoubleClickDrag}
+        className="pointer-events-auto flex-1 h-full flex items-center gap-2 min-w-0"
+      >
+        <div className="h-10 inline-flex items-center rounded-full glass-pill px-1 shrink-0">
+          <motion.button
+            whileTap={canGoBack ? { scale: 0.9 } : undefined}
+            transition={MOTION_PRESS}
+            type="button"
+            disabled={!canGoBack}
+            onClick={onGoBack}
+            className="h-8 w-8 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] disabled:text-slate-600 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-default"
+            title="Back"
+            aria-label="Go back"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </motion.button>
+          <span className="w-px h-4 bg-white/15 shrink-0" />
+          <motion.button
+            whileTap={canGoForward ? { scale: 0.9 } : undefined}
+            transition={MOTION_PRESS}
+            type="button"
+            disabled={!canGoForward}
+            onClick={onGoForward}
+            className="h-8 w-8 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] disabled:text-slate-600 disabled:hover:bg-transparent transition-colors cursor-pointer disabled:cursor-default"
+            title="Forward"
+            aria-label="Go forward"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </motion.button>
         </div>
-        <p className="text-[11px] text-slate-500 truncate">{subtitle}</p>
+
+        {selectedCount > 1 && (
+          <span className="px-3 py-1 rounded-full text-[11px] font-semibold glass-pill text-white shrink-0">
+            {selectedCount} selected
+          </span>
+        )}
       </div>
 
-      {/* Middle: Clean Pill Search Input */}
-      <div className="relative w-full">
-        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* Center: Floating Frosted Pill Search Bar (h-10 flush with top baseline) */}
+      <div className="pointer-events-auto relative w-full max-w-[390px] h-10 flex items-center">
+        <Search className="w-3.5 h-3.5 text-slate-300/80 absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -73,13 +109,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           onChange={(e) => onSearchChange(e.target.value)}
           onKeyDown={handleSearchKeyDown}
           placeholder="Search songs, artists, or paste a link"
-          className="w-full pl-9 pr-8 py-2 text-xs bg-white/[0.05] hover:bg-white/[0.07] focus:bg-white/[0.08] border border-white/10 focus:border-[var(--app-accent)]/60 rounded-full text-slate-100 placeholder-slate-500 focus:outline-none transition-colors"
+          className="w-full h-10 pl-9 pr-8 text-xs glass-pill rounded-full text-slate-100 placeholder-slate-400/85 focus:outline-none focus:border-white/30 transition-colors"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => onSearchChange("")}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-0.5 cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-slate-400 hover:text-white p-0.5 cursor-pointer"
             title="Clear search"
           >
             <X className="w-3.5 h-3.5" />
@@ -87,21 +123,12 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Right: Lyrics / Right-Panel Toggle */}
-      <div className="flex items-center justify-end gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleLyricsPanel}
-          className={`p-2 rounded-full border transition-colors cursor-pointer ${
-            lyricsPanelOpen
-              ? "bg-[var(--app-accent-soft)] border-[var(--app-accent)]/40 text-[var(--app-accent)]"
-              : "bg-white/[0.04] border-white/10 text-slate-400 hover:text-slate-100 hover:bg-white/[0.08]"
-          }`}
-          title={lyricsPanelOpen ? "Hide Lyrics panel" : "Show Lyrics panel"}
-        >
-          <PanelRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      {/* Right: Open Drag Spacer */}
+      <div
+        data-tauri-drag-region
+        onDoubleClick={handleDoubleClickDrag}
+        className="pointer-events-auto flex-1 h-full min-w-[16px]"
+      />
     </header>
   );
 };

@@ -837,6 +837,16 @@ fn play_track(path: String, queue: Vec<String>, state: State<'_, AppState>) -> R
 }
 
 #[tauri::command]
+fn play_next(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    state.audio.send(AudioCommand::PlayNext(path))
+}
+
+#[tauri::command]
+fn add_to_queue(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    state.audio.send(AudioCommand::AddToQueue(path))
+}
+
+#[tauri::command]
 fn restore_playback(
     path: String,
     queue: Vec<String>,
@@ -1302,6 +1312,8 @@ pub fn run() {
             start_wifi_sync,
             stop_wifi_sync,
             play_track,
+            play_next,
+            add_to_queue,
             restore_playback,
             check_windows_update,
             download_and_run_installer,

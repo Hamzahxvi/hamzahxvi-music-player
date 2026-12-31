@@ -18,6 +18,7 @@ import { api } from "../lib/api";
 import {
   APP_THEMES,
   DEFAULT_GLASS_SETTINGS,
+  GLASS_MODE_PRESETS,
   type AppThemeId,
   type GlassMode,
   type GlassSettings,
@@ -52,10 +53,10 @@ interface SliderSpec {
 
 const SLIDER_SPECS: SliderSpec[] = [
   { key: "transparency", label: "Transparency", min: 0, max: 100, unit: "%" },
-  { key: "blur", label: "Blur", min: 0, max: 24, unit: "px" },
+  { key: "blur", label: "Blur", min: 0, max: 100, unit: "%" },
   { key: "refraction", label: "Refraction", min: 0, max: 100, unit: "%" },
   { key: "edgeHighlights", label: "Edge highlights", min: 0, max: 100, unit: "%" },
-  { key: "roundedCorners", label: "Rounded corners", min: 6, max: 22, unit: "px" },
+  { key: "roundedCorners", label: "Rounded corners", min: 10, max: 26, unit: "px" },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -222,7 +223,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={m.id}
                         type="button"
                         onClick={() =>
-                          onUpdateGlassSettings({ ...glassSettings, mode: m.id })
+                          onUpdateGlassSettings({
+                            ...GLASS_MODE_PRESETS[m.id],
+                            roundedCorners: glassSettings.roundedCorners,
+                          })
                         }
                         className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                           active

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -99,21 +101,19 @@ fun SyncScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Super Friendly Wi-Fi Sync Card
+        // Frosted Wi-Fi Sync Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(AppColors.Slate900)
-                .border(1.dp, AppColors.Slate800, RoundedCornerShape(14.dp))
+                .frostedGlass(cornerRadius = 24.dp, fillColor = GlassColors.CardFill)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Wifi, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Wifi, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Text(
                     text = "Easy Wi-Fi Sync with PC",
-                    color = AppColors.Slate100,
+                    color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -123,24 +123,25 @@ fun SyncScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(AppColors.Slate950)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(GlassColors.FieldFill)
+                    .border(1.dp, GlassColors.SubtleBorder, RoundedCornerShape(16.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "1. On your Windows PC, click Sync → Start Wi-Fi Sync.",
-                    color = AppColors.Slate200,
+                    text = "1. On your Windows PC, open Settings → Sync with another device.",
+                    color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                 )
                 Text(
                     text = "2. Tap your PC below, enter the 4-digit code, and tap Sync Now.",
-                    color = AppColors.Slate200,
+                    color = Color.White.copy(alpha = 0.85f),
                     fontSize = 12.sp,
                 )
                 Text(
                     text = "Songs save permanently on your phone — plays 100% offline even when PC is off.",
-                    color = AppColors.Teal400,
+                    color = Color.White.copy(alpha = 0.60f),
                     fontSize = 11.sp,
                 )
             }
@@ -304,27 +305,27 @@ fun SyncScreen(
                 onClick = { viewModel.syncFromWindowsPc(ipText, selectedPort, pinText) },
                 enabled = !ui.wifiSyncProgress.active && ipText.isNotBlank() && pinText.length >= 4,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Teal500,
-                    contentColor = AppColors.Slate950,
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF0A0B0E),
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sync Now (PC → Phone)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("Sync Now (PC → Phone)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
 
             // Secondary: Send Phone Changes Back to PC
             OutlinedButton(
                 onClick = { viewModel.pushChangesToWindowsPc(ipText, selectedPort, pinText) },
                 enabled = !ui.wifiSyncProgress.active && ipText.isNotBlank() && pinText.length >= 4,
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(17.dp), tint = AppColors.Teal400)
+                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(17.dp), tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Send Phone Playlists & Favourites to PC", color = AppColors.Slate200, fontSize = 12.sp)
+                Text("Send Phone Playlists & Favourites to PC", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
 
             if (ui.syncMessage != null) {
@@ -354,9 +355,7 @@ fun SyncScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AppColors.Slate900)
-                .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp))
+                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,24 +363,24 @@ fun SyncScreen(
             Column {
                 Text(
                     text = "Phone Library",
-                    color = AppColors.Slate200,
+                    color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "${ui.tracks.size} songs · ${ui.playlists.size} playlists · ${ui.favourites.size} favourites",
-                    color = AppColors.Slate400,
+                    color = Color.White.copy(alpha = 0.55f),
                     fontSize = 11.sp,
                 )
             }
             OutlinedButton(
                 onClick = { viewModel.scanLibrary(triggerSystemScan = true) },
                 enabled = !ui.isScanning,
-                shape = RoundedCornerShape(8.dp),
+                shape = CircleShape,
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (ui.isScanning) "Scanning..." else "Rescan", fontSize = 12.sp)
+                Text(if (ui.isScanning) "Scanning..." else "Rescan", fontSize = 12.sp, color = Color.White)
             }
         }
 
@@ -389,9 +388,7 @@ fun SyncScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AppColors.Slate900)
-                .border(1.dp, AppColors.Slate800, RoundedCornerShape(12.dp)),
+                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill),
         ) {
             Row(
                 modifier = Modifier

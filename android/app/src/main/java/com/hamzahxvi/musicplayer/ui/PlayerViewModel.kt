@@ -86,6 +86,8 @@ data class PlayerUiState(
     val searchQuery: String = "",
     val sortMode: SortMode = SortMode.CUSTOM,
     val currentTrackKey: String? = null,
+    val activeQueueKeys: List<String> = emptyList(),
+    val queueSourceLabel: String = "All Songs",
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -911,7 +913,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistCurrentState()
     }
 
-    fun playTrack(track: Track, queue: List<Track>) {
+    fun playTrack(track: Track, queue: List<Track>, sourceLabel: String = "All Songs") {
         val ctrl = controller ?: return
         val effectiveQueue = if (queue.isEmpty()) listOf(track) else queue
         val startIndex = effectiveQueue.indexOfFirst { it.relativeKey == track.relativeKey }
@@ -935,14 +937,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         ctrl.prepare()
         ctrl.play()
 
+        val keys = effectiveQueue.map { it.relativeKey }
         hasRestoredLastPlayback = true
         savedLastTrackKey = track.relativeKey
         savedLastPositionMs = 0L
-        savedLastQueueKeys = effectiveQueue.map { it.relativeKey }
+        savedLastQueueKeys = keys
 
         _ui.update {
             it.copy(
                 currentTrackKey = track.relativeKey,
+                activeQueueKeys = keys,
+                queueSourceLabel = sourceLabel,
                 durationMs = track.durationMs,
                 positionMs = 0L,
                 isPlaying = true,
@@ -966,8 +971,67 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         persistCurrentState()
     }
 
+    fun playNext(track: Track) {
+        val ctrl = controller ?: return
+        val item = MediaItem.Builder()
+            .setMediaId(track.relativeKey)
+            .setUri(Uri.parse(track.contentUri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .build()
+            )
+            .build()
+        if (ctrl.mediaItemCount == 0) {
+            ctrl.setMediaItem(item)
+            ctrl.prepare()
+            ctrl.play()
+            _ui.update { it.copy(activeQueueKeys = listOf(track.relativeKey)) }
+        } else {
+            val insertIndex = (ctrl.currentMediaItemIndex + 1).coerceIn(0, ctrl.mediaItemCount)
+            ctrl.addMediaItem(insertIndex, item)
+            _ui.update { state ->
+                val cur = state.activeQueueKeys.toMutableList()
+                val idx = insertIndex.coerceIn(0, cur.size)
+                cur.add(idx, track.relativeKey)
+                state.copy(activeQueueKeys = cur)
+            }
+        }
+    }
+
+    fun addToQueue(track: Track) {
+        val ctrl = controller ?: return
+        val item = MediaItem.Builder()
+            .setMediaId(track.relativeKey)
+            .setUri(Uri.parse(track.contentUri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .build()
+            )
+            .build()
+        if (ctrl.mediaItemCount == 0) {
+            ctrl.setMediaItem(item)
+            ctrl.prepare()
+            ctrl.play()
+            _ui.update { it.copy(activeQueueKeys = listOf(track.relativeKey)) }
+        } else {
+            ctrl.addMediaItem(item)
+            _ui.update { state ->
+                state.copy(activeQueueKeys = state.activeQueueKeys + track.relativeKey)
+            }
+        }
+    }
+
     fun nextTrack() {
-        controller?.seekToNextMediaItem()
+        val ctrl = controller ?: return
+        ctrl.seekToNextMediaItem()
+        ctrl.playWhenReady = true
+        ctrl.play()
     }
 
     fun previousTrack() {
@@ -977,6 +1041,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             ctrl.seekToPreviousMediaItem()
         }
+        ctrl.playWhenReady = true
+        ctrl.play()
     }
 
     fun toggleShuffle() {

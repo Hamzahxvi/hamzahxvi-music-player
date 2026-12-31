@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -143,7 +144,8 @@ fun EditTrackDetailsDialog(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        containerColor = AppColors.Slate900,
+        containerColor = GlassColors.ModalFill,
+        shape = RoundedCornerShape(28.dp),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -152,13 +154,19 @@ fun EditTrackDetailsDialog(
             ) {
                 Text(
                     text = "Edit Music Details",
-                    color = AppColors.Slate100,
+                    color = Color.White,
                     fontSize = 17.sp,
                     fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.Slate400)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(16.dp))
                 }
             }
         },
@@ -180,31 +188,35 @@ fun EditTrackDetailsDialog(
                         customCoverPath = if (removeCover) null else track.customCoverPath,
                         previewUri = if (removeCover) null else pickedCoverUri,
                         size = 64.dp,
-                        cornerRadius = 10.dp,
+                        cornerRadius = 14.dp,
                         maxDecodePx = 256,
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(
-                            onClick = { coverPicker.launch("image/*") },
-                            shape = RoundedCornerShape(8.dp),
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .frostedPill(active = pickedCoverUri != null)
+                                .clickable { coverPicker.launch("image/*") }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
                                 Icons.Default.Image,
                                 contentDescription = null,
-                                tint = AppColors.Teal400,
+                                tint = Color.White,
                                 modifier = Modifier.size(15.dp),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (pickedCoverUri != null) "New Cover Selected ✓" else "Choose Album Art",
-                                color = AppColors.Teal300,
+                                color = Color.White,
                                 fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                         if (track.customCoverPath != null || pickedCoverUri != null) {
                             Text(
                                 text = "Reset to original cover",
-                                color = AppColors.Rose400,
+                                color = GlassColors.HeartPink,
                                 fontSize = 11.sp,
                                 modifier = Modifier.clickable {
                                     pickedCoverUri = null
@@ -219,7 +231,7 @@ fun EditTrackDetailsDialog(
                 DetailField(label = "Title", value = title, onValueChange = { title = it })
                 DetailField(label = "Artist", value = artist, onValueChange = { artist = it })
                 DetailField(label = "Album", value = album, onValueChange = { album = it })
-                DetailField(label = "Genre (for Recap analytics)", value = genre, onValueChange = { genre = it })
+                DetailField(label = "Genre", value = genre, onValueChange = { genre = it })
 
                 Spacer(modifier = Modifier.height(2.dp))
 
@@ -231,15 +243,21 @@ fun EditTrackDetailsDialog(
                 ) {
                     Text(
                         text = "MULTI-LANGUAGE LYRICS (${entries.size})",
-                        color = AppColors.Slate400,
+                        color = Color.White.copy(alpha = 0.50f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                     )
-                    TextButton(onClick = { showAddLangPrompt = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = AppColors.Teal400, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Custom Lang", color = AppColors.Teal400, fontSize = 11.sp)
+                    Row(
+                        modifier = Modifier
+                            .frostedPill(active = false)
+                            .clickable { showAddLangPrompt = true }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Text("Add Language", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
 
@@ -254,28 +272,22 @@ fun EditTrackDetailsDialog(
                         val selected = e.language == activeLang
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) AppColors.Teal500.copy(alpha = 0.2f) else AppColors.Slate950)
-                                .border(
-                                    1.dp,
-                                    if (selected) AppColors.Teal400 else AppColors.Slate800,
-                                    RoundedCornerShape(8.dp),
-                                )
+                                .frostedPill(active = selected)
                                 .clickable { activeLang = e.language }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Text(
                                 text = e.language,
-                                color = if (selected) AppColors.Teal300 else AppColors.Slate300,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             )
                             Icon(
-                                imageVector = Icons.Default.Delete,
+                                imageVector = Icons.Default.Close,
                                 contentDescription = "Remove ${e.language}",
-                                tint = AppColors.Slate500,
+                                tint = Color.White.copy(alpha = 0.45f),
                                 modifier = Modifier
                                     .size(13.dp)
                                     .clickable {
@@ -289,13 +301,11 @@ fun EditTrackDetailsDialog(
                         if (entries.none { it.language.equals(quick, ignoreCase = true) }) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(AppColors.Slate950)
-                                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp))
+                                    .frostedPill(active = false)
                                     .clickable { addOrSelectLanguage(quick) }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                             ) {
-                                Text("+ $quick", color = AppColors.Slate400, fontSize = 11.sp)
+                                Text("+ $quick", color = Color.White.copy(alpha = 0.68f), fontSize = 11.sp)
                             }
                         }
                     }
@@ -311,40 +321,39 @@ fun EditTrackDetailsDialog(
                         Box {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(AppColors.Slate950)
-                                    .border(1.dp, AppColors.Slate800, RoundedCornerShape(8.dp))
+                                    .frostedPill(active = false)
                                     .clickable { translateMenuExpanded = true }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = selectedTranslateTarget.first,
-                                    color = AppColors.Slate200,
+                                    color = Color.White,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
                                     contentDescription = "Target language",
-                                    tint = AppColors.Teal400,
+                                    tint = Color.White.copy(alpha = 0.70f),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
                             DropdownMenu(
                                 expanded = translateMenuExpanded,
                                 onDismissRequest = { translateMenuExpanded = false },
-                                modifier = Modifier.background(AppColors.Slate900),
+                                containerColor = GlassColors.ModalFill,
+                                shape = RoundedCornerShape(18.dp),
                             ) {
                                 for (target in TRANSLATE_TARGETS) {
                                     DropdownMenuItem(
                                         text = {
                                             Text(
                                                 text = target.first,
-                                                color = if (selectedTranslateTarget == target) AppColors.Teal400 else AppColors.Slate200,
+                                                color = if (selectedTranslateTarget == target) Color.White else Color.White.copy(alpha = 0.72f),
                                                 fontSize = 12.sp,
-                                                fontWeight = if (selectedTranslateTarget == target) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontWeight = if (selectedTranslateTarget == target) FontWeight.Bold else FontWeight.Normal,
                                             )
                                         },
                                         onClick = {
@@ -356,56 +365,59 @@ fun EditTrackDetailsDialog(
                             }
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                val srcText = activeEntry.content.trim()
-                                if (srcText.isNotEmpty() && !translatingLyrics) {
-                                    translatingLyrics = true
-                                    translateError = null
-                                    scope.launch {
-                                        try {
-                                            val res = OnlineLyricsClient.translateLyrics(srcText, selectedTranslateTarget.second)
-                                            val targetLabel = selectedTranslateTarget.first
-                                            val existingIdx = entries.indexOfFirst { it.language.equals(targetLabel, ignoreCase = true) }
-                                            entries = if (existingIdx >= 0) {
-                                                entries.mapIndexed { idx, item ->
-                                                    if (idx == existingIdx) item.copy(content = res.translatedText) else item
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .frostedPill(active = true)
+                                .clickable(enabled = activeEntry.content.isNotBlank() && !translatingLyrics) {
+                                    val srcText = activeEntry.content.trim()
+                                    if (srcText.isNotEmpty() && !translatingLyrics) {
+                                        translatingLyrics = true
+                                        translateError = null
+                                        scope.launch {
+                                            try {
+                                                val res = OnlineLyricsClient.translateLyrics(srcText, selectedTranslateTarget.second)
+                                                val targetLabel = selectedTranslateTarget.first
+                                                val existingIdx = entries.indexOfFirst { it.language.equals(targetLabel, ignoreCase = true) }
+                                                entries = if (existingIdx >= 0) {
+                                                    entries.mapIndexed { idx, item ->
+                                                        if (idx == existingIdx) item.copy(content = res.translatedText) else item
+                                                    }
+                                                } else {
+                                                    entries + LyricEntry(targetLabel, res.translatedText)
                                                 }
-                                            } else {
-                                                entries + LyricEntry(targetLabel, res.translatedText)
+                                                activeLang = entries.find { it.language.equals(targetLabel, ignoreCase = true) }?.language ?: targetLabel
+                                            } catch (e: Exception) {
+                                                translateError = e.message ?: "Translation failed. Check internet connection."
+                                            } finally {
+                                                translatingLyrics = false
                                             }
-                                            activeLang = entries.find { it.language.equals(targetLabel, ignoreCase = true) }?.language ?: targetLabel
-                                        } catch (e: Exception) {
-                                            translateError = e.message ?: "Translation failed. Check internet connection."
-                                        } finally {
-                                            translatingLyrics = false
                                         }
                                     }
                                 }
-                            },
-                            enabled = activeEntry.content.isNotBlank() && !translatingLyrics,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
                         ) {
                             if (translatingLyrics) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(13.dp),
                                     strokeWidth = 2.dp,
-                                    color = AppColors.Teal400,
+                                    color = Color.White,
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Translating...", color = AppColors.Teal300, fontSize = 11.5.sp)
+                                Text("Translating...", color = Color.White, fontSize = 11.5.sp)
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.Translate,
                                     contentDescription = null,
-                                    tint = AppColors.Teal400,
+                                    tint = Color.White,
                                     modifier = Modifier.size(14.dp),
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Translate Lyrics",
-                                    color = AppColors.Teal300,
+                                    text = "Translate / Romaji",
+                                    color = Color.White,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -416,7 +428,7 @@ fun EditTrackDetailsDialog(
                     if (translateError != null) {
                         Text(
                             text = translateError ?: "",
-                            color = AppColors.Rose400,
+                            color = GlassColors.HeartPink,
                             fontSize = 11.sp,
                         )
                     }
@@ -429,46 +441,46 @@ fun EditTrackDetailsDialog(
                             }
                         },
                         placeholder = {
-                            Text("Paste or type ${activeEntry.language} lyrics...", color = AppColors.Slate500, fontSize = 12.sp)
+                            Text("Paste or type ${activeEntry.language} lyrics...", color = Color.White.copy(alpha = 0.38f), fontSize = 12.sp)
                         },
                         minLines = 5,
                         maxLines = 10,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppColors.Teal500,
-                            unfocusedBorderColor = AppColors.Slate800,
-                            focusedTextColor = AppColors.Slate100,
-                            unfocusedTextColor = AppColors.Slate100,
-                            focusedContainerColor = AppColors.Slate950,
-                            unfocusedContainerColor = AppColors.Slate950,
+                            focusedBorderColor = Color.White.copy(alpha = 0.30f),
+                            unfocusedBorderColor = GlassColors.SubtleBorder,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedContainerColor = GlassColors.FieldFill,
+                            unfocusedContainerColor = GlassColors.FieldFill,
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text(
-                        text = "Tap a language above (e.g. + Japanese, + English) to add or edit lyrics.",
-                        color = AppColors.Slate500,
-                        fontSize = 12.sp,
                     )
                 }
 
                 if (onDeleteTrack != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = { confirmDeleteSong = true },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(GlassColors.DestructiveRed.copy(alpha = 0.12f))
+                            .border(1.dp, GlassColors.DestructiveRed.copy(alpha = 0.30f), CircleShape)
+                            .clickable { confirmDeleteSong = true }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = null,
-                            tint = AppColors.Rose400,
+                            tint = GlassColors.DestructiveRed,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Delete Song from Device",
-                            color = AppColors.Rose400,
+                            color = GlassColors.DestructiveRed,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -477,30 +489,34 @@ fun EditTrackDetailsDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val cleanedLyrics = entries.filter { it.content.isNotBlank() }
-                    onSave(
-                        title.trim().ifEmpty { track.title },
-                        artist.trim().ifEmpty { "Unknown Artist" },
-                        album.trim().ifEmpty { "Unknown Album" },
-                        genre.trim(),
-                        pickedCoverUri,
-                        removeCover,
-                        cleanedLyrics,
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Teal500,
-                    contentColor = AppColors.Slate950,
-                ),
+            Box(
+                modifier = Modifier
+                    .frostedPill(active = true)
+                    .clickable {
+                        val cleanedLyrics = entries.filter { it.content.isNotBlank() }
+                        onSave(
+                            title.trim().ifEmpty { track.title },
+                            artist.trim().ifEmpty { "Unknown Artist" },
+                            album.trim().ifEmpty { "Unknown Album" },
+                            genre.trim(),
+                            pickedCoverUri,
+                            removeCover,
+                            cleanedLyrics,
+                        )
+                    }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
-                Text("Save Details", fontWeight = FontWeight.SemiBold)
+                Text("Save Tags", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = AppColors.Slate400)
+            Box(
+                modifier = Modifier
+                    .frostedPill(active = false)
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                Text("Close", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         },
     )
@@ -650,17 +666,17 @@ private fun DetailField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = AppColors.Slate400, fontSize = 12.sp) },
+        label = { Text(label, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp) },
         singleLine = true,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = AppColors.Teal500,
-            unfocusedBorderColor = AppColors.Slate800,
-            focusedTextColor = AppColors.Slate100,
-            unfocusedTextColor = AppColors.Slate100,
-            focusedContainerColor = AppColors.Slate950,
-            unfocusedContainerColor = AppColors.Slate950,
+            focusedBorderColor = Color.White.copy(alpha = 0.30f),
+            unfocusedBorderColor = GlassColors.SubtleBorder,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedContainerColor = GlassColors.FieldFill,
+            unfocusedContainerColor = GlassColors.FieldFill,
         ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     )
 }

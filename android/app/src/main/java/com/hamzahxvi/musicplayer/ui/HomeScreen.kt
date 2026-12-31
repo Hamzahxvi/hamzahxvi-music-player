@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -419,7 +420,7 @@ fun HomeOverviewPane(
             )
         }
 
-        // Recap Header Bar (Weekly/Monthly Listening Recap + Share to WhatsApp)
+        // Recap Header Bar (Weekly/Monthly Listening Recap + Share Recap)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -428,51 +429,48 @@ fun HomeOverviewPane(
             Column {
                 Text(
                     text = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP",
-                    color = AppColors.Teal400,
+                    color = Color.White.copy(alpha = 0.55f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.6.sp,
                 )
                 Text(
                     text = "Listening Recap",
-                    color = AppColors.Slate100,
-                    fontSize = 20.sp,
+                    color = Color.White,
+                    fontSize = 22.sp,
                     fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
                 )
             }
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(AppColors.AnalyticsSurface)
-                    .border(1.dp, AppColors.Teal400.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .frostedPill(active = false)
                     .clickable(enabled = !sharingBusy) { showShareSheet = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share Recap",
-                    tint = AppColors.Teal400,
+                    tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = if (sharingBusy) "Preparing…" else "Share Recap",
-                    color = AppColors.Slate100,
-                    fontSize = 11.sp,
+                    color = Color.White,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
 
-        // Deep Obsidian Elevated Minutes Listened Card
+        // Frosted Glass Time Listened Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(AppColors.AnalyticsSurface)
-                .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(18.dp)),
+                .frostedGlass(cornerRadius = 24.dp, fillColor = GlassColors.CardFill),
         ) {
             Column(
                 modifier = Modifier
@@ -487,14 +485,14 @@ fun HomeOverviewPane(
                     Column {
                         Text(
                             text = "Time Listened",
-                            color = AppColors.Slate400,
-                            fontSize = 14.sp,
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 13.5.sp,
                             fontFamily = EditorialSerif,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = formatListeningTime(summary.totalMinutes),
-                            color = AppColors.Slate100,
+                            color = Color.White,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -505,17 +503,17 @@ fun HomeOverviewPane(
                             } else {
                                 "Based on 28-day monthly trends"
                             },
-                            color = AppColors.Slate500,
+                            color = Color.White.copy(alpha = 0.45f),
                             fontSize = 11.sp,
                         )
                     }
 
-                    // Week | Month Champagne Beige Pill Switcher
+                    // Week | Month Frosted Segmented Pill Switcher
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AppColors.Slate950)
-                            .border(1.dp, AppColors.Slate800, RoundedCornerShape(999.dp))
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, GlassColors.SubtleBorder, CircleShape)
                             .padding(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -543,11 +541,11 @@ fun HomeOverviewPane(
                 )
             }
 
-            // Flush Bottom 7-Segment Old Money Mix Bar (Ordered by Luminance)
+            // Flush Bottom 7-Segment Spectrum Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp),
+                    .height(6.dp),
             ) {
                 for ((_, color) in PITCH_NOIR_SPECTRUM_COLORS) {
                     Box(
@@ -568,9 +566,10 @@ fun HomeOverviewPane(
         ) {
             Text(
                 text = "Most Listened Tracks",
-                color = AppColors.Slate100,
-                fontSize = 20.sp,
+                color = Color.White,
+                fontSize = 19.sp,
                 fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = if (summary.topTracks.isNotEmpty()) {
@@ -578,7 +577,7 @@ fun HomeOverviewPane(
                 } else {
                     "Play songs to track"
                 },
-                color = AppColors.Slate500,
+                color = Color.White.copy(alpha = 0.45f),
                 fontSize = 11.sp,
             )
         }
@@ -587,30 +586,26 @@ fun HomeOverviewPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(AppColors.AnalyticsSurface)
-                    .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(14.dp))
+                    .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Add or download songs to build your listening recap.",
-                    color = AppColors.Slate400,
+                    color = Color.White.copy(alpha = 0.55f),
                     fontSize = 12.sp,
                 )
             }
         } else {
-            // #1 PRIMARY HERO DISPLAY (Bigger)
+            // #1 PRIMARY HERO DISPLAY (Frosted Glass)
             val primaryPlaying = primaryTrack.track.relativeKey == currentTrackKey
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(AppColors.AnalyticsSurface)
-                    .border(
-                        1.dp,
-                        if (primaryPlaying) AppColors.Teal400 else AppColors.Teal400.copy(alpha = 0.4f),
-                        RoundedCornerShape(18.dp),
+                    .frostedGlass(
+                        cornerRadius = 24.dp,
+                        fillColor = GlassColors.CardFill,
+                        borderColor = if (primaryPlaying) Color.White.copy(alpha = 0.30f) else GlassColors.RimBorder,
                     )
                     .clickable { onPlayTrack(primaryTrack.track, displayTracks.map { it.track }) }
                     .padding(14.dp),
@@ -621,20 +616,20 @@ fun HomeOverviewPane(
                     contentUri = primaryTrack.track.contentUri,
                     customCoverPath = primaryTrack.track.customCoverPath,
                     size = 86.dp,
-                    cornerRadius = 12.dp,
+                    cornerRadius = 14.dp,
                     maxDecodePx = 256,
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = "#01 · TOP TRACK",
-                        color = AppColors.Teal400,
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
                     )
                     Text(
                         text = primaryTrack.track.title,
-                        color = if (primaryPlaying) AppColors.Teal400 else AppColors.Slate100,
+                        color = Color.White,
                         fontSize = 18.sp,
                         fontFamily = EditorialSerif,
                         fontWeight = FontWeight.Bold,
@@ -643,7 +638,7 @@ fun HomeOverviewPane(
                     )
                     Text(
                         text = primaryTrack.track.artist,
-                        color = AppColors.Slate400,
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -651,7 +646,7 @@ fun HomeOverviewPane(
                     if (primaryTrack.plays > 0) {
                         Text(
                             text = formatListensCount(primaryTrack.plays),
-                            color = AppColors.Slate300,
+                            color = Color.White.copy(alpha = 0.80f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -659,16 +654,16 @@ fun HomeOverviewPane(
                 }
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(AppColors.Teal500),
+                        .background(Color.White),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = "Play #1 Track",
-                        tint = if (AppColors.IsLight) Color(0xFFFAF9F6) else AppColors.Slate950,
-                        modifier = Modifier.size(20.dp),
+                        tint = Color(0xFF0A0B0E),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -685,12 +680,10 @@ fun HomeOverviewPane(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(AppColors.AnalyticsSurface)
-                                .border(
-                                    1.dp,
-                                    if (isPlaying) AppColors.Teal400 else AppColors.AnalyticsBorder,
-                                    RoundedCornerShape(14.dp),
+                                .frostedGlass(
+                                    cornerRadius = 18.dp,
+                                    fillColor = GlassColors.CardFill,
+                                    borderColor = if (isPlaying) Color.White.copy(alpha = 0.30f) else GlassColors.SubtleBorder,
                                 )
                                 .clickable { onPlayTrack(item.track, displayTracks.map { it.track }) }
                                 .padding(10.dp),
@@ -706,7 +699,7 @@ fun HomeOverviewPane(
                                     contentUri = item.track.contentUri,
                                     customCoverPath = item.track.customCoverPath,
                                     size = 92.dp,
-                                    cornerRadius = 9.dp,
+                                    cornerRadius = 11.dp,
                                     maxDecodePx = 192,
                                 )
                             }
@@ -717,14 +710,14 @@ fun HomeOverviewPane(
                             ) {
                                 Text(
                                     text = "#0$rankNum",
-                                    color = AppColors.Teal400,
+                                    color = Color.White.copy(alpha = 0.65f),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 if (item.plays > 0) {
                                     Text(
                                         text = formatListensCount(item.plays),
-                                        color = AppColors.Slate400,
+                                        color = Color.White.copy(alpha = 0.50f),
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -733,7 +726,7 @@ fun HomeOverviewPane(
                             }
                             Text(
                                 text = item.track.title,
-                                color = if (isPlaying) AppColors.Teal400 else AppColors.Slate100,
+                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -741,14 +734,13 @@ fun HomeOverviewPane(
                             )
                             Text(
                                 text = item.track.artist,
-                                color = AppColors.Slate400,
+                                color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    // Keep 3-column proportions balanced if fewer than 3 secondary tracks exist
                     repeat((3 - secondaryTracks.size).coerceAtLeast(0)) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
@@ -760,9 +752,7 @@ fun HomeOverviewPane(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AppColors.AnalyticsSurface)
-                        .border(1.dp, AppColors.AnalyticsBorder, RoundedCornerShape(14.dp)),
+                        .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill),
                 ) {
                     extraTracks.forEachIndexed { idx, item ->
                         val rank = idx + 5
@@ -776,7 +766,7 @@ fun HomeOverviewPane(
                         ) {
                             Text(
                                 text = "%02d".format(rank),
-                                color = AppColors.Slate500,
+                                color = Color.White.copy(alpha = 0.45f),
                                 fontSize = 12.sp,
                                 modifier = Modifier.width(26.dp),
                             )
@@ -784,14 +774,15 @@ fun HomeOverviewPane(
                                 contentUri = item.track.contentUri,
                                 customCoverPath = item.track.customCoverPath,
                                 size = 36.dp,
-                                cornerRadius = 6.dp,
+                                cornerRadius = 8.dp,
                                 maxDecodePx = 96,
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.track.title,
-                                    color = if (isCurrent) AppColors.Teal400 else AppColors.Slate100,
+                                    color = if (isCurrent) Color.White else AppColors.Slate100,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -878,7 +869,7 @@ fun HomeOverviewPane(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 3 Selectable Recap Card Pills
+                    // 3 Selectable Recap Card Frosted Pills
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -888,20 +879,14 @@ fun HomeOverviewPane(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) AppColors.Teal500 else AppColors.Slate950)
-                                    .border(
-                                        1.dp,
-                                        if (selected) AppColors.Teal400 else AppColors.Slate800,
-                                        RoundedCornerShape(8.dp),
-                                    )
+                                    .frostedPill(active = selected)
                                     .clickable { selectedRecapCard = kind }
                                     .padding(vertical = 8.dp, horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = kind.label,
-                                    color = if (selected) AppColors.Slate950 else AppColors.Slate300,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -995,16 +980,21 @@ private fun PeriodPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) Color(0xFFD6C7AE) else Color.Transparent)
+            .clip(CircleShape)
+            .background(if (selected) GlassColors.ActivePillFill else Color.Transparent)
+            .border(
+                width = if (selected) 1.dp else 0.dp,
+                color = if (selected) GlassColors.ActivePillBorder else Color.Transparent,
+                shape = CircleShape,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
     ) {
         Text(
             text = label,
-            color = if (selected) Color(0xFF111110) else AppColors.Slate400,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.55f),
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
     }
 }
@@ -1217,7 +1207,7 @@ fun UpdateNotificationBanner(
 }
 
 @Composable
-fun SettingsDialog(
+fun SettingsPane(
     currentThemeId: String,
     showDockLabels: Boolean,
     checkingUpdate: Boolean,
@@ -1226,232 +1216,218 @@ fun SettingsDialog(
     onOpenSync: () -> Unit,
     onToggleDockLabels: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AppColors.Slate900,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = "Settings",
+            color = Color.White,
+            fontSize = 22.sp,
+            fontFamily = EditorialSerif,
+            fontWeight = FontWeight.Bold,
+        )
+
+        // 1. Theme / Appearance Selector (synced theme IDs with Windows)
+        Text(
+            text = "Theme",
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            APP_THEME_OPTIONS.chunked(2).forEach { rowThemes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowThemes.forEach { option ->
+                        val selected = option.id == currentThemeId
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .frostedGlass(
+                                    cornerRadius = 18.dp,
+                                    fillColor = if (selected) GlassColors.ActivePillFill else GlassColors.CardFill,
+                                    borderColor = if (selected) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
+                                )
+                                .clickable { onSelectTheme(option.id) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(option.accentColor)
+                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                            )
+                            Text(
+                                text = option.name,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (rowThemes.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // 2. Sync with another device
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
+                .clickable { onOpenSync() }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = AppColors.Teal500, modifier = Modifier.size(20.dp))
-                Text(
-                    text = "Settings",
-                    color = AppColors.Slate100,
-                    fontSize = 18.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
+                Icon(
+                    imageVector = Icons.Default.Sync,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
                 )
             }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 1. Theme Selector (synced theme IDs with Windows)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Theme",
-                    color = AppColors.Slate100,
+                    text = "Sync with another device",
+                    color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    APP_THEME_OPTIONS.chunked(2).forEach { rowThemes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowThemes.forEach { option ->
-                                val selected = option.id == currentThemeId
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (selected) option.accentColor.copy(alpha = 0.14f)
-                                            else Color.White.copy(alpha = 0.04f)
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (selected) option.accentColor.copy(alpha = 0.6f)
-                                            else Color.White.copy(alpha = 0.1f),
-                                            shape = RoundedCornerShape(12.dp),
-                                        )
-                                        .clickable { onSelectTheme(option.id) }
-                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(option.accentColor),
-                                    )
-                                    Text(
-                                        text = option.name,
-                                        color = AppColors.Slate100,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = "LAN Wi-Fi pairing & library backup",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        // 3. Dock Labels Toggle Switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
+                .clickable { onToggleDockLabels(!showDockLabels) }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Dock labels",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Show text labels under bottom dock icons",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                )
+            }
+            Switch(
+                checked = showDockLabels,
+                onCheckedChange = onToggleDockLabels,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF0A0B0E),
+                    checkedTrackColor = Color.White,
+                    uncheckedThumbColor = Color(0xFFB5BECD),
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                ),
+            )
+        }
 
-                // 2. Sync with another device
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
-                        .clickable { onOpenSync() }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.06f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = null,
-                            tint = AppColors.Teal500,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Sync with another device",
-                            color = AppColors.Slate100,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "LAN Wi-Fi pairing & library backup",
-                            color = AppColors.Slate400,
-                            fontSize = 11.5.sp,
-                        )
-                    }
+        // 4. Check for Updates
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
+                .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checkingUpdate) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.Default.Refresh,
                         contentDescription = null,
-                        tint = AppColors.Slate500,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                // 3. Check for Updates
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
-                        .clickable(enabled = !checkingUpdate) { onCheckUpdates() }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.06f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (checkingUpdate) {
-                            CircularProgressIndicator(
-                                color = AppColors.Teal500,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = AppColors.Teal500,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
-                            color = AppColors.Slate100,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Version ${BuildConfig.VERSION_NAME}",
-                            color = AppColors.Slate400,
-                            fontSize = 11.5.sp,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = AppColors.Slate500,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                if (!updateStatusMessage.isNullOrBlank()) {
-                    Text(
-                        text = updateStatusMessage,
-                        color = AppColors.Slate300,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
-                // Dock Labels Toggle Switch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onToggleDockLabels(!showDockLabels) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Dock labels",
-                        color = AppColors.Slate100,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Switch(
-                        checked = showDockLabels,
-                        onCheckedChange = onToggleDockLabels,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = AppColors.Teal500,
-                            uncheckedThumbColor = Color(0xFFB5BECD),
-                            uncheckedTrackColor = Color(0xFF262932),
-                        ),
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = AppColors.Teal500, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (checkingUpdate) "Checking for Updates…" else "Check for Updates",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Version ${BuildConfig.VERSION_NAME}",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                )
             }
-        },
-    )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        if (!updateStatusMessage.isNullOrBlank()) {
+            Text(
+                text = updateStatusMessage,
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
 }

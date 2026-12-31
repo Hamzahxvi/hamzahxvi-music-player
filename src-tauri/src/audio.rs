@@ -19,6 +19,8 @@ pub enum AudioCommand {
         path: String,
         queue: Vec<String>,
     },
+    PlayNext(String),
+    AddToQueue(String),
     RestoreTrack {
         path: String,
         queue: Vec<String>,
@@ -343,7 +345,7 @@ impl EngineState {
 
     fn go_previous(&mut self, app: &AppHandle) {
         if self.current_pos_ms() > 3000 {
-            self.seek(0, app);
+            self.seek_and_play(0, app);
             return;
         }
         if self.play_order.is_empty() {
@@ -361,7 +363,32 @@ impl EngineState {
             let prev_path = self.queue[idx].clone();
             self.load_and_play(&prev_path, app);
         } else {
-            self.seek(0, app);
+            self.seek_and_play(0, app);
+        }
+    }
+
+    /// Seeks to `target_ms` and automatically resumes playback if currently paused.
+    fn seek_and_play(&mut self, target_ms: u64, app: &AppHandle) {
+        let clamped = if self.duration_ms > 0 {
+            target_ms.min(self.duration_ms)
+        } else {
+            target_ms
+        };
+        if let Some(ref sink) = self.sink {
+            if let Err(e) = sink.try_seek(Duration::from_millis(clamped)) {
+                eprintln!("[audio] Seek failed: {e:?}");
+            }
+            sink.play();
+            self.is_playing = true;
+            self.pending_position_ms = None;
+            self.emit_state(app);
+        } else if let Some(cur) = self.current_path.clone() {
+            self.load_and_play(&cur, app);
+            if clamped > 0 {
+                if let Some(ref sink) = self.sink {
+                    let _ = sink.try_seek(Duration::from_millis(clamped));
+                }
+            }
         }
     }
 
@@ -480,6 +507,31 @@ impl EngineState {
             }
             AudioCommand::Seek(ms) => {
                 self.seek(ms, app);
+            }
+            AudioCommand::PlayNext(path) => {
+                if self.queue.is_empty() || self.current_path.is_none() {
+                    self.queue = vec![path.clone()];
+                    self.rebuild_order(Some(0));
+                    self.load_and_play(&path, app);
+                } else {
+                    self.queue.push(path);
+                    let new_idx = self.queue.len() - 1;
+                    let insert_pos = (self.order_pos + 1).min(self.play_order.len());
+                    self.play_order.insert(insert_pos, new_idx);
+                    self.emit_state(app);
+                }
+            }
+            AudioCommand::AddToQueue(path) => {
+                if self.queue.is_empty() || self.current_path.is_none() {
+                    self.queue = vec![path.clone()];
+                    self.rebuild_order(Some(0));
+                    self.load_and_play(&path, app);
+                } else {
+                    self.queue.push(path);
+                    let new_idx = self.queue.len() - 1;
+                    self.play_order.push(new_idx);
+                    self.emit_state(app);
+                }
             }
             AudioCommand::Next => {
                 self.advance_next(false, app);

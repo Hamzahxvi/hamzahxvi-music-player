@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Heart,
   Languages,
   ListMusic,
+  Mic2,
   Music2,
   Pause,
   Pencil,
@@ -19,13 +22,18 @@ import {
 } from "lucide-react";
 
 import type { PlaybackState, Playlist, RepeatMode, Track } from "../types/music";
+import type { RightPanelTab } from "./LyricsSidebar";
 import { api, getCoverUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
+import { MOTION_BOUNCY, MOTION_LEAVE, MOTION_PRESS } from "../lib/motion";
 
 interface PlaybackBarProps {
   currentTrack: Track | null;
   playback: PlaybackState;
   playlists: Playlist[];
+  rightPanelOpen: boolean;
+  rightPanelTab: RightPanelTab;
+  onToggleRightPanelTab: (tab: RightPanelTab) => void;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -35,7 +43,6 @@ interface PlaybackBarProps {
   onCycleRepeat: () => void;
   onToggleFavourite: (path: string) => void;
   onInspectCurrent: () => void;
-  onOpenLyrics: () => void;
   onEditTrackDetails: (paths: string[]) => void;
   onOpenTrackLyrics: (path: string) => void;
   onAddToPlaylist: (playlistId: number, paths: string[]) => void;
@@ -46,6 +53,9 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   currentTrack,
   playback,
   playlists,
+  rightPanelOpen,
+  rightPanelTab,
+  onToggleRightPanelTab,
   onTogglePlayPause,
   onNext,
   onPrevious,
@@ -55,7 +65,6 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   onCycleRepeat,
   onToggleFavourite,
   onInspectCurrent,
-  onOpenLyrics,
   onEditTrackDetails,
   onOpenTrackLyrics,
   onAddToPlaylist,
@@ -68,6 +77,25 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   const [newPlaylistOpen, setNewPlaylistOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const lastNonZeroVolume = useRef<number>(0.85);
+
+  const [hoveredTip, setHoveredTip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const showPortaledTooltip = (
+    el: HTMLButtonElement | null,
+    label: string
+  ) => {
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setHoveredTip({
+      label,
+      top: Math.max(10, rect.top - 10),
+      left: rect.left + rect.width / 2,
+    });
+  };
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -133,267 +161,334 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
     one: "Repeat: One",
   };
 
+  const isLyricsActive = rightPanelOpen && rightPanelTab === "lyrics";
+  const isQueueActive = rightPanelOpen && rightPanelTab === "queue";
+
   return (
     <footer
       onContextMenu={(e) => e.preventDefault()}
-      className="relative h-[78px] px-4 liquid-glass-panel border-t grid grid-cols-[minmax(200px,1fr)_minmax(300px,1.55fr)_minmax(180px,1fr)] items-center gap-4 shrink-0 select-none z-20 text-slate-100"
+      className="pointer-events-none fixed bottom-3 left-3 right-3 z-30 flex justify-center select-none"
     >
-      {/* Left: Track Artwork, Title, Artist, Favourite Toggle */}
-      <div
-        onContextMenu={(e) => {
-          if (!currentTrack) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setNewPlaylistOpen(false);
-          setNewPlaylistName("");
-          setContextMenu({
-            x: Math.min(e.clientX, window.innerWidth - 245),
-            y: Math.max(16, e.clientY),
-          });
-        }}
-        className="flex items-center gap-3 min-w-0"
-      >
-        <button
-          type="button"
-          onClick={onInspectCurrent}
-          disabled={!currentTrack}
-          className="w-12 h-12 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-white/[0.05] border border-white/10 hover:border-white/25 disabled:hover:border-white/10 transition-colors cursor-pointer"
-          title={currentTrack ? "Open Now Playing & Lyrics" : undefined}
+      <div className="pointer-events-auto glass-dock w-full h-[96px] px-5 rounded-[28px] grid grid-cols-[minmax(240px,1fr)_minmax(360px,1.65fr)_minmax(220px,1fr)] items-center gap-5 text-slate-100">
+        {/* Left: Artwork, Title, Artist, Pink Heart */}
+        <div
+          onContextMenu={(e) => {
+            if (!currentTrack) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setNewPlaylistOpen(false);
+            setNewPlaylistName("");
+            setContextMenu({
+              x: Math.min(e.clientX, window.innerWidth - 245),
+              y: Math.max(16, e.clientY),
+            });
+          }}
+          className="flex items-center gap-3.5 min-w-0"
         >
-          {coverUrl ? (
-            <img src={coverUrl} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <Music2 className="w-5 h-5 text-slate-500" />
-          )}
-        </button>
-
-        <div className="min-w-0 flex-1">
-          {currentTrack ? (
-            <>
-              <button
-                type="button"
-                onClick={onInspectCurrent}
-                className="block w-full text-left truncate text-[13px] font-semibold text-slate-100 hover:text-[var(--app-accent)] transition-colors cursor-pointer"
-                title={currentTrack.title}
-              >
-                {currentTrack.title}
-              </button>
-              <p
-                className="text-[11px] truncate text-slate-400"
-                title={currentTrack.artist}
-              >
-                {currentTrack.artist}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-xs font-semibold text-slate-300">Not Playing</p>
-              <p className="text-[11px] truncate text-slate-500">
-                Double-click a song to play
-              </p>
-            </>
-          )}
-        </div>
-
-        {currentTrack && (
-          <button
+          <motion.button
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.95 }}
+            transition={MOTION_PRESS}
             type="button"
-            onClick={() => onToggleFavourite(currentTrack.path)}
-            className={`p-1.5 rounded-full transition-colors shrink-0 cursor-pointer ${
-              currentTrack.isFavourite
-                ? "text-rose-400 bg-rose-400/15 hover:bg-rose-400/25"
-                : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.07]"
-            }`}
-            title={
-              currentTrack.isFavourite
-                ? "Remove from Favourite"
-                : "Add to Favourite"
-            }
+            onClick={onInspectCurrent}
+            disabled={!currentTrack}
+            className="w-16 h-16 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/15 hover:border-white/30 disabled:hover:border-white/15 transition-colors cursor-pointer shadow-lg shadow-black/35"
+            title={currentTrack ? "Open Now Playing & Lyrics" : undefined}
           >
-            <Heart
-              className={`w-4 h-4 ${
-                currentTrack.isFavourite ? "fill-rose-400" : ""
+            {coverUrl ? (
+              <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <Music2 className="w-7 h-7 text-slate-400" />
+            )}
+          </motion.button>
+
+          <div className="min-w-0 flex-1">
+            {currentTrack ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onInspectCurrent}
+                  className="block w-full text-left truncate text-[15px] font-semibold text-white hover:opacity-85 transition-opacity cursor-pointer leading-snug"
+                  title={currentTrack.title}
+                >
+                  {currentTrack.title}
+                </button>
+                <p
+                  className="text-[13px] truncate text-slate-400 leading-snug mt-0.5"
+                  title={currentTrack.artist}
+                >
+                  {currentTrack.artist}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[14px] font-semibold text-slate-300">Not Playing</p>
+                <p className="text-[12px] truncate text-slate-500 mt-0.5">
+                  Click a song to play
+                </p>
+              </>
+            )}
+          </div>
+
+          {currentTrack && (
+            <motion.button
+              whileTap={{ scale: 0.85 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={() => onToggleFavourite(currentTrack.path)}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                currentTrack.isFavourite
+                  ? "text-[#FF83AC] bg-[#FF83AC]/15 hover:bg-[#FF83AC]/25"
+                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
               }`}
-            />
-          </button>
-        )}
-      </div>
-
-      {/* Center: Transport Controls + Slim Seek Bar */}
-      <div className="flex flex-col items-center justify-center gap-1 min-w-0 w-full max-w-2xl mx-auto">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleShuffle}
-            className={`p-1.5 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-              playback.shuffle
-                ? "text-[var(--app-accent)] bg-[var(--app-accent-soft)]"
-                : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.07]"
-            }`}
-            title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onPrevious}
-            disabled={!currentTrack}
-            className="p-1.5 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
-            title="Previous"
-          >
-            <SkipBack className="w-4 h-4 fill-current" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePlayPause}
-            disabled={!currentTrack && playback.queueLen === 0}
-            className="w-9 h-9 rounded-full flex items-center justify-center bg-white hover:scale-105 text-black transition-transform cursor-pointer active:scale-95 disabled:bg-white/15 disabled:text-white/35"
-            title={playback.isPlaying ? "Pause" : "Play"}
-          >
-            {playback.isPlaying ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : (
-              <Play className="w-4 h-4 fill-current ml-0.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={!currentTrack}
-            className="p-1.5 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
-            title="Next"
-          >
-            <SkipForward className="w-4 h-4 fill-current" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onCycleRepeat}
-            className={`p-1.5 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-              playback.repeatMode !== "off"
-                ? "text-[var(--app-accent)] bg-[var(--app-accent-soft)]"
-                : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.07]"
-            }`}
-            title={repeatTitle[playback.repeatMode]}
-          >
-            {playback.repeatMode === "one" ? (
-              <Repeat1 className="w-3.5 h-3.5" />
-            ) : (
-              <Repeat className="w-3.5 h-3.5" />
-            )}
-          </button>
+              title={
+                currentTrack.isFavourite
+                  ? "Remove from Favourite"
+                  : "Add to Favourite"
+              }
+            >
+              <Heart
+                className={`w-5 h-5 ${
+                  currentTrack.isFavourite ? "fill-[#FF83AC]" : ""
+                }`}
+              />
+            </motion.button>
+          )}
         </div>
 
-        {/* Clean Straight-Line Seek Bar */}
-        <div className="w-full flex items-center gap-2.5">
-          <span className="w-9 text-right text-[11px] tabular-nums shrink-0 font-medium text-slate-400">
-            {formatDuration(displayedPos)}
-          </span>
+        {/* Center: Clean Monochrome Transport Controls + Scrubber */}
+        <div className="flex flex-col items-center justify-center gap-2 min-w-0 w-full max-w-2xl mx-auto">
+          <div className="flex items-center gap-3">
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={onToggleShuffle}
+              className={`w-9 h-9 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                playback.shuffle
+                  ? "text-white bg-white/[0.15]"
+                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title={playback.shuffle ? "Shuffle: On" : "Shuffle: Off"}
+            >
+              <Shuffle className="w-[18px] h-[18px]" />
+            </motion.button>
 
-          <div className="group relative flex-1 h-4 flex items-center">
-            <div className="w-full h-1 group-hover:h-1.5 rounded-full overflow-hidden bg-white/15 transition-all duration-150">
-              <div
-                className="h-full rounded-full bg-slate-100 group-hover:bg-[var(--app-accent)] transition-[width,background-color] duration-150"
-                style={{
-                  width: `${
-                    durationMs > 0
-                      ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100))
-                      : 0
-                  }%`,
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={onPrevious}
+              disabled={!currentTrack}
+              className="w-9 h-9 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
+              title="Previous"
+            >
+              <SkipBack className="w-5 h-5 fill-current" />
+            </motion.button>
+
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.93 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={onTogglePlayPause}
+              disabled={!currentTrack && playback.queueLen === 0}
+              className="w-11 h-11 rounded-full flex items-center justify-center bg-white text-black shadow-lg shadow-black/40 cursor-pointer disabled:bg-white/15 disabled:text-white/35"
+              title={playback.isPlaying ? "Pause" : "Play"}
+            >
+              {playback.isPlaying ? (
+                <Pause className="w-5 h-5 fill-current" />
+              ) : (
+                <Play className="w-5 h-5 fill-current ml-0.5" />
+              )}
+            </motion.button>
+
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={onNext}
+              disabled={!currentTrack}
+              className="w-9 h-9 rounded-full text-slate-200 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center disabled:opacity-35"
+              title="Next"
+            >
+              <SkipForward className="w-5 h-5 fill-current" />
+            </motion.button>
+
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_PRESS}
+              type="button"
+              onClick={onCycleRepeat}
+              className={`w-9 h-9 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                playback.repeatMode !== "off"
+                  ? "text-white bg-white/[0.15]"
+                  : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title={repeatTitle[playback.repeatMode]}
+            >
+              {playback.repeatMode === "one" ? (
+                <Repeat1 className="w-[18px] h-[18px]" />
+              ) : (
+                <Repeat className="w-[18px] h-[18px]" />
+              )}
+            </motion.button>
+          </div>
+
+          <div className="w-full flex items-center gap-3">
+            <span className="w-10 text-right text-xs tabular-nums shrink-0 font-medium text-slate-400">
+              {formatDuration(displayedPos)}
+            </span>
+
+            <div className="group relative flex-1 h-5 flex items-center">
+              <div className="w-full h-1.5 rounded-full overflow-hidden bg-white/15 transition-all duration-150">
+                <div
+                  className="h-full rounded-full bg-white/90 group-hover:bg-white transition-[width] duration-150"
+                  style={{
+                    width: `${
+                      durationMs > 0
+                        ? Math.min(100, Math.max(0, (displayedPos / durationMs) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={durationMs || 1}
+                value={Math.min(displayedPos, durationMs || 1)}
+                disabled={!currentTrack || durationMs <= 0}
+                onChange={(e) => setScrubPosMs(Number(e.target.value))}
+                onMouseUp={(e) => {
+                  const val = Number((e.target as HTMLInputElement).value);
+                  setScrubPosMs(null);
+                  onSeek(val);
                 }}
+                onTouchEnd={(e) => {
+                  const val = Number((e.target as HTMLInputElement).value);
+                  setScrubPosMs(null);
+                  onSeek(val);
+                }}
+                onKeyUp={(e) => {
+                  const val = Number((e.target as HTMLInputElement).value);
+                  setScrubPosMs(null);
+                  onSeek(val);
+                }}
+                className="player-slider absolute inset-0 w-full h-full m-0"
+                aria-label="Seek track position"
+              />
+            </div>
+
+            <span className="w-10 text-left text-xs tabular-nums shrink-0 font-medium text-slate-500">
+              {formatDuration(durationMs)}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Lyrics (Mic) + Queue + Volume */}
+        <div className="flex items-center justify-end gap-2 min-w-0">
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.92 }}
+            transition={MOTION_PRESS}
+            type="button"
+            onMouseEnter={(e) => showPortaledTooltip(e.currentTarget, "Lyrics")}
+            onMouseLeave={() => setHoveredTip(null)}
+            onClick={() => {
+              setHoveredTip(null);
+              onToggleRightPanelTab("lyrics");
+            }}
+            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+              isLyricsActive
+                ? "bg-white/[0.18] text-white border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                : "bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.08]"
+            }`}
+            aria-label="Lyrics"
+          >
+            <Mic2 className="w-5 h-5" />
+          </motion.button>
+
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.92 }}
+            transition={MOTION_PRESS}
+            type="button"
+            onMouseEnter={(e) => showPortaledTooltip(e.currentTarget, "Queue")}
+            onMouseLeave={() => setHoveredTip(null)}
+            onClick={() => {
+              setHoveredTip(null);
+              onToggleRightPanelTab("queue");
+            }}
+            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+              isQueueActive
+                ? "bg-white/[0.18] text-white border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                : "bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.08]"
+            }`}
+            aria-label="Queue"
+          >
+            <ListMusic className="w-5 h-5" />
+          </motion.button>
+
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+            title={playback.volume === 0 ? "Unmute" : "Mute"}
+          >
+            {playback.volume === 0 ? (
+              <VolumeX className="w-5 h-5 text-slate-500" />
+            ) : playback.volume < 0.5 ? (
+              <Volume1 className="w-5 h-5" />
+            ) : (
+              <Volume2 className="w-5 h-5" />
+            )}
+          </button>
+
+          <div className="group relative w-28 h-5 flex items-center">
+            <div className="w-full h-1.5 rounded-full overflow-hidden bg-white/15">
+              <div
+                className="h-full rounded-full bg-white/90 group-hover:bg-white transition-colors"
+                style={{ width: `${volumePercent}%` }}
               />
             </div>
             <input
               type="range"
               min={0}
-              max={durationMs || 1}
-              value={Math.min(displayedPos, durationMs || 1)}
-              disabled={!currentTrack || durationMs <= 0}
-              onChange={(e) => setScrubPosMs(Number(e.target.value))}
-              onMouseUp={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setScrubPosMs(null);
-                onSeek(val);
-              }}
-              onTouchEnd={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setScrubPosMs(null);
-                onSeek(val);
-              }}
-              onKeyUp={(e) => {
-                const val = Number((e.target as HTMLInputElement).value);
-                setScrubPosMs(null);
-                onSeek(val);
-              }}
+              max={1}
+              step={0.01}
+              value={playback.volume}
+              onChange={(e) => onVolumeChange(Number(e.target.value))}
               className="player-slider absolute inset-0 w-full h-full m-0"
-              aria-label="Seek track position"
+              aria-label="Volume"
             />
           </div>
-
-          <span className="w-9 text-left text-[11px] tabular-nums shrink-0 font-medium text-slate-500">
-            {formatDuration(durationMs)}
-          </span>
         </div>
       </div>
 
-      {/* Right: Lyrics Toggle + Volume */}
-      <div className="flex items-center justify-end gap-2 min-w-0">
-        <button
-          type="button"
-          onClick={onOpenLyrics}
-          disabled={!currentTrack}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors disabled:opacity-35 cursor-pointer ${
-            currentTrack && currentTrack.lyricEntries.length > 0
-              ? "text-[var(--app-accent)] bg-[var(--app-accent-soft)] hover:opacity-90 border border-[var(--app-accent)]/30"
-              : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.07]"
-          }`}
-          title="Open Multi-Language / Side-by-Side Lyrics"
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline text-[11px] font-semibold">Lyrics</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          className="p-1.5 rounded-full text-slate-400 hover:text-slate-100 hover:bg-white/[0.07] transition-colors cursor-pointer"
-          title={playback.volume === 0 ? "Unmute" : "Mute"}
-        >
-          {playback.volume === 0 ? (
-            <VolumeX className="w-4 h-4 text-slate-500" />
-          ) : playback.volume < 0.5 ? (
-            <Volume1 className="w-4 h-4" />
-          ) : (
-            <Volume2 className="w-4 h-4" />
+      {/* Portaled Frosted Glass Hover Tooltip (Lyrics / Queue) */}
+      {createPortal(
+        <AnimatePresence>
+          {hoveredTip && (
+            <motion.div
+              key={hoveredTip.label}
+              initial={{ opacity: 0, y: 4, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 2, scale: 0.96, transition: MOTION_LEAVE }}
+              transition={MOTION_BOUNCY}
+              style={{
+                top: hoveredTip.top,
+                left: hoveredTip.left,
+                transform: "translate(-50%, -100%)",
+              }}
+              className="pointer-events-none fixed z-[9999] px-2.5 py-1 rounded-full glass-popover text-[11px] font-medium text-white whitespace-nowrap select-none"
+            >
+              {hoveredTip.label}
+            </motion.div>
           )}
-        </button>
-
-        <div className="group relative w-20 h-4 flex items-center">
-          <div className="w-full h-1 rounded-full overflow-hidden bg-white/15">
-            <div
-              className="h-full rounded-full bg-slate-100 group-hover:bg-[var(--app-accent)] transition-colors"
-              style={{ width: `${volumePercent}%` }}
-            />
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={playback.volume}
-            onChange={(e) => onVolumeChange(Number(e.target.value))}
-            className="player-slider absolute inset-0 w-full h-full m-0"
-            aria-label="Volume"
-          />
-        </div>
-
-        <span className="w-8 text-right text-[11px] tabular-nums font-medium text-slate-500">
-          {volumePercent}%
-        </span>
-      </div>
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Right-Click Context Menu for Currently Playing Song */}
       {contextMenu && currentTrack && (
@@ -403,7 +498,7 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             bottom: Math.max(12, window.innerHeight - contextMenu.y + 6),
           }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-56 py-1.5 rounded-xl bg-[var(--app-card-solid)] border border-white/10 shadow-2xl shadow-black/75 text-xs text-slate-100"
+          className="pointer-events-auto fixed z-[110] w-56 py-1.5 glass-popover text-xs text-slate-100"
         >
           <button
             type="button"
@@ -411,10 +506,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               onEditTrackDetails([currentTrack.path]);
               setContextMenu(null);
             }}
-            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             <Pencil className="w-3.5 h-3.5 text-slate-400" />
-            <span>Edit Music Details</span>
+            <span>Edit metadata</span>
           </button>
 
           <button
@@ -423,15 +518,15 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
               onOpenTrackLyrics(currentTrack.path);
               setContextMenu(null);
             }}
-            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             <Languages className="w-3.5 h-3.5 text-slate-400" />
-            <span>Multi-Language Lyrics</span>
+            <span>View lyrics studio</span>
           </button>
 
           <div className="my-1 border-t border-white/10" />
-          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Add to Playlist
+          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Add to playlist
           </div>
 
           {playlists.length === 0 ? (
@@ -448,9 +543,9 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
                     onAddToPlaylist(pl.id, [currentTrack.path]);
                     setContextMenu(null);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-100 hover:bg-white/[0.07] truncate transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-100 hover:bg-white/[0.08] truncate transition-colors cursor-pointer"
                 >
-                  <ListMusic className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
+                  <ListMusic className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                   <span className="truncate">{pl.name}</span>
                 </button>
               ))}
@@ -477,11 +572,11 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
                 value={newPlaylistName}
                 onChange={(e) => setNewPlaylistName(e.target.value)}
                 placeholder="Playlist name..."
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white/[0.05] border border-white/15 text-xs text-slate-100 focus:outline-none focus:border-[var(--app-accent)]"
+                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white/[0.06] border border-white/20 text-xs text-white focus:outline-none focus:border-white/40"
               />
               <button
                 type="submit"
-                className="px-2.5 py-1 rounded-full bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold hover:opacity-90 cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-white text-black font-semibold hover:bg-white/90 cursor-pointer"
               >
                 Add
               </button>
@@ -490,10 +585,10 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             <button
               type="button"
               onClick={() => setNewPlaylistOpen(true)}
-              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-100 hover:bg-white/[0.07] transition-colors cursor-pointer"
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-slate-400" />
-              <span>New Playlist...</span>
+              <span>Create playlist...</span>
             </button>
           )}
         </div>

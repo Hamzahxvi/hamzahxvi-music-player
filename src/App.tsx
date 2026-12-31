@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, motion } from "motion/react";
 
 import type {
@@ -34,8 +35,8 @@ import { LyricsStudio } from "./components/LyricsStudio";
 import { DownloaderView } from "./components/DownloaderView";
 import { PlaylistHeader } from "./components/PlaylistHeader";
 import { TrackEditorModal } from "./components/TrackEditorModal";
-import { LyricsSidebar } from "./components/LyricsSidebar";
-import { TitleBar } from "./components/TitleBar";
+import { LyricsSidebar, type RightPanelTab } from "./components/LyricsSidebar";
+import { WindowControlsPill } from "./components/TitleBar";
 import { SyncModal } from "./components/SyncModal";
 import { SettingsModal } from "./components/SettingsModal";
 import {
@@ -115,8 +116,28 @@ export const App: React.FC = () => {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("hamzahxvi_sidebar_collapsed_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "hamzahxvi_sidebar_collapsed_v1",
+        sidebarCollapsed ? "1" : "0"
+      );
+    } catch {
+      // ignore
+    }
+  }, [sidebarCollapsed]);
+
   const [lyricsPanelOpen, setLyricsPanelOpen] = useState(true);
+  const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("lyrics");
+  const [activeQueuePaths, setActiveQueuePaths] = useState<string[]>([]);
+  const [queueSourceLabel, setQueueSourceLabel] = useState<string>("From Library");
   const [navHistory, setNavHistory] = useState<LibraryView[]>([{ type: "home" }]);
   const [navIndex, setNavIndex] = useState(0);
   const activeView = navHistory[navIndex] ?? { type: "home" };
@@ -317,6 +338,8 @@ export const App: React.FC = () => {
                   ? filteredQueue
                   : snapshot.tracks.map((t) => t.path);
               lastQueueRef.current = restoredQueue;
+              setActiveQueuePaths(restoredQueue);
+              setQueueSourceLabel("From Library");
               lastPositionMsRef.current = bookmark.positionMs;
               api
                 .restorePlayback(
@@ -468,11 +491,6 @@ export const App: React.FC = () => {
     }
     return map;
   }, [tracks]);
-
-  const favouritesCount = useMemo(
-    () => tracks.reduce((acc, t) => acc + (t.isFavourite ? 1 : 0), 0),
-    [tracks]
-  );
 
   const downloadedTracksAll = useMemo(() => {
     const dlFolder = downloaderStatus?.downloadFolder;
@@ -826,13 +844,37 @@ export const App: React.FC = () => {
       try {
         const queue = visibleTracks.map((t) => t.path);
         lastQueueRef.current = queue;
+        setActiveQueuePaths(queue);
+        setQueueSourceLabel(`From ${viewHeader.title}`);
         await api.playTrack(track.path, queue);
       } catch (err) {
         setErrorBanner(`Playback error: ${String(err)}`);
       }
     },
-    [visibleTracks]
+    [visibleTracks, viewHeader.title]
   );
+
+  const handleToggleRightPanelTab = useCallback(
+    (tab: RightPanelTab) => {
+      if (lyricsPanelOpen && rightPanelTab === tab) {
+        setLyricsPanelOpen(false);
+      } else {
+        setRightPanelTab(tab);
+        setLyricsPanelOpen(true);
+      }
+    },
+    [lyricsPanelOpen, rightPanelTab]
+  );
+
+  const queueTracks = useMemo(() => {
+    const sourcePaths =
+      activeQueuePaths.length > 0
+        ? activeQueuePaths
+        : visibleTracks.map((t) => t.path);
+    return sourcePaths
+      .map((p) => trackByPath.get(p))
+      .filter((t): t is Track => t !== undefined);
+  }, [activeQueuePaths, visibleTracks, trackByPath]);
 
   const handleSaveTrackTags = useCallback(async (update: TagUpdate) => {
     const oldNorm = normalizePath(update.path);
@@ -1070,15 +1112,6 @@ export const App: React.FC = () => {
     [trackByPath]
   );
 
-  const handleOpenLyricsForCurrent = useCallback(() => {
-    const target = currentPlayingTrack ?? selectedTracks[0] ?? null;
-    if (!target) return;
-    setLyricsStudio({
-      trackPath: target.path,
-      layout: target.lyricEntries.length >= 2 ? "side-by-side" : "single",
-    });
-  }, [currentPlayingTrack, selectedTracks]);
-
   const lyricsSidebarTrack = currentPlayingTrack ?? selectedTracks[0] ?? null;
   const ambientCoverUrl = getCoverUrl(currentPlayingTrack?.coverHash);
   const activeViewKey =
@@ -1096,20 +1129,30 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden bg-[var(--app-bg)]">
-      {/* Subtle Ambient Cover-Art Tint Layer for Clear Liquid Glass */}
-      {ambientCoverUrl && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-        >
-          <img
-            src={ambientCoverUrl}
-            alt=""
-            className="w-full h-full object-cover scale-125 opacity-[0.14] blur-3xl transition-opacity duration-700"
+      {/* Full-Window Ambient Cover-Art Glass Wash (refracts softly behind all floating panels & dock) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        {ambientCoverUrl ? (
+          <>
+            <img
+              src={ambientCoverUrl}
+              alt=""
+              className="w-full h-full object-cover scale-125 opacity-[0.26] blur-3xl saturate-150 transition-opacity duration-700"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-[var(--app-bg)]/52 to-[var(--app-bg)]/78" />
+          </>
+        ) : (
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(95% 75% at 18% 8%, rgba(110, 130, 225, 0.16) 0%, transparent 58%), radial-gradient(85% 70% at 85% 22%, rgba(150, 115, 210, 0.12) 0%, transparent 60%)",
+            }}
           />
-          <div className="absolute inset-0 bg-[var(--app-bg)]/65" />
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Minimalist Digital Music Equalizer behind dock (60 FPS capped) */}
       <DigitalEqualizerBackdrop
@@ -1117,23 +1160,26 @@ export const App: React.FC = () => {
         seedKey={playback.currentPath ?? ""}
       />
 
-      {/* Custom Dark Window Title Bar */}
-      <TitleBar />
+      {/* Frameless Top Drag Strip (36px) with hamzahxvi Wordmark + Pinned Compact Window Controls */}
+      <div
+        data-tauri-drag-region
+        onDoubleClick={() => getCurrentWindow().toggleMaximize().catch(() => {})}
+        className="fixed top-0 left-0 right-0 h-9 z-30 flex items-center pl-4 select-none"
+      >
+        <span className="text-[13px] font-semibold tracking-tight text-white/90 select-none pointer-events-none">
+          hamzahxvi
+        </span>
+      </div>
+      <WindowControlsPill />
 
-      {/* Main Workspace */}
-      <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Collapsible Sidebar */}
+      {/* Main 3-Column Floating Islands Workspace (uniform pt-9 so all top edges align pixel-for-pixel) */}
+      <div className="relative z-10 flex-1 flex pt-9 px-3 pb-3 gap-3 min-h-0 overflow-hidden">
+        {/* Left Detached Floating Glass Sidebar (Show covers only <-> Open library) */}
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onGoBack={handleGoBack}
-          onGoForward={handleGoForward}
           activeView={activeView}
           onSelectView={handleSelectView}
-          totalTrackCount={tracks.length}
-          favouritesCount={favouritesCount}
           downloadedCount={downloadedTracksAll.length}
           activeDownloadsCount={activeDownloadsCount}
           downloadFolder={downloaderStatus?.downloadFolder ?? null}
@@ -1147,11 +1193,15 @@ export const App: React.FC = () => {
           onReorderPlaylists={handleReorderPlaylists}
         />
 
-        {/* Main Center Panel */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-transparent">
+        {/* Center Main Scrollable Canvas + Floating TopBar + Floating PlaybackBar */}
+        <main className="relative flex-1 flex flex-col min-w-0 min-h-0 rounded-[var(--glass-radius)] overflow-hidden">
           <TopBar
             title={viewHeader.title}
             subtitle={viewHeader.subtitle}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            onGoBack={handleGoBack}
+            onGoForward={handleGoForward}
             searchQuery={searchQuery}
             onSearchChange={(q) => {
               setSearchQuery(q);
@@ -1164,179 +1214,241 @@ export const App: React.FC = () => {
               setSearchQuery("");
               setActiveView({ type: "downloads" });
             }}
-            lyricsPanelOpen={lyricsPanelOpen}
-            onToggleLyricsPanel={() => setLyricsPanelOpen((o) => !o)}
             selectedCount={selectedPaths.size}
           />
 
           {errorBanner && (
-            <div className="px-5 py-2 bg-rose-500/15 border-b border-rose-500/30 text-xs text-rose-200 flex items-center justify-between gap-3 shrink-0">
-              <span className="truncate">{errorBanner}</span>
-              <button
-                type="button"
-                onClick={() => setErrorBanner(null)}
-                className="text-rose-300 hover:text-rose-100 font-medium shrink-0 cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
+            <div className="mt-12 mx-3 px-4 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 flex items-center justify-between gap-3 shrink-0 z-20">
+                <span className="truncate">{errorBanner}</span>
+                <button
+                  type="button"
+                  onClick={() => setErrorBanner(null)}
+                  className="text-rose-200 hover:text-white font-medium shrink-0 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeViewKey}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="flex-1 flex flex-col min-h-0"
-            >
-              {activeView.type === "home" ? (
-                <HomeView
-                  tracks={tracks}
-                  listeningLog={listeningLog}
-                  currentPlayingPath={playback.currentPath}
-                  onPlayTrack={(track, queue) => {
-                    const paths = queue.map((t) => t.path);
-                    lastQueueRef.current = paths;
-                    api
-                      .playTrack(track.path, paths)
-                      .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
-                  }}
-                />
-              ) : activeView.type === "downloads" ? (
-                <DownloaderView
-                  status={downloaderStatus}
-                  jobs={downloadJobs}
-                  setupProgress={setupProgress}
-                  libraryFolders={folders}
-                  downloadedTracks={visibleTracks}
-                  currentPlayingPath={playback.currentPath}
-                  isPlaying={playback.isPlaying}
-                  selectedPaths={selectedPaths}
-                  playlists={playlists}
-                  onRefreshStatus={handleRefreshDownloaderStatus}
-                  onChangeDownloadFolder={handleChangeDownloadFolder}
-                  onInstallTools={handleInstallTools}
-                  onUpdateYtDlp={handleUpdateYtDlp}
-                  onEnqueueDownloads={handleEnqueueDownloads}
-                  onClearFinishedJobs={handleClearFinishedJobs}
-                  onSelectTrack={handleSelectTrack}
-                  onPlayTrack={handlePlayTrack}
-                  onEditTrackDetails={handleEditTrackDetails}
-                  onOpenTrackLyrics={handleOpenTrackLyrics}
-                  onToggleFavourite={handleToggleFavourite}
-                  onAddToPlaylist={handleAddToPlaylist}
-                  onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
-                  onMoveTrack={handleMoveTrack}
-                  onDeleteTrack={handleDeleteTrack}
-                  initialSearchQuery={pendingDownloaderSearch}
-                  onInitialSearchConsumed={() => setPendingDownloaderSearch(null)}
-                />
-              ) : (
-                <>
-                  {activePlaylist && (
-                    <PlaylistHeader
-                      playlist={activePlaylist}
-                      allTracks={tracks}
-                      trackCount={visibleTracks.length}
-                      totalDurationMs={visibleTracks.reduce(
-                        (acc, t) => acc + t.durationMs,
-                        0
-                      )}
-                      isPlayingPlaylist={isPlayingActivePlaylist}
-                      shuffleEnabled={playback.shuffle}
-                      onPlayAll={() => {
-                        if (isPlayingActivePlaylist) {
-                          api.togglePlayPause().catch(console.error);
-                        } else if (visibleTracks[0]) {
-                          handlePlayTrack(visibleTracks[0]);
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeViewKey}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="flex-1 flex flex-col min-h-0"
+              >
+                {activeView.type === "home" ? (
+                  <HomeView
+                    tracks={tracks}
+                    listeningLog={listeningLog}
+                    currentPlayingPath={playback.currentPath}
+                    onPlayTrack={(track, queue) => {
+                      const paths = queue.map((t) => t.path);
+                      lastQueueRef.current = paths;
+                      setActiveQueuePaths(paths);
+                      setQueueSourceLabel("From Listening Recap");
+                      api
+                        .playTrack(track.path, paths)
+                        .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
+                    }}
+                  />
+                ) : activeView.type === "downloads" ? (
+                  <div className="flex-1 flex flex-col min-h-0 pt-14 pb-36">
+                    <DownloaderView
+                      status={downloaderStatus}
+                      jobs={downloadJobs}
+                      setupProgress={setupProgress}
+                      libraryFolders={folders}
+                      downloadedTracks={visibleTracks}
+                      currentPlayingPath={playback.currentPath}
+                      isPlaying={playback.isPlaying}
+                      selectedPaths={selectedPaths}
+                      playlists={playlists}
+                      onRefreshStatus={handleRefreshDownloaderStatus}
+                      onChangeDownloadFolder={handleChangeDownloadFolder}
+                      onInstallTools={handleInstallTools}
+                      onUpdateYtDlp={handleUpdateYtDlp}
+                      onEnqueueDownloads={handleEnqueueDownloads}
+                      onClearFinishedJobs={handleClearFinishedJobs}
+                      onSelectTrack={handleSelectTrack}
+                      onPlayTrack={handlePlayTrack}
+                      onEditTrackDetails={handleEditTrackDetails}
+                      onOpenTrackLyrics={handleOpenTrackLyrics}
+                      onToggleFavourite={handleToggleFavourite}
+                      onAddToPlaylist={handleAddToPlaylist}
+                      onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+                      onMoveTrack={handleMoveTrack}
+                      onDeleteTrack={handleDeleteTrack}
+                      initialSearchQuery={pendingDownloaderSearch}
+                      onInitialSearchConsumed={() => setPendingDownloaderSearch(null)}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {activePlaylist && (
+                      <PlaylistHeader
+                        playlist={activePlaylist}
+                        allTracks={tracks}
+                        trackCount={visibleTracks.length}
+                        totalDurationMs={visibleTracks.reduce(
+                          (acc, t) => acc + t.durationMs,
+                          0
+                        )}
+                        isPlayingPlaylist={isPlayingActivePlaylist}
+                        shuffleEnabled={playback.shuffle}
+                        onPlayAll={() => {
+                          if (isPlayingActivePlaylist) {
+                            api.togglePlayPause().catch(console.error);
+                          } else if (visibleTracks[0]) {
+                            handlePlayTrack(visibleTracks[0]);
+                          }
+                        }}
+                        onToggleShuffle={() =>
+                          api.setShuffle(!playback.shuffle).catch(console.error)
                         }
-                      }}
+                        onAddTracks={handleAddToPlaylist}
+                        onUpdatePlaylist={handleUpdatePlaylistDetails}
+                        onDeletePlaylist={handleDeletePlaylist}
+                      />
+                    )}
+                    <TrackList
+                      tracks={visibleTracks}
+                      viewKind={
+                        activeView.type === "favourites"
+                          ? "favourites"
+                          : activeView.type === "playlist"
+                          ? "playlist"
+                          : activeView.type === "folder"
+                          ? "folder"
+                          : "all"
+                      }
+                      hasFolders={folders.length > 0}
+                      currentPlayingPath={playback.currentPath}
+                      isPlaying={playback.isPlaying}
+                      shuffleEnabled={playback.shuffle}
+                      onTogglePlayPause={() =>
+                        api.togglePlayPause().catch(console.error)
+                      }
                       onToggleShuffle={() =>
                         api.setShuffle(!playback.shuffle).catch(console.error)
                       }
-                      onAddTracks={handleAddToPlaylist}
-                      onUpdatePlaylist={handleUpdatePlaylistDetails}
-                      onDeletePlaylist={handleDeletePlaylist}
+                      selectedPaths={selectedPaths}
+                      onSelectTrack={handleSelectTrack}
+                      onPlayTrack={handlePlayTrack}
+                      onPlayNext={(path) => {
+                        api.playNext(path).catch(console.error);
+                        setActiveQueuePaths((prev) => {
+                          const curIdx = playback.currentPath
+                            ? prev.indexOf(playback.currentPath)
+                            : -1;
+                          if (curIdx >= 0) {
+                            const next = [...prev];
+                            next.splice(curIdx + 1, 0, path);
+                            return next;
+                          }
+                          return [...prev, path];
+                        });
+                      }}
+                      onAddToQueue={(path) => {
+                        api.addToQueue(path).catch(console.error);
+                        setActiveQueuePaths((prev) => [...prev, path]);
+                      }}
+                      onDeleteTrack={handleDeleteTrack}
+                      onEditTrackDetails={handleEditTrackDetails}
+                      onOpenTrackLyrics={handleOpenTrackLyrics}
+                      onToggleFavourite={handleToggleFavourite}
+                      playlists={playlists}
+                      activePlaylistId={
+                        activeView.type === "playlist" ? activeView.id : null
+                      }
+                      onAddToPlaylist={handleAddToPlaylist}
+                      onRemoveFromPlaylist={handleRemoveFromPlaylist}
+                      onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+                      onAddMusicFolder={handleAddMusicFolder}
+                      sortField={sortField}
+                      sortDirection={sortDirection}
+                      onToggleSort={handleToggleSort}
+                      onToggleSortDirection={() =>
+                        setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
+                      }
+                      onReorderTracks={handleReorderTracks}
+                      searchQuery={searchQuery}
+                      listenCountByPath={listenCountByPath}
+                      onSearchInDownloader={(query) => {
+                        setPendingDownloaderSearch(query);
+                        setSearchQuery("");
+                        setActiveView({ type: "downloads" });
+                      }}
                     />
-                  )}
-                  <TrackList
-                    tracks={visibleTracks}
-                    viewKind={
-                      activeView.type === "favourites"
-                        ? "favourites"
-                        : activeView.type === "playlist"
-                        ? "playlist"
-                        : activeView.type === "folder"
-                        ? "folder"
-                        : "all"
-                    }
-                    hasFolders={folders.length > 0}
-                    currentPlayingPath={playback.currentPath}
-                    isPlaying={playback.isPlaying}
-                    shuffleEnabled={playback.shuffle}
-                    onTogglePlayPause={() =>
-                      api.togglePlayPause().catch(console.error)
-                    }
-                    onToggleShuffle={() =>
-                      api.setShuffle(!playback.shuffle).catch(console.error)
-                    }
-                    selectedPaths={selectedPaths}
-                    onSelectTrack={handleSelectTrack}
-                    onPlayTrack={handlePlayTrack}
-                    onEditTrackDetails={handleEditTrackDetails}
-                    onOpenTrackLyrics={handleOpenTrackLyrics}
-                    onToggleFavourite={handleToggleFavourite}
-                    playlists={playlists}
-                    activePlaylistId={
-                      activeView.type === "playlist" ? activeView.id : null
-                    }
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onRemoveFromPlaylist={handleRemoveFromPlaylist}
-                    onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
-                    onAddMusicFolder={handleAddMusicFolder}
-                    sortField={sortField}
-                    sortDirection={sortDirection}
-                    onToggleSort={handleToggleSort}
-                    onToggleSortDirection={() =>
-                      setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
-                    }
-                    onReorderTracks={handleReorderTracks}
-                    searchQuery={searchQuery}
-                    listenCountByPath={listenCountByPath}
-                    onSearchInDownloader={(query) => {
-                      setPendingDownloaderSearch(query);
-                      setSearchQuery("");
-                      setActiveView({ type: "downloads" });
-                    }}
-                  />
-                </>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+                  </>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
 
-        {/* Right Read-Only Lyrics Panel */}
-        {lyricsPanelOpen && (
-          <LyricsSidebar
-            track={lyricsSidebarTrack}
-            isCurrentTrack={
-              lyricsSidebarTrack !== null &&
-              lyricsSidebarTrack.path === playback.currentPath
-            }
-            onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
-            onOpenSideBySide={(track) =>
-              setLyricsStudio({
-                trackPath: track.path,
-                layout: "side-by-side",
-              })
-            }
-            onQuickFetchLyrics={handleQuickFetchLyrics}
-            onClose={() => setLyricsPanelOpen(false)}
-          />
-        )}
+          {/* Right Detached Floating Glass Panel: Queue | Lyrics | Details (flush top & ends 12px above full-width dock) */}
+          {lyricsPanelOpen && (
+            <LyricsSidebar
+              activeTab={rightPanelTab}
+              onSelectTab={setRightPanelTab}
+              track={lyricsSidebarTrack}
+              isCurrentTrack={
+                lyricsSidebarTrack !== null &&
+                lyricsSidebarTrack.path === playback.currentPath
+              }
+              isPlaying={playback.isPlaying}
+              queueTracks={queueTracks}
+              queueSourceLabel={queueSourceLabel}
+              onPlayQueueTrack={(track) => {
+                const paths = queueTracks.map((t) => t.path);
+                lastQueueRef.current = paths;
+                api
+                  .playTrack(track.path, paths)
+                  .catch((err) => setErrorBanner(`Playback error: ${String(err)}`));
+              }}
+              onToggleFavourite={handleToggleFavourite}
+              onEditTrackDetails={handleEditTrackDetails}
+              onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
+              onOpenSideBySide={(track) =>
+                setLyricsStudio({
+                  trackPath: track.path,
+                  layout: "side-by-side",
+                })
+              }
+              onQuickFetchLyrics={handleQuickFetchLyrics}
+              onClose={() => setLyricsPanelOpen(false)}
+            />
+          )}
       </div>
+
+      {/* Full-Width Floating Frosted Bottom Playback Capsule (below both sidebars; center scroll glides behind it) */}
+      <PlaybackBar
+        currentTrack={currentPlayingTrack}
+        playback={playback}
+        playlists={playlists}
+        rightPanelOpen={lyricsPanelOpen}
+        rightPanelTab={rightPanelTab}
+        onToggleRightPanelTab={handleToggleRightPanelTab}
+        onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
+        onNext={() => api.nextTrack().catch(console.error)}
+        onPrevious={() => api.previousTrack().catch(console.error)}
+        onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
+        onVolumeChange={(v) => api.setVolume(v).catch(console.error)}
+        onToggleShuffle={() =>
+          api.setShuffle(!playback.shuffle).catch(console.error)
+        }
+        onCycleRepeat={handleCycleRepeat}
+        onToggleFavourite={handleToggleFavourite}
+        onInspectCurrent={() => {
+          if (currentPlayingTrack) setNowPlayingModalOpen(true);
+        }}
+        onEditTrackDetails={handleEditTrackDetails}
+        onOpenTrackLyrics={handleOpenTrackLyrics}
+        onAddToPlaylist={handleAddToPlaylist}
+        onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
+      />
 
       {/* Centered Popup Modal for Editing Song Details & Multi-Language Lyrics */}
       {editorTracks.length > 0 && (
@@ -1411,29 +1523,6 @@ export const App: React.FC = () => {
           onClose={() => setNowPlayingModalOpen(false)}
         />
       )}
-
-      {/* Fixed Bottom Playback Bar */}
-      <PlaybackBar
-        currentTrack={currentPlayingTrack}
-        playback={playback}
-        playlists={playlists}
-        onTogglePlayPause={() => api.togglePlayPause().catch(console.error)}
-        onNext={() => api.nextTrack().catch(console.error)}
-        onPrevious={() => api.previousTrack().catch(console.error)}
-        onSeek={(ms) => api.seekTrack(ms).catch(console.error)}
-        onVolumeChange={(v) => api.setVolume(v).catch(console.error)}
-        onToggleShuffle={() => api.setShuffle(!playback.shuffle).catch(console.error)}
-        onCycleRepeat={handleCycleRepeat}
-        onToggleFavourite={handleToggleFavourite}
-        onInspectCurrent={() => {
-          if (currentPlayingTrack) setNowPlayingModalOpen(true);
-        }}
-        onOpenLyrics={handleOpenLyricsForCurrent}
-        onEditTrackDetails={handleEditTrackDetails}
-        onOpenTrackLyrics={handleOpenTrackLyrics}
-        onAddToPlaylist={handleAddToPlaylist}
-        onCreatePlaylistAndAdd={handleCreatePlaylistAndAdd}
-      />
     </div>
   );
 };

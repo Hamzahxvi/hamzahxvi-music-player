@@ -1,11 +1,20 @@
 package com.hamzahxvi.musicplayer.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
+import android.util.LruCache
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Typography
@@ -19,18 +28,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hamzahxvi.musicplayer.R
+import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -51,61 +72,55 @@ val APP_THEME_OPTIONS: List<AppThemeOption> = listOf(
     AppThemeOption(
         id = "clear-glass",
         name = "Clear Liquid Glass",
-        canvasColor = Color(0xFF07090D),
-        panelColor = Color(0xFF12161E),
-        cardColor = Color(0xFF1B202B),
-        accentColor = Color(0xFF1ED760),
-        accentLightColor = Color(0xFF3BE477),
+        canvasColor = Color(0xFF08090C),
+        panelColor = Color(0xFF14161C),
+        cardColor = Color(0xFF1D2029),
+        accentColor = Color(0xFFFFFFFF),
+        accentLightColor = Color(0xFFE5E8F0),
     ),
     AppThemeOption(
         id = "pitch-noir",
         name = "Obsidian Glass",
-        canvasColor = Color(0xFF08090B),
-        panelColor = Color(0xFF111317),
-        cardColor = Color(0xFF181B20),
-        accentColor = Color(0xFF1ED760),
-        accentLightColor = Color(0xFF3BE477),
+        canvasColor = Color(0xFF050507),
+        panelColor = Color(0xFF111215),
+        cardColor = Color(0xFF191B20),
+        accentColor = Color(0xFFFFFFFF),
+        accentLightColor = Color(0xFFE2E4EA),
     ),
     AppThemeOption(
         id = "midnight-slate",
         name = "Midnight Slate",
-        canvasColor = Color(0xFF080B12),
-        panelColor = Color(0xFF101622),
-        cardColor = Color(0xFF161F30),
-        accentColor = Color(0xFF38BDF8),
-        accentLightColor = Color(0xFF5CCBFA),
+        canvasColor = Color(0xFF070A11),
+        panelColor = Color(0xFF111724),
+        cardColor = Color(0xFF182133),
+        accentColor = Color(0xFFE2F1FF),
+        accentLightColor = Color(0xFFC5E1FA),
     ),
     AppThemeOption(
         id = "velvet-dusk",
         name = "Velvet Dusk",
-        canvasColor = Color(0xFF0B0911),
-        panelColor = Color(0xFF151220),
-        cardColor = Color(0xFF1D192B),
-        accentColor = Color(0xFFC084FC),
-        accentLightColor = Color(0xFFD1A0FD),
+        canvasColor = Color(0xFF0A0810),
+        panelColor = Color(0xFF161222),
+        cardColor = Color(0xFF201A30),
+        accentColor = Color(0xFFEFE6FF),
+        accentLightColor = Color(0xFFDDCBF9),
     ),
     AppThemeOption(
         id = "warm-carbon",
         name = "Warm Carbon",
-        canvasColor = Color(0xFF0D0C0A),
-        panelColor = Color(0xFF171512),
-        cardColor = Color(0xFF211E1A),
-        accentColor = Color(0xFFD6C7AE),
+        canvasColor = Color(0xFF0C0B09),
+        panelColor = Color(0xFF181613),
+        cardColor = Color(0xFF221F1B),
+        accentColor = Color(0xFFF3EADB),
         accentLightColor = Color(0xFFE2D6C2),
     ),
 )
 
 private val VALID_THEME_IDS = APP_THEME_OPTIONS.map { it.id }.toSet()
 
-/**
- * Coerces any legacy saved theme ID to a supported theme (defaulting to "pitch-noir").
- */
 fun coerceThemeId(id: String?): String =
     if (id != null && id in VALID_THEME_IDS) id else DEFAULT_THEME_ID
 
-/**
- * Bundled Manrope font family applied across the entire app (offline-ready).
- */
 val ManropeFont: FontFamily = FontFamily(
     Font(R.font.manrope_regular, FontWeight.Normal),
     Font(R.font.manrope_medium, FontWeight.Medium),
@@ -114,29 +129,108 @@ val ManropeFont: FontFamily = FontFamily(
     Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
 )
 
-/**
- * Display font alias mapped cleanly to Manrope.
- */
 val EditorialSerif: FontFamily = ManropeFont
 
-/**
- * Accent bar spectrum for the Weekly Recap footer bar.
- */
 val PITCH_NOIR_SPECTRUM_COLORS: List<Pair<String, Color>> = listOf(
-    "Panel" to Color(0xFF1F1F1F),
-    "Border" to Color(0xFF2E2E34),
-    "Faint" to Color(0xFF9896AF),
-    "Muted" to Color(0xFFB9B7CB),
+    "Panel" to Color(0xFF232630),
+    "Border" to Color(0xFF3A3F4E),
+    "Faint" to Color(0xFF8C92A8),
+    "Muted" to Color(0xFFB4B9CE),
     "Accent" to Color(0xFFC0ADFF),
     "Pink" to Color(0xFFFF83AC),
-    "Green" to Color(0xFF1ED760),
+    "Light" to Color(0xFFF2F4FA),
 )
 
 /**
- * Single monochrome dark palette ("pitch-noir"):
- * Pure black canvas (#000000), flat dark panels (#121212), elevated cards (#1F1F1F),
- * hairline borders, high-contrast light text, and emerald active accent (#1ED760).
+ * Reusable Clear Liquid Glass tokens and Compose-safe modifiers.
+ * Never applies Modifier.blur() to containers holding text/icons so foreground content stays sharp.
  */
+object GlassColors {
+    val SurfaceFill: Color = Color(0xFF14161A).copy(alpha = 0.72f)
+    val ModalFill: Color = Color(0xFF14161A).copy(alpha = 0.88f)
+    val CardFill: Color = Color(0xFF14161A).copy(alpha = 0.58f)
+    val FieldFill: Color = Color.White.copy(alpha = 0.06f)
+    val PillFill: Color = Color.White.copy(alpha = 0.07f)
+    val ActivePillFill: Color = Color.White.copy(alpha = 0.18f)
+    val ActivePillBorder: Color = Color.White.copy(alpha = 0.22f)
+    val RimBorder: Color = Color.White.copy(alpha = 0.14f)
+    val SubtleBorder: Color = Color.White.copy(alpha = 0.10f)
+    val HeartPink: Color = Color(0xFFFF83AC)
+    val DestructiveRed: Color = Color(0xFFFF453A)
+    val IdleAmbient: Color = Color(0xFF2B3560)
+
+    val SpecularSheenBrush: Brush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.08f),
+            Color.White.copy(alpha = 0.02f),
+        ),
+    )
+
+    val FavouriteTileGradient: Brush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF6366F1),
+            Color(0xFF8B7BF7),
+            Color(0xFFB8A4FF),
+        ),
+    )
+}
+
+fun Modifier.frostedGlass(
+    cornerRadius: Dp = 24.dp,
+    fillColor: Color = GlassColors.SurfaceFill,
+    borderColor: Color = GlassColors.RimBorder,
+): Modifier {
+    val shape = RoundedCornerShape(cornerRadius)
+    return this
+        .clip(shape)
+        .background(fillColor)
+        .background(GlassColors.SpecularSheenBrush)
+        .border(1.dp, borderColor, shape)
+}
+
+fun Modifier.frostedCapsule(
+    fillColor: Color = GlassColors.SurfaceFill,
+    borderColor: Color = GlassColors.RimBorder,
+): Modifier = this
+    .clip(CircleShape)
+    .background(fillColor)
+    .background(GlassColors.SpecularSheenBrush)
+    .border(1.dp, borderColor, CircleShape)
+
+fun Modifier.frostedPill(
+    active: Boolean,
+    activeFill: Color = GlassColors.ActivePillFill,
+    inactiveFill: Color = GlassColors.PillFill,
+): Modifier = this
+    .clip(CircleShape)
+    .background(if (active) activeFill else inactiveFill)
+    .border(
+        width = 1.dp,
+        color = if (active) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
+        shape = CircleShape,
+    )
+
+/**
+ * Smooth vertical top/bottom fade mask for lyrics lists without hard edge clipping.
+ */
+fun Modifier.verticalEdgeFade(
+    topFraction: Float = 0.10f,
+    bottomFraction: Float = 0.12f,
+): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Transparent,
+                topFraction.coerceIn(0.01f, 0.45f) to Color.Black,
+                (1f - bottomFraction.coerceIn(0.01f, 0.45f)) to Color.Black,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
 object AppColors {
     const val IsLight: Boolean = false
 
@@ -161,15 +255,15 @@ object AppColors {
     val Teal400: Color get() = activeTheme.accentLightColor
     val Teal300: Color get() = activeTheme.accentLightColor
     val Rose400: Color = Color(0xFFFF83AC)
-    val Danger: Color = Color(0xFFFF3B48)
+    val Danger: Color = Color(0xFFFF453A)
 
-    val HairlineBorder: Color = Color(0x1AFFFFFF) // rgba(255, 255, 255, 0.10)
-    val SurfaceHover: Color = Color(0x12FFFFFF)   // rgba(255, 255, 255, 0.07)
+    val HairlineBorder: Color = Color(0x24FFFFFF)
+    val SurfaceHover: Color = Color(0x12FFFFFF)
     val PlayBg: Color = Color(0xFFFFFFFF)
-    val PlayFg: Color = Color(0xFF000000)
+    val PlayFg: Color = Color(0xFF0A0B0E)
 
-    val AnalyticsSurface: Color get() = activeTheme.panelColor
-    val AnalyticsBorder: Color = Color(0x1AFFFFFF)
+    val AnalyticsSurface: Color get() = GlassColors.CardFill
+    val AnalyticsBorder: Color = GlassColors.RimBorder
 }
 
 private val DefaultTypography = Typography()
@@ -192,32 +286,142 @@ private val PitchNoirTypography = Typography(
     labelSmall = DefaultTypography.labelSmall.copy(fontFamily = ManropeFont),
 )
 
-private val PitchNoirColorScheme = darkColorScheme(
-    primary = AppColors.Teal500,
-    onPrimary = Color(0xFF000000),
-    secondary = AppColors.Teal400,
-    background = AppColors.Slate950,
-    onBackground = AppColors.Slate100,
-    surface = AppColors.Slate900,
-    onSurface = AppColors.Slate100,
-    surfaceVariant = AppColors.Slate800,
-    onSurfaceVariant = AppColors.Slate400,
-    outline = AppColors.HairlineBorder,
-)
+private val ambientTintCache = LruCache<String, Int>(64)
+
+private fun extractAmbientColor(bitmap: Bitmap): Color {
+    val scaled = Bitmap.createScaledBitmap(bitmap, 16, 16, true)
+    var rSum = 0L
+    var gSum = 0L
+    var bSum = 0L
+    var weightSum = 0L
+    val hsv = FloatArray(3)
+    for (y in 0 until scaled.height) {
+        for (x in 0 until scaled.width) {
+            val px = scaled.getPixel(x, y)
+            val r = AndroidColor.red(px)
+            val g = AndroidColor.green(px)
+            val b = AndroidColor.blue(px)
+            AndroidColor.RGBToHSV(r, g, b, hsv)
+            // Favor moderately saturated, mid-bright pixels over pure black/white
+            val satWeight = (hsv[1] * 3f).toInt().coerceAtLeast(1)
+            val valWeight = if (hsv[2] in 0.12f..0.92f) 2 else 1
+            val w = (satWeight * valWeight).toLong()
+            rSum += r * w
+            gSum += g * w
+            bSum += b * w
+            weightSum += w
+        }
+    }
+    if (scaled !== bitmap) scaled.recycle()
+    if (weightSum <= 0L) return GlassColors.IdleAmbient
+    val avgR = (rSum / weightSum).toInt().coerceIn(0, 255)
+    val avgG = (gSum / weightSum).toInt().coerceIn(0, 255)
+    val avgB = (bSum / weightSum).toInt().coerceIn(0, 255)
+    AndroidColor.RGBToHSV(avgR, avgG, avgB, hsv)
+    hsv[1] = (hsv[1] * 1.25f).coerceIn(0.22f, 0.72f)
+    hsv[2] = hsv[2].coerceIn(0.32f, 0.62f)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
 
 /**
- * Lightweight flat pure-black canvas backdrop (zero full-screen blur passes).
+ * Full-screen ambient gradient wash derived from the active track's album artwork
+ * (with a subtle deep indigo-slate fallback when idle).
  */
 @Composable
 fun AppBackdropLayer(
-    @Suppress("UNUSED_PARAMETER") currentTrack: Track? = null,
+    currentTrack: Track? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val artKey = currentTrack?.customCoverPath ?: currentTrack?.contentUri
+    var targetAmbient by remember { mutableStateOf(GlassColors.IdleAmbient) }
+
+    LaunchedEffect(artKey) {
+        if (artKey.isNullOrBlank()) {
+            targetAmbient = GlassColors.IdleAmbient
+            return@LaunchedEffect
+        }
+        ambientTintCache.get(artKey)?.let { cachedArgb ->
+            targetAmbient = Color(cachedArgb)
+            return@LaunchedEffect
+        }
+        val computed = withContext(Dispatchers.IO) {
+            try {
+                val bmp: Bitmap? = if (!currentTrack?.customCoverPath.isNullOrBlank()) {
+                    val f = File(currentTrack!!.customCoverPath!!)
+                    if (f.isFile) {
+                        BitmapFactory.decodeFile(
+                            f.absolutePath,
+                            BitmapFactory.Options().apply { inSampleSize = 4 },
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    EmbeddedTagReader.loadAlbumArt(context, currentTrack!!.contentUri, 96)
+                }
+                if (bmp != null) {
+                    extractAmbientColor(bmp)
+                } else {
+                    GlassColors.IdleAmbient
+                }
+            } catch (_: Exception) {
+                GlassColors.IdleAmbient
+            }
+        }
+        ambientTintCache.put(
+            artKey,
+            AndroidColor.rgb(
+                (computed.red * 255f).toInt(),
+                (computed.green * 255f).toInt(),
+                (computed.blue * 255f).toInt(),
+            ),
+        )
+        targetAmbient = computed
+    }
+
+    val animatedAmbient by animateColorAsState(
+        targetValue = targetAmbient,
+        animationSpec = tween(durationMillis = 700),
+        label = "ambientWashTint",
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(AppColors.Slate950),
-    )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+
+            // Top-center primary radial ambient wash
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedAmbient.copy(alpha = 0.42f),
+                        animatedAmbient.copy(alpha = 0.16f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.5f, h * 0.12f),
+                    radius = maxOf(w, h) * 0.78f,
+                ),
+            )
+
+            // Secondary subtle bottom-right wash so the floating dock/mini-player refracts subtle tone
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedAmbient.copy(alpha = 0.20f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.85f, h * 0.88f),
+                    radius = maxOf(w, h) * 0.55f,
+                ),
+            )
+        }
+    }
 }
 
 /**
@@ -265,7 +469,7 @@ fun DigitalEqualizerBackdrop(
     }
 
     val barTint = AppColors.Teal500
-    val baseAlpha = if (isPlaying) 0.18f else 0.07f
+    val baseAlpha = if (isPlaying) 0.14f else 0.05f
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -274,7 +478,7 @@ fun DigitalEqualizerBackdrop(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.40f),
+                .fillMaxHeight(0.36f),
         ) {
             @Suppress("UNUSED_VARIABLE")
             val tick = phase
@@ -302,7 +506,7 @@ fun DigitalEqualizerBackdrop(
                     if (y < 0f) break
                     val verticalProgress = 1f - (y / h).coerceIn(0f, 1f)
                     val fade = (1f - verticalProgress * 0.92f).coerceIn(0.03f, 1f)
-                    val alpha = (baseAlpha * fade * fade).coerceIn(0.01f, 0.24f)
+                    val alpha = (baseAlpha * fade * fade).coerceIn(0.01f, 0.20f)
                     drawRoundRect(
                         color = barTint.copy(alpha = alpha),
                         topLeft = Offset(x, y),
@@ -323,7 +527,7 @@ fun HamzahxviTheme(
     AppColors.applyTheme(themeId)
     val colorScheme = darkColorScheme(
         primary = AppColors.Teal500,
-        onPrimary = Color(0xFF000000),
+        onPrimary = Color(0xFF0A0B0E),
         secondary = AppColors.Teal400,
         background = AppColors.Slate950,
         onBackground = AppColors.Slate100,

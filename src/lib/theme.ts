@@ -1,6 +1,6 @@
 /**
- * Clear Liquid Glass & dark glass surface theme presets for hamzahxvi music player.
- * Tuned for smooth 60 FPS rendering on integrated GPUs.
+ * Monochrome Clear Liquid Glass & dark glass surface theme presets.
+ * Tuned for smooth 60 FPS rendering on integrated GPUs (blur capped at 16px).
  */
 export type AppThemeId =
   | "clear-glass"
@@ -16,19 +16,39 @@ export type GlassMode = "clear" | "default" | "tinted";
 export interface GlassSettings {
   mode: GlassMode;
   transparency: number; // 0 - 100
-  blur: number; // 0 - 24 (px)
+  blur: number; // 0 - 100 (mapped to 0 - 16px for iGPU headroom)
   refraction: number; // 0 - 100
   edgeHighlights: number; // 0 - 100
-  roundedCorners: number; // 6 - 22 (px)
+  roundedCorners: number; // 10 - 26 (px)
 }
 
+export const GLASS_MODE_PRESETS: Record<GlassMode, Omit<GlassSettings, "roundedCorners">> = {
+  clear: {
+    mode: "clear",
+    transparency: 82,
+    blur: 45,
+    refraction: 75,
+    edgeHighlights: 70,
+  },
+  default: {
+    mode: "default",
+    transparency: 60,
+    blur: 62,
+    refraction: 50,
+    edgeHighlights: 55,
+  },
+  tinted: {
+    mode: "tinted",
+    transparency: 28,
+    blur: 80,
+    refraction: 38,
+    edgeHighlights: 45,
+  },
+};
+
 export const DEFAULT_GLASS_SETTINGS: GlassSettings = {
-  mode: "clear",
-  transparency: 62,
-  blur: 14,
-  refraction: 55,
-  edgeHighlights: 72,
-  roundedCorners: 14,
+  ...GLASS_MODE_PRESETS.clear,
+  roundedCorners: 20,
 };
 
 export interface AppThemeOption {
@@ -45,72 +65,68 @@ export const APP_THEMES: readonly AppThemeOption[] = [
   {
     id: "clear-glass",
     name: "Clear Liquid Glass",
-    description: "Translucent crystal glass with specular edge highlights",
-    canvasHex: "#07090D",
-    panelHex: "#12161E",
-    accentHex: "#1ED760",
-    tintRgb: "210, 228, 255",
+    description: "Floating crystal glass with specular edges",
+    canvasHex: "#08090C",
+    panelHex: "#14161C",
+    accentHex: "#FFFFFF",
+    tintRgb: "215, 224, 240",
   },
   {
     id: "pitch-noir",
     name: "Obsidian Glass",
-    description: "Pure obsidian shell with emerald accent",
-    canvasHex: "#08090B",
-    panelHex: "#111317",
-    accentHex: "#1ED760",
-    tintRgb: "30, 215, 96",
+    description: "Deep monochrome black shell with crisp white controls",
+    canvasHex: "#060608",
+    panelHex: "#111215",
+    accentHex: "#FFFFFF",
+    tintRgb: "190, 195, 205",
   },
   {
     id: "midnight-slate",
     name: "Midnight Slate",
-    description: "Deep slate tint with ice-blue accent",
+    description: "Cool slate ambient wash with frosted surfaces",
     canvasHex: "#080B12",
-    panelHex: "#101622",
-    accentHex: "#38BDF8",
-    tintRgb: "56, 189, 248",
+    panelHex: "#111724",
+    accentHex: "#E2F1FF",
+    tintRgb: "120, 175, 235",
   },
   {
     id: "velvet-dusk",
     name: "Velvet Dusk",
-    description: "Charcoal-violet surface with lilac accent",
+    description: "Soft dusk charcoal with subtle violet tint",
     canvasHex: "#0B0911",
-    panelHex: "#151220",
-    accentHex: "#C084FC",
-    tintRgb: "192, 132, 252",
+    panelHex: "#161222",
+    accentHex: "#EFE6FF",
+    tintRgb: "178, 145, 230",
   },
   {
     id: "warm-carbon",
     name: "Warm Carbon",
-    description: "Warm graphite shell with champagne accent",
+    description: "Warm graphite glass with champagne highlights",
     canvasHex: "#0D0C0A",
-    panelHex: "#171512",
-    accentHex: "#D6C7AE",
+    panelHex: "#181613",
+    accentHex: "#F3EADB",
     tintRgb: "214, 199, 174",
   },
 ] as const;
 
 /**
- * Accent bar spectrum for the Weekly Recap footer bar.
+ * Monochrome-to-warm spectrum bar for the Listening Recap card footer.
  */
 export const PITCH_NOIR_SPECTRUM_PALETTE = [
-  { name: "Card", hex: "#1F1F1F" },
-  { name: "Border", hex: "#2E2E34" },
-  { name: "Faint", hex: "#9896AF" },
-  { name: "Muted", hex: "#B9B7CB" },
-  { name: "Accent", hex: "#C0ADFF" },
-  { name: "Pink", hex: "#FF83AC" },
-  { name: "Green", hex: "#1ED760" },
+  { name: "Obsidian", hex: "#23252C" },
+  { name: "Slate", hex: "#383C47" },
+  { name: "Mist", hex: "#6B7080" },
+  { name: "Silver", hex: "#9EA4B4" },
+  { name: "Pearl", hex: "#D6DAE4" },
+  { name: "Rose", hex: "#FF83AC" },
+  { name: "Pure", hex: "#FFFFFF" },
 ] as const;
 
 const STORAGE_KEY = "hamzahxvi_theme_id";
-const GLASS_STORAGE_KEY = "hamzahxvi_glass_settings_v1";
+const GLASS_STORAGE_KEY = "hamzahxvi_glass_settings_v2";
 
 const VALID_THEME_IDS = new Set<string>(APP_THEMES.map((t) => t.id));
 
-/**
- * Coerces any legacy saved theme ID to a supported theme (defaulting to "clear-glass")
- * without breaking persisted state or LAN sync.
- */
 export function coerceThemeId(id?: string | null): AppThemeId {
   if (id && VALID_THEME_IDS.has(id)) {
     return id as AppThemeId;
@@ -122,6 +138,11 @@ export function loadSavedTheme(): AppThemeId {
   const coerced = coerceThemeId(localStorage.getItem(STORAGE_KEY));
   localStorage.setItem(STORAGE_KEY, coerced);
   return coerced;
+}
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  if (typeof val !== "number" || Number.isNaN(val)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(val)));
 }
 
 export function loadGlassSettings(): GlassSettings {
@@ -136,7 +157,7 @@ export function loadGlassSettings(): GlassSettings {
     return {
       mode,
       transparency: clampNum(parsed.transparency, 0, 100, DEFAULT_GLASS_SETTINGS.transparency),
-      blur: clampNum(parsed.blur, 0, 24, DEFAULT_GLASS_SETTINGS.blur),
+      blur: clampNum(parsed.blur, 0, 100, DEFAULT_GLASS_SETTINGS.blur),
       refraction: clampNum(parsed.refraction, 0, 100, DEFAULT_GLASS_SETTINGS.refraction),
       edgeHighlights: clampNum(
         parsed.edgeHighlights,
@@ -146,19 +167,14 @@ export function loadGlassSettings(): GlassSettings {
       ),
       roundedCorners: clampNum(
         parsed.roundedCorners,
-        6,
-        22,
+        10,
+        26,
         DEFAULT_GLASS_SETTINGS.roundedCorners
       ),
     };
   } catch {
     return { ...DEFAULT_GLASS_SETTINGS };
   }
-}
-
-function clampNum(val: unknown, min: number, max: number, fallback: number): number {
-  if (typeof val !== "number" || Number.isNaN(val)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(val)));
 }
 
 export function applyTheme(id: AppThemeId = DEFAULT_THEME_ID) {
@@ -168,6 +184,10 @@ export function applyTheme(id: AppThemeId = DEFAULT_THEME_ID) {
   applyGlassSettings(loadGlassSettings(), canonical);
 }
 
+/**
+ * Maps slider percentages to GPU-friendly CSS variables.
+ * Blur is strictly capped at 16px so integrated GPUs stay locked at 60 FPS.
+ */
 export function applyGlassSettings(
   settings: GlassSettings,
   activeThemeId?: AppThemeId
@@ -177,47 +197,52 @@ export function applyGlassSettings(
     APP_THEMES[0];
   const root = document.documentElement.style;
 
-  // Higher transparency = lower surface opacity (more see-through)
-  const tFactor = 1 - settings.transparency / 100; // 0 = ultra-clear, 1 = opaque
-  const basePanelAlpha =
+  // Higher transparency = lower fill opacity
+  const opacityFactor = 1 - settings.transparency / 100;
+  const panelAlpha =
     settings.mode === "clear"
-      ? 0.24 + tFactor * 0.42
+      ? 0.24 + opacityFactor * 0.42
       : settings.mode === "tinted"
-      ? 0.34 + tFactor * 0.44
-      : 0.48 + tFactor * 0.42;
+      ? 0.36 + opacityFactor * 0.44
+      : 0.34 + opacityFactor * 0.42;
 
-  const baseCardAlpha =
+  const dockAlpha = Math.min(0.68, panelAlpha + 0.06);
+  const cardAlpha =
     settings.mode === "clear"
-      ? 0.045 + tFactor * 0.06
+      ? 0.04 + opacityFactor * 0.055
       : settings.mode === "tinted"
-      ? 0.075 + tFactor * 0.08
-      : 0.06 + tFactor * 0.07;
+      ? 0.075 + opacityFactor * 0.075
+      : 0.055 + opacityFactor * 0.065;
 
-  const blurPx = Math.min(24, Math.max(0, settings.blur));
-  const edgeAlpha = (settings.edgeHighlights / 100) * 0.3;
-  const borderAlpha = 0.07 + (settings.edgeHighlights / 100) * 0.12;
-  const sheenAlpha = (settings.refraction / 100) * 0.16;
-  const tintAlpha = settings.mode === "tinted" ? 0.12 : settings.mode === "clear" ? 0.04 : 0.02;
+  // Cap effective backdrop blur at 16px for integrated GPU performance
+  const effectiveBlurPx = Math.round((settings.blur / 100) * 16 * 10) / 10;
+  const topRimAlpha = 0.06 + (settings.edgeHighlights / 100) * 0.22;
+  const bottomRimAlpha = 0.02 + (settings.edgeHighlights / 100) * 0.08;
+  const outerBorderAlpha = 0.06 + (settings.edgeHighlights / 100) * 0.11;
+  const sheenAlpha = (settings.refraction / 100) * 0.14;
+  const tintWash = settings.mode === "tinted" ? 0.13 : settings.mode === "clear" ? 0.035 : 0.055;
 
-  root.setProperty("--glass-blur", `${blurPx}px`);
+  root.setProperty("--glass-blur", `${effectiveBlurPx}px`);
   root.setProperty("--glass-radius", `${settings.roundedCorners}px`);
-  root.setProperty("--glass-edge", `rgba(255, 255, 255, ${edgeAlpha.toFixed(3)})`);
-  root.setProperty("--glass-border", `rgba(255, 255, 255, ${borderAlpha.toFixed(3)})`);
+  root.setProperty("--glass-edge-top", `rgba(255, 255, 255, ${topRimAlpha.toFixed(3)})`);
+  root.setProperty("--glass-edge-bottom", `rgba(255, 255, 255, ${bottomRimAlpha.toFixed(3)})`);
+  root.setProperty("--glass-border", `rgba(255, 255, 255, ${outerBorderAlpha.toFixed(3)})`);
   root.setProperty("--glass-sheen", `rgba(255, 255, 255, ${sheenAlpha.toFixed(3)})`);
   root.setProperty(
-    "--glass-panel-bg",
-    settings.mode === "tinted"
-      ? `linear-gradient(180deg, rgba(${theme.tintRgb}, ${tintAlpha.toFixed(3)}) 0%, rgba(12, 15, 22, ${basePanelAlpha.toFixed(3)}) 100%)`
-      : `rgba(14, 17, 23, ${basePanelAlpha.toFixed(3)})`
+    "--glass-island-bg",
+    `linear-gradient(180deg, rgba(${theme.tintRgb}, ${tintWash.toFixed(3)}) 0%, rgba(15, 17, 23, ${panelAlpha.toFixed(3)}) 100%)`
+  );
+  root.setProperty(
+    "--glass-dock-bg",
+    `linear-gradient(180deg, rgba(${theme.tintRgb}, ${(tintWash + 0.02).toFixed(3)}) 0%, rgba(15, 17, 23, ${dockAlpha.toFixed(3)}) 100%)`
   );
   root.setProperty(
     "--glass-card-bg",
     settings.mode === "tinted"
-      ? `rgba(${theme.tintRgb}, ${(baseCardAlpha + 0.03).toFixed(3)})`
-      : `rgba(255, 255, 255, ${baseCardAlpha.toFixed(3)})`
+      ? `rgba(${theme.tintRgb}, ${(cardAlpha + 0.02).toFixed(3)})`
+      : `rgba(255, 255, 255, ${cardAlpha.toFixed(3)})`
   );
   root.setProperty("--glass-tint-rgb", theme.tintRgb);
-  root.setProperty("--glass-mode", settings.mode);
 
   try {
     localStorage.setItem(GLASS_STORAGE_KEY, JSON.stringify(settings));

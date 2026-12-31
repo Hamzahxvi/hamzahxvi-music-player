@@ -180,14 +180,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div className="animate-fade-slide flex-1 overflow-y-auto px-6 py-6 space-y-6 bg-transparent">
+    <div className="animate-fade-slide flex-1 overflow-y-auto px-6 pt-16 pb-36 space-y-6 bg-transparent">
       {/* Recap Header + Share Recap Button */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--app-accent)]">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
             {period === "week" ? "Weekly Recap" : "Monthly Recap"}
           </p>
-          <h1 className="font-editorial text-2xl font-semibold text-slate-100 mt-0.5">
+          <h1 className="font-editorial text-2xl font-bold text-white mt-0.5">
             Listening Recap
           </h1>
         </div>
@@ -195,9 +195,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={handleOpenShareRecap}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 hover:border-[var(--app-accent)]/50 text-xs font-medium text-slate-100 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-pill hover:bg-white/[0.12] text-xs font-semibold text-white transition-colors cursor-pointer"
         >
-          <Share2 className="w-3.5 h-3.5 text-[var(--app-accent)]" />
+          <Share2 className="w-3.5 h-3.5 text-slate-200" />
           <span>Share Recap</span>
         </button>
       </div>
@@ -222,14 +222,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
             </div>
 
-            <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] border border-white/10 text-xs">
+            <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/10 text-xs">
               <button
                 type="button"
                 onClick={() => setPeriod("week")}
-                className={`px-3.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
                   period === "week"
-                    ? "bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white text-black shadow-sm"
+                    : "text-slate-300 hover:text-white"
                 }`}
               >
                 Week
@@ -237,10 +237,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPeriod("month")}
-                className={`px-3.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
                   period === "month"
-                    ? "bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-white text-black shadow-sm"
+                    : "text-slate-300 hover:text-white"
                 }`}
               >
                 Month
@@ -368,13 +368,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         displayTracks.map((d) => d.track)
                       )
                     }
-                    className={`group flex flex-col sm:flex-row items-center gap-5 p-5 liquid-glass-card hover:bg-white/[0.07] transition-colors cursor-pointer ${
-                      isPlaying
-                        ? "border-[var(--app-accent)]/60"
-                        : ""
+                    className={`group flex flex-col sm:flex-row items-center gap-5 p-5 glass-card hover:bg-white/[0.08] transition-colors cursor-pointer ${
+                      isPlaying ? "ring-1 ring-white/30" : ""
                     }`}
                   >
-                    <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-xl bg-white/[0.04] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-2xl bg-white/[0.04] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center shadow-lg shadow-black/40">
                       {coverUrl ? (
                         <img
                           src={coverUrl}
@@ -387,13 +385,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col justify-between self-stretch py-1 text-center sm:text-left">
                       <div className="space-y-1.5">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.14em] bg-[var(--app-accent)] text-[var(--app-accent-fg)]">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.14em] bg-white/[0.12] border border-white/15 text-white">
                           #01 · Top Track
                         </span>
                         <p
-                          className={`text-2xl font-bold leading-snug line-clamp-2 ${
-                            isPlaying ? "text-[var(--app-accent)]" : "text-slate-100"
-                          }`}
+                          className="text-2xl font-bold leading-snug line-clamp-2 text-white"
                           title={primaryTrack.track.title}
                         >
                           {primaryTrack.track.title}
@@ -411,7 +407,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                       <div className="mt-4 flex items-center justify-center sm:justify-between gap-3">
                         {primaryTrack.plays > 0 ? (
-                          <span className="text-xs font-semibold text-[var(--app-accent)] tabular-nums">
+                          <span className="text-xs font-semibold text-slate-200 tabular-nums">
                             {formatListensCount(primaryTrack.plays)}
                           </span>
                         ) : (
@@ -419,7 +415,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             Ready to play
                           </span>
                         )}
-                        <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-xs font-bold transition-transform group-hover:scale-105 active:scale-95 shrink-0">
+                        <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black text-xs font-bold shadow-md shadow-black/30 transition-transform group-hover:scale-105 active:scale-95 shrink-0">
                           <Play className="w-3.5 h-3.5 fill-current" />
                           <span>Play</span>
                         </div>
@@ -444,13 +440,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             displayTracks.map((d) => d.track)
                           )
                         }
-                        className={`group flex-1 flex items-center gap-3.5 px-3.5 py-2.5 liquid-glass-card hover:bg-white/[0.07] transition-colors cursor-pointer ${
-                          isPlaying
-                            ? "border-[var(--app-accent)]/60"
-                            : ""
+                        className={`group flex-1 flex items-center gap-3.5 px-3.5 py-2.5 glass-card hover:bg-white/[0.08] transition-colors cursor-pointer ${
+                          isPlaying ? "ring-1 ring-white/30" : ""
                         }`}
                       >
-                        <span className="w-6 text-center text-xs font-bold text-[var(--app-accent)] tabular-nums shrink-0">
+                        <span className="w-6 text-center text-xs font-bold text-slate-400 tabular-nums shrink-0">
                           #0{idx + 2}
                         </span>
                         <div className="w-12 h-12 rounded-lg bg-white/[0.04] border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">

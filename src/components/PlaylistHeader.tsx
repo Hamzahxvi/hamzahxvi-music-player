@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   Check,
@@ -7,6 +8,7 @@ import {
   ImagePlus,
   ListMusic,
   Loader2,
+  MoreHorizontal,
   Music2,
   Pause,
   Pencil,
@@ -18,6 +20,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+
+import { MOTION_BOUNCY, MOTION_LEAVE, MOTION_PRESS } from "../lib/motion";
 
 import type { ClipboardImage, Playlist, PlaylistUpdate, Track } from "../types/music";
 import {
@@ -60,6 +64,64 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [moreTooltipOpen, setMoreTooltipOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const morePopoverRef = useRef<HTMLDivElement>(null);
+
+  const computeMenuPosition = () => {
+    const rect = moreBtnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = 208;
+    const approxHeight = 148;
+    const left = Math.max(10, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= approxHeight + 16
+        ? rect.bottom + 8
+        : Math.max(10, rect.top - approxHeight - 8);
+    setMenuPos({ top, left });
+  };
+
+  const computeTooltipPosition = () => {
+    const rect = moreBtnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setTooltipPos({
+      top: Math.max(10, rect.top - 8),
+      left: rect.left + rect.width / 2,
+    });
+  };
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        morePopoverRef.current?.contains(target) ||
+        moreBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setMoreMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreMenuOpen(false);
+    };
+    const onCloseOnViewportChange = () => setMoreMenuOpen(false);
+
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onCloseOnViewportChange, true);
+    window.addEventListener("resize", onCloseOnViewportChange);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onCloseOnViewportChange, true);
+      window.removeEventListener("resize", onCloseOnViewportChange);
+    };
+  }, [moreMenuOpen]);
 
   // Add Music to Playlist modal state
   const [addingMusic, setAddingMusic] = useState(false);
@@ -205,7 +267,7 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
 
   return (
     <>
-      <div className="relative px-6 py-6 border-b border-white/10 overflow-hidden shrink-0">
+      <div className="relative px-6 pt-16 pb-5 overflow-hidden shrink-0">
         {/* Soft Cover-Tinted Ambient Gradient */}
         {currentCoverUrl ? (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -279,11 +341,12 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
               {trackCount > 0 ? `, ${formatTotalDuration(totalDurationMs)}` : ""}
             </p>
 
-            {/* Hero Action Controls */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {/* Hero Action Controls: strictly Play / Pause -> Shuffle -> More options (...) */}
+            <div className="flex items-center gap-2.5 pt-1">
               <motion.button
                 whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileTap={{ scale: 0.94 }}
+                transition={MOTION_PRESS}
                 type="button"
                 onClick={onPlayAll}
                 disabled={trackCount === 0}
@@ -297,53 +360,134 @@ export const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
                 )}
               </motion.button>
 
-              {onToggleShuffle && (
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.94 }}
+                transition={MOTION_PRESS}
+                type="button"
+                onClick={onToggleShuffle}
+                className={`w-10 h-10 rounded-full flex items-center justify-center glass-pill transition-colors cursor-pointer ${
+                  shuffleEnabled
+                    ? "bg-white/[0.18] text-white border-white/30"
+                    : "text-slate-300 hover:text-white"
+                }`}
+                title={shuffleEnabled ? "Shuffle: On" : "Shuffle: Off"}
+              >
+                <Shuffle className="w-4 h-4" />
+              </motion.button>
+
+              {/* More options (...) with portaled frosted hover tooltip + frosted glass popover */}
+              <div className="relative">
                 <motion.button
+                  ref={moreBtnRef}
                   whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={MOTION_PRESS}
                   type="button"
-                  onClick={onToggleShuffle}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center liquid-glass-pill transition-colors cursor-pointer ${
-                    shuffleEnabled
-                      ? "text-[var(--app-accent)] border-[var(--app-accent)]/50"
+                  onMouseEnter={() => {
+                    computeTooltipPosition();
+                    setMoreTooltipOpen(true);
+                  }}
+                  onMouseLeave={() => setMoreTooltipOpen(false)}
+                  onClick={() => {
+                    setMoreTooltipOpen(false);
+                    if (!moreMenuOpen) {
+                      computeMenuPosition();
+                      setMoreMenuOpen(true);
+                    } else {
+                      setMoreMenuOpen(false);
+                    }
+                  }}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center glass-pill transition-colors cursor-pointer ${
+                    moreMenuOpen
+                      ? "bg-white/[0.18] text-white border-white/30"
                       : "text-slate-300 hover:text-white"
                   }`}
-                  title={shuffleEnabled ? "Shuffle: On" : "Shuffle: Off"}
+                  aria-label="More options"
                 >
-                  <Shuffle className="w-4 h-4" />
+                  <MoreHorizontal className="w-4 h-4" />
                 </motion.button>
-              )}
 
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="button"
-                onClick={openAddMusicModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold liquid-glass-pill text-slate-100 hover:bg-white/[0.12] transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 text-[var(--app-accent)]" />
-                <span>Add Music</span>
-              </motion.button>
+                {/* Portaled Frosted Glass Hover Tooltip */}
+                {createPortal(
+                  <AnimatePresence>
+                    {moreTooltipOpen && !moreMenuOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 4, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 2, scale: 0.96, transition: MOTION_LEAVE }}
+                        transition={MOTION_BOUNCY}
+                        style={{
+                          top: tooltipPos.top,
+                          left: tooltipPos.left,
+                          transform: "translate(-50%, -100%)",
+                        }}
+                        className="pointer-events-none fixed z-[9999] px-2.5 py-1 rounded-full glass-popover text-[11px] font-medium text-white whitespace-nowrap select-none"
+                      >
+                        More options
+                      </motion.div>
+                    )}
+                  </AnimatePresence>,
+                  document.body
+                )}
 
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="button"
-                onClick={openEditor}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium liquid-glass-pill text-slate-200 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3 h-3 text-[var(--app-accent)]" />
-                <span>Edit</span>
-              </motion.button>
+                {/* Portaled Frosted Glass More Options Popover */}
+                {createPortal(
+                  <AnimatePresence>
+                    {moreMenuOpen && (
+                      <motion.div
+                        ref={morePopoverRef}
+                        initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96, y: -4, transition: MOTION_LEAVE }}
+                        transition={MOTION_BOUNCY}
+                        style={{ top: menuPos.top, left: menuPos.left }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="fixed z-[9999] liquid-glass-popover rounded-2xl w-52 p-1.5 text-slate-100 select-none"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            openAddMusicModal();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.1] hover:text-white transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                          <span>Add music</span>
+                        </button>
 
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium bg-white/[0.04] hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 hover:border-rose-500/40 transition-colors cursor-pointer"
-                title="Delete playlist"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </motion.button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            openEditor();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.1] hover:text-white transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                          <span>Edit</span>
+                        </button>
+
+                        <div className="my-1.5 border-t border-white/[0.08]" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setConfirmDelete(true);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12.5px] font-medium text-[#FF6B8A] hover:bg-[#FF3B48]/15 hover:text-[#FF83AC] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Remove from library</span>
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>,
+                  document.body
+                )}
+              </div>
             </div>
           </div>
         </div>

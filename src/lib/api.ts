@@ -225,6 +225,8 @@ export const api = {
 
   // Playback
   playTrack: (path: string, queue: string[]) => invoke<void>("play_track", { path, queue }),
+  playNext: (path: string) => invoke<void>("play_next", { path }),
+  addToQueue: (path: string) => invoke<void>("add_to_queue", { path }),
   restorePlayback: (
     path: string,
     queue: string[],

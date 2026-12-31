@@ -12,9 +12,9 @@ import {
   GripVertical,
   Heart,
   ListPlus,
+  MoreHorizontal,
   Music2,
   Pause,
-  Pencil,
   Play,
   Shuffle,
 } from "lucide-react";
@@ -28,8 +28,6 @@ import type {
 import { getCoverUrl } from "../lib/api";
 import { formatDuration, formatTotalDuration } from "../lib/format";
 import { startPointerReorder, type DragIndicatorState } from "../lib/reorder";
-import { useOutsideClick } from "../hooks/use-outside-click";
-import { CloseIcon } from "./expandable-card-demo-standard";
 import { PlaylistMenu } from "./PlaylistMenu";
 
 interface TrackListProps {
@@ -48,6 +46,9 @@ interface TrackListProps {
     modifiers: { ctrl: boolean; shift: boolean }
   ) => void;
   onPlayTrack: (track: Track) => void;
+  onPlayNext?: (path: string) => void;
+  onAddToQueue?: (path: string) => void;
+  onDeleteTrack?: (path: string) => Promise<void>;
   onEditTrackDetails: (paths: string[]) => void;
   onOpenTrackLyrics: (path: string) => void;
   onToggleFavourite: (path: string) => void;
@@ -94,6 +95,9 @@ export const TrackList: React.FC<TrackListProps> = ({
   selectedPaths,
   onSelectTrack,
   onPlayTrack,
+  onPlayNext,
+  onAddToQueue,
+  onDeleteTrack,
   onEditTrackDetails,
   onOpenTrackLyrics,
   onToggleFavourite,
@@ -113,52 +117,92 @@ export const TrackList: React.FC<TrackListProps> = ({
   onSearchInDownloader,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const sortBtnRef = useRef<HTMLButtonElement>(null);
+  const sortPopoverRef = useRef<HTMLDivElement>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [sortMenuPos, setSortMenuPos] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
   const [selectedGenre, setSelectedGenre] = useState<string>("All");
   const [dragState, setDragState] = useState<DragIndicatorState | null>(null);
   const [menuState, setMenuState] = useState<{
     x: number;
     y: number;
     paths: string[];
+    rowIndex: number;
     showTrackActions: boolean;
   } | null>(null);
-  const [expandedTrack, setExpandedTrack] = useState<Track | null>(null);
-  const expandedCardRef = useRef<HTMLDivElement>(null);
+  const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
+  const [deletingTrack, setDeletingTrack] = useState(false);
+
+  // 400ms left-click & hold gesture support (cancels on pointerup or drag > 6px)
+  const holdTimerRef = useRef<number | null>(null);
+  const holdOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const cancelHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdOriginRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => cancelHoldTimer();
+  }, []);
 
   // Reset genre filter when switching views
   useEffect(() => {
     setSelectedGenre("All");
   }, [viewKind, activePlaylistId]);
 
+  const computeSortMenuPos = () => {
+    const rect = sortBtnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = 196;
+    const approxHeight = 286;
+    const left = Math.max(
+      10,
+      Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= approxHeight + 16
+        ? rect.bottom + 8
+        : Math.max(10, rect.top - approxHeight - 8);
+    setSortMenuPos({ top, left });
+  };
+
   useEffect(() => {
     if (!sortMenuOpen) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
-        setSortMenuOpen(false);
+      const target = e.target as Node;
+      if (
+        sortPopoverRef.current?.contains(target) ||
+        sortBtnRef.current?.contains(target)
+      ) {
+        return;
       }
+      setSortMenuOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSortMenuOpen(false);
     };
+    const onViewportChange = () => setSortMenuOpen(false);
+
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onViewportChange, true);
+    window.addEventListener("resize", onViewportChange);
     return () => {
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("resize", onViewportChange);
     };
   }, [sortMenuOpen]);
-
-  useEffect(() => {
-    if (!expandedTrack) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExpandedTrack(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [expandedTrack]);
-
-  useOutsideClick(expandedCardRef, () => setExpandedTrack(null));
 
   const isFavouritesView = viewKind === "favourites";
 
@@ -229,32 +273,35 @@ export const TrackList: React.FC<TrackListProps> = ({
   const activeSortLabel =
     sortOptions.find((o) => o.field === sortField)?.label ?? "Custom order";
 
-  const openMenuForTrack = (
-    e: React.MouseEvent,
+  const openMenuAt = (
+    clientX: number,
+    clientY: number,
     trackPath: string,
+    rowIndex: number,
     showTrackActions: boolean
   ) => {
-    e.preventDefault();
-    e.stopPropagation();
     const targetPaths =
       selectedPaths.has(trackPath) && selectedPaths.size > 1
         ? Array.from(selectedPaths)
         : [trackPath];
     setMenuState({
-      x: e.clientX,
-      y: e.clientY,
+      x: clientX,
+      y: clientY,
       paths: targetPaths,
+      rowIndex,
       showTrackActions,
     });
   };
 
-  const renderSortIcon = (field: SortField) => {
-    if (sortField !== field) return null;
-    return sortDirection === "asc" ? (
-      <ArrowUp className="w-3 h-3 text-[var(--app-accent)] inline ml-1" />
-    ) : (
-      <ArrowDown className="w-3 h-3 text-[var(--app-accent)] inline ml-1" />
-    );
+  const openMenuForTrack = (
+    e: React.MouseEvent,
+    trackPath: string,
+    rowIndex: number,
+    showTrackActions: boolean
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openMenuAt(e.clientX, e.clientY, trackPath, rowIndex, showTrackActions);
   };
 
   const handleHeroPlayClick = () => {
@@ -267,11 +314,19 @@ export const TrackList: React.FC<TrackListProps> = ({
   };
 
   const renderSortDropdown = () => (
-    <div ref={sortMenuRef} className="relative inline-flex items-center gap-1.5">
+    <div className="relative inline-flex items-center gap-1.5">
       <motion.button
+        ref={sortBtnRef}
         whileTap={{ scale: 0.97 }}
         type="button"
-        onClick={() => setSortMenuOpen((o) => !o)}
+        onClick={() => {
+          if (!sortMenuOpen) {
+            computeSortMenuPos();
+            setSortMenuOpen(true);
+          } else {
+            setSortMenuOpen(false);
+          }
+        }}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-pill text-xs font-medium text-slate-200 hover:text-white transition-colors cursor-pointer"
       >
         <span>{activeSortLabel}</span>
@@ -306,42 +361,48 @@ export const TrackList: React.FC<TrackListProps> = ({
         </motion.button>
       )}
 
-      <AnimatePresence>
-        {sortMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 440, damping: 32 }}
-            className="liquid-glass-popover absolute right-0 top-full mt-2 w-48 p-1.5 z-50 text-xs text-slate-200"
-          >
-            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Sort by
-            </div>
-            {sortOptions.map((opt) => {
-              const active = sortField === opt.field;
-              return (
-                <button
-                  key={opt.field}
-                  type="button"
-                  onClick={() => {
-                    onToggleSort(opt.field);
-                    setSortMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
-                    active
-                      ? "bg-white/[0.1] text-[var(--app-accent)] font-semibold"
-                      : "text-slate-200 hover:bg-white/[0.08] hover:text-white"
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                </button>
-              );
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {sortMenuOpen && (
+            <motion.div
+              ref={sortPopoverRef}
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 440, damping: 32 }}
+              style={{ top: sortMenuPos.top, left: sortMenuPos.left }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[9999] liquid-glass-popover rounded-2xl w-[196px] p-1.5 text-xs text-slate-200 select-none"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Sort by
+              </div>
+              {sortOptions.map((opt) => {
+                const active = sortField === opt.field;
+                return (
+                  <button
+                    key={opt.field}
+                    type="button"
+                    onClick={() => {
+                      onToggleSort(opt.field);
+                      setSortMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                      active
+                        ? "bg-white/[0.14] text-white font-semibold"
+                        : "text-slate-200 hover:bg-white/[0.08] hover:text-white"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 
@@ -405,34 +466,31 @@ export const TrackList: React.FC<TrackListProps> = ({
 
   const virtualItems = virtualizer.getVirtualItems();
   const gridColsClass = isFavouritesView
-    ? "grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_110px_40px_60px]"
-    : "grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_64px_72px]";
+    ? "grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_110px_68px_56px]"
+    : "grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_64px_96px]";
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-transparent">
       {/* Favourite Hero Header + Genre Pill Bar */}
       {isFavouritesView ? (
-        <div className="relative px-6 pt-6 pb-4 border-b border-white/10 overflow-hidden shrink-0">
+        <div className="relative px-6 pt-16 pb-4 overflow-hidden shrink-0">
           {/* Subtle Ambient Gradient */}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "radial-gradient(90% 130% at 12% 0%, rgba(236, 72, 153, 0.20) 0%, rgba(99, 102, 241, 0.14) 38%, transparent 78%)",
+                "radial-gradient(90% 130% at 14% 0%, rgba(124, 114, 246, 0.24) 0%, rgba(196, 165, 248, 0.12) 42%, transparent 78%)",
             }}
           />
 
           <div className="relative z-10 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-end gap-5">
-              {/* Vibrant Rounded-Square Gradient Heart Artwork */}
-              <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-2xl bg-gradient-to-br from-indigo-500 via-fuchsia-500 to-rose-400 flex items-center justify-center shrink-0 shadow-2xl shadow-black/50 border border-white/20">
+              {/* Smooth Indigo-Lavender Gradient Heart Artwork */}
+              <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-2xl bg-gradient-to-br from-[#5B6CF9] via-[#8B7CF6] to-[#C8A7F8] flex items-center justify-center shrink-0 shadow-2xl shadow-black/45 border border-white/20">
                 <Heart className="w-14 h-14 text-white fill-white drop-shadow" />
               </div>
 
               <div className="min-w-0 flex-1 space-y-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300/80">
-                  Collection
-                </span>
                 <h1 className="font-editorial text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
                   Favourite
                 </h1>
@@ -465,18 +523,18 @@ export const TrackList: React.FC<TrackListProps> = ({
 
                     {onToggleShuffle && (
                       <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.06 }}
+                        whileTap={{ scale: 0.92 }}
                         type="button"
                         onClick={onToggleShuffle}
-                        className={`w-10 h-10 rounded-full flex items-center justify-center liquid-glass-pill transition-colors cursor-pointer ${
+                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                           shuffleEnabled
-                            ? "text-[var(--app-accent)] border-[var(--app-accent)]/50"
-                            : "text-slate-300 hover:text-white"
+                            ? "text-white bg-white/[0.14]"
+                            : "text-slate-300 hover:text-white hover:bg-white/[0.08]"
                         }`}
                         title={shuffleEnabled ? "Shuffle: On" : "Shuffle: Off"}
                       >
-                        <Shuffle className="w-4 h-4" />
+                        <Shuffle className="w-[18px] h-[18px]" />
                       </motion.button>
                     )}
                   </div>
@@ -486,9 +544,9 @@ export const TrackList: React.FC<TrackListProps> = ({
               </div>
             </div>
 
-            {/* Horizontal Genre Pill Filter Bar (derived from actual favourited tracks) */}
+            {/* Horizontal Genre Pill Filter Bar (frosted grey active pills) */}
             {favouriteGenres.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
                 {favouriteGenres.map((genre) => {
                   const active = selectedGenre === genre;
                   return (
@@ -497,10 +555,10 @@ export const TrackList: React.FC<TrackListProps> = ({
                       whileTap={{ scale: 0.96 }}
                       type="button"
                       onClick={() => setSelectedGenre(genre)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer ${
                         active
-                          ? "bg-white text-black font-semibold shadow-sm"
-                          : "liquid-glass-pill text-slate-200 hover:text-white hover:bg-white/[0.12]"
+                          ? "bg-white/[0.18] text-white border-white/20 font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "bg-white/[0.05] border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.1]"
                       }`}
                     >
                       {genre}
@@ -512,58 +570,31 @@ export const TrackList: React.FC<TrackListProps> = ({
           </div>
         </div>
       ) : (
-        /* Standard Compact Sort Toolbar (All Songs / Playlist / Folder) */
-        <div className="px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
-          <div className="text-[11px] text-slate-500">
-            {canDragReorder ? "Drag any song to reorder" : `${displayedTracks.length} songs`}
-          </div>
+        /* Clean Right-Aligned Sort Toolbar (All Songs / Playlist / Folder) */
+        <div
+          className={`px-5 pb-2.5 flex items-center justify-end gap-2 shrink-0 select-none ${
+            viewKind === "playlist" ? "pt-3" : "pt-16"
+          }`}
+        >
           {renderSortDropdown()}
         </div>
       )}
 
-      {/* Column Header */}
+      {/* Static Non-Clickable Column Headers (sorting is exclusively via the Sort pill) */}
       <div
-        className={`grid ${gridColsClass} items-center gap-3 px-5 h-9 border-b border-white/10 text-[11px] font-semibold uppercase tracking-wider text-slate-500 shrink-0 select-none`}
+        className={`grid ${gridColsClass} items-center gap-3 px-5 h-9 border-b border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-slate-500 shrink-0 select-none`}
       >
-        {isFavouritesView && <div className="text-center">#</div>}
-        <button
-          type="button"
-          onClick={() => onToggleSort("title")}
-          className={`text-left hover:text-slate-200 transition-colors truncate cursor-pointer ${
-            isFavouritesView ? "" : "pl-14"
-          }`}
-        >
-          Title{renderSortIcon("title")}
-        </button>
-        <button
-          type="button"
-          onClick={() => onToggleSort("album")}
-          className="text-left hover:text-slate-200 transition-colors truncate cursor-pointer"
-        >
-          Album{renderSortIcon("album")}
-        </button>
-        {isFavouritesView && (
-          <button
-            type="button"
-            onClick={() => onToggleSort("recent")}
-            className="text-left hover:text-slate-200 transition-colors truncate cursor-pointer"
-          >
-            Date added{renderSortIcon("recent")}
-          </button>
-        )}
         {isFavouritesView && <div />}
-        <button
-          type="button"
-          onClick={() => onToggleSort("duration")}
-          className="text-right hover:text-slate-200 transition-colors cursor-pointer"
-        >
-          Time{renderSortIcon("duration")}
-        </button>
-        {!isFavouritesView && <div className="text-right pr-1">Actions</div>}
+        <div className={`truncate ${isFavouritesView ? "" : "pl-14"}`}>Title</div>
+        <div className="truncate">Album</div>
+        {isFavouritesView && <div className="truncate">Date added</div>}
+        {isFavouritesView && <div />}
+        <div className="text-right">Time</div>
+        {!isFavouritesView && <div />}
       </div>
 
-      {/* Virtualized Track Rows */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-2.5 py-1.5">
+      {/* Virtualized Track Rows (pb-36 so final rows scroll completely clear above the 96px dock) */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-2.5 pt-1.5 pb-36">
         <div
           style={{
             height: `${virtualizer.getTotalSize()}px`,
@@ -603,44 +634,78 @@ export const TrackList: React.FC<TrackListProps> = ({
                   height: `${virtualRow.size}px`,
                   transform: `translateY(${virtualRow.start}px)`,
                 }}
-                onPointerDown={
-                  canDragReorder
-                    ? (e) =>
-                        startPointerReorder({
-                          event: e,
-                          group: "track-list",
-                          fromIndex: virtualRow.index,
-                          itemCount: displayedTracks.length,
-                          label: track.title,
-                          scrollContainer: scrollRef.current,
-                          onUpdate: setDragState,
-                          onCommit: onReorderTracks,
-                        })
-                    : undefined
-                }
+                onPointerDown={(e) => {
+                  // Left-click hold (~400ms without dragging) opens the frosted context menu
+                  if (
+                    e.button === 0 &&
+                    !(e.target as HTMLElement | null)?.closest("button")
+                  ) {
+                    const startX = e.clientX;
+                    const startY = e.clientY;
+                    holdOriginRef.current = { x: startX, y: startY };
+                    if (holdTimerRef.current !== null) {
+                      window.clearTimeout(holdTimerRef.current);
+                    }
+                    holdTimerRef.current = window.setTimeout(() => {
+                      holdTimerRef.current = null;
+                      suppressNextClickRef.current = true;
+                      openMenuAt(startX, startY, track.path, virtualRow.index, true);
+                    }, 400);
+                  }
+
+                  if (canDragReorder) {
+                    startPointerReorder({
+                      event: e,
+                      group: "track-list",
+                      fromIndex: virtualRow.index,
+                      itemCount: displayedTracks.length,
+                      label: track.title,
+                      scrollContainer: scrollRef.current,
+                      onUpdate: (state) => {
+                        if (state) cancelHoldTimer();
+                        setDragState(state);
+                      },
+                      onCommit: onReorderTracks,
+                    });
+                  }
+                }}
+                onPointerMove={(e) => {
+                  const origin = holdOriginRef.current;
+                  if (
+                    origin &&
+                    Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 6
+                  ) {
+                    cancelHoldTimer();
+                  }
+                }}
+                onPointerUp={cancelHoldTimer}
+                onPointerCancel={cancelHoldTimer}
+                onPointerLeave={cancelHoldTimer}
                 onClick={(e) => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    return;
+                  }
                   const multi = e.ctrlKey || e.metaKey || e.shiftKey;
                   onSelectTrack(track.path, virtualRow.index, {
                     ctrl: e.ctrlKey || e.metaKey,
                     shift: e.shiftKey,
                   });
                   if (!multi) {
-                    setExpandedTrack(track);
+                    onPlayTrack(track);
                   }
                 }}
-                onDoubleClick={() => {
-                  setExpandedTrack(null);
-                  onPlayTrack(track);
-                }}
-                onContextMenu={(e) => openMenuForTrack(e, track.path, true)}
-                className={`group grid ${gridColsClass} items-center gap-3 px-3 rounded-xl transition-colors cursor-default ${
+                onContextMenu={(e) =>
+                  openMenuForTrack(e, track.path, virtualRow.index, true)
+                }
+                className={`group grid ${gridColsClass} items-center gap-3 px-3 rounded-lg transition-colors cursor-default ${
                   isDraggingThis
-                    ? "opacity-40 bg-white/[0.08]"
+                    ? "opacity-40 bg-white/[0.06]"
                     : isCurrent
-                    ? "bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    ? "bg-white/[0.07]"
                     : isSelected
-                    ? "bg-[var(--app-accent-soft)] ring-1 ring-inset ring-[var(--app-accent)]/35"
-                    : "hover:bg-white/[0.055]"
+                    ? "bg-white/[0.09]"
+                    : "hover:bg-white/[0.04]"
                 }`}
               >
                 {showLineBefore && (
@@ -777,9 +842,9 @@ export const TrackList: React.FC<TrackListProps> = ({
                   </div>
                 )}
 
-                {/* Pink Heart (Favourite view) */}
+                {/* Pink Heart & More Menu (Favourite view) */}
                 {isFavouritesView && (
-                  <div className="flex items-center justify-center">
+                  <div className="flex items-center justify-center gap-0.5">
                     <motion.button
                       whileTap={{ scale: 0.85 }}
                       type="button"
@@ -792,6 +857,17 @@ export const TrackList: React.FC<TrackListProps> = ({
                     >
                       <Heart className="w-4 h-4 fill-[#FF83AC]" />
                     </motion.button>
+                    <motion.button
+                      whileTap={{ scale: 0.88 }}
+                      type="button"
+                      onClick={(e) =>
+                        openMenuForTrack(e, track.path, virtualRow.index, true)
+                      }
+                      className="p-1.5 rounded-full text-slate-400 opacity-0 group-hover:opacity-100 hover:text-white hover:bg-white/[0.08] transition-all cursor-pointer"
+                      title="More options (Edit, Lyrics, Playlist)"
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                    </motion.button>
                   </div>
                 )}
 
@@ -800,9 +876,9 @@ export const TrackList: React.FC<TrackListProps> = ({
                   {formatDuration(track.durationMs)}
                 </div>
 
-                {/* Favourite & Add to Playlist (Standard views) */}
+                {/* Favourite, Add to Playlist & Overflow Menu (Standard views) */}
                 {!isFavouritesView && (
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex items-center justify-end gap-0.5">
                     <motion.button
                       whileTap={{ scale: 0.85 }}
                       type="button"
@@ -831,11 +907,25 @@ export const TrackList: React.FC<TrackListProps> = ({
                     <motion.button
                       whileTap={{ scale: 0.88 }}
                       type="button"
-                      onClick={(e) => openMenuForTrack(e, track.path, false)}
+                      onClick={(e) =>
+                        openMenuForTrack(e, track.path, virtualRow.index, false)
+                      }
                       className="p-1.5 rounded-full text-slate-500 opacity-60 group-hover:opacity-100 hover:text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer"
                       title="Add to Playlist"
                     >
                       <ListPlus className="w-3.5 h-3.5" />
+                    </motion.button>
+
+                    <motion.button
+                      whileTap={{ scale: 0.88 }}
+                      type="button"
+                      onClick={(e) =>
+                        openMenuForTrack(e, track.path, virtualRow.index, true)
+                      }
+                      className="p-1.5 rounded-full text-slate-500 opacity-0 group-hover:opacity-100 hover:text-white hover:bg-white/[0.08] transition-all cursor-pointer"
+                      title="More options (Edit, Lyrics, Playlist)"
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
                     </motion.button>
                   </div>
                 )}
@@ -854,150 +944,109 @@ export const TrackList: React.FC<TrackListProps> = ({
         </div>
       )}
 
-      {menuState && (
-        <PlaylistMenu
-          x={menuState.x}
-          y={menuState.y}
-          trackPaths={menuState.paths}
-          playlists={playlists}
-          activePlaylistId={activePlaylistId}
-          showTrackActions={menuState.showTrackActions}
-          onClose={() => setMenuState(null)}
-          onPlayTrackPath={(path) => {
-            const target = displayedTracks.find((t) => t.path === path);
-            if (target) onPlayTrack(target);
-          }}
-          onEditTrackDetails={onEditTrackDetails}
-          onOpenTrackLyrics={onOpenTrackLyrics}
-          onAddToPlaylist={onAddToPlaylist}
-          onRemoveFromPlaylist={onRemoveFromPlaylist}
-          onCreateAndAdd={onCreatePlaylistAndAdd}
-        />
-      )}
+      <AnimatePresence>
+        {menuState && (
+          <PlaylistMenu
+            x={menuState.x}
+            y={menuState.y}
+            trackPaths={menuState.paths}
+            isFavourite={
+              menuState.paths.length === 1
+                ? displayedTracks.find((t) => t.path === menuState.paths[0])
+                    ?.isFavourite ?? false
+                : false
+            }
+            playlists={playlists}
+            activePlaylistId={activePlaylistId}
+            canMoveDownInPlaylist={
+              activePlaylistId !== null &&
+              menuState.rowIndex >= 0 &&
+              menuState.rowIndex < displayedTracks.length - 1
+            }
+            showTrackActions={menuState.showTrackActions}
+            onClose={() => setMenuState(null)}
+            onPlayTrackPath={(path) => {
+              const target = displayedTracks.find((t) => t.path === path);
+              if (target) onPlayTrack(target);
+            }}
+            onPlayNext={onPlayNext}
+            onAddToQueue={onAddToQueue}
+            onToggleFavourite={onToggleFavourite}
+            onEditTrackDetails={onEditTrackDetails}
+            onOpenTrackLyrics={onOpenTrackLyrics}
+            onMoveDownInPlaylist={() => {
+              if (
+                menuState.rowIndex >= 0 &&
+                menuState.rowIndex < displayedTracks.length - 1
+              ) {
+                onReorderTracks(menuState.rowIndex, menuState.rowIndex + 2);
+              }
+            }}
+            onMoveToBottomInPlaylist={() => {
+              if (
+                menuState.rowIndex >= 0 &&
+                menuState.rowIndex < displayedTracks.length - 1
+              ) {
+                onReorderTracks(menuState.rowIndex, displayedTracks.length);
+              }
+            }}
+            onDeleteTrack={
+              onDeleteTrack ? (path) => setConfirmDeletePath(path) : undefined
+            }
+            onAddToPlaylist={onAddToPlaylist}
+            onRemoveFromPlaylist={onRemoveFromPlaylist}
+            onCreateAndAdd={onCreatePlaylistAndAdd}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Expandable Track Card Overlay */}
-      {createPortal(
-        <>
-          <AnimatePresence>
-            {expandedTrack && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/55 h-full w-full z-[90]"
-              />
-            )}
-          </AnimatePresence>
-          <AnimatePresence>
-            {expandedTrack ? (
-              <div className="fixed inset-0 grid place-items-center z-[100] p-4 pointer-events-none">
-                <motion.div
-                  ref={expandedCardRef}
-                  initial={{ opacity: 0, scale: 0.92, y: 16 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 10 }}
-                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  className="pointer-events-auto relative w-full max-w-[480px] max-h-[86vh] flex flex-col liquid-glass-popover overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setExpandedTrack(null)}
-                    className="flex absolute top-3 right-3 z-10 items-center justify-center bg-white/90 hover:bg-white rounded-full h-7 w-7 shadow cursor-pointer"
-                    title="Close"
-                  >
-                    <CloseIcon />
-                  </button>
-
-                  <div className="w-full h-72 bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
-                    {getCoverUrl(expandedTrack.coverHash) ? (
-                      <img
-                        src={getCoverUrl(expandedTrack.coverHash)!}
-                        alt={expandedTrack.title}
-                        className="w-full h-full object-cover object-center"
-                      />
-                    ) : (
-                      <Music2 className="w-16 h-16 text-slate-600" />
-                    )}
-                  </div>
-
-                  <div className="flex flex-col min-h-0 flex-1">
-                    <div className="flex justify-between items-start gap-3 p-4 pb-2">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-bold text-base text-slate-100 truncate">
-                          {expandedTrack.title}
-                        </h3>
-                        <p className="text-sm text-slate-400 truncate">
-                          {expandedTrack.artist}
-                        </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
-                          {[
-                            expandedTrack.album &&
-                            expandedTrack.album !== "Unknown Album"
-                              ? expandedTrack.album
-                              : null,
-                            expandedTrack.genre?.trim() || null,
-                            formatDuration(expandedTrack.durationMs),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <motion.button
-                          whileTap={{ scale: 0.92 }}
-                          type="button"
-                          onClick={() => {
-                            const target = expandedTrack;
-                            setExpandedTrack(null);
-                            onEditTrackDetails([target.path]);
-                          }}
-                          className="p-2.5 rounded-full liquid-glass-pill text-slate-200 hover:text-white transition-colors cursor-pointer"
-                          title="Edit Music Details"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </motion.button>
-                        <motion.button
-                          whileHover={{ scale: 1.04 }}
-                          whileTap={{ scale: 0.96 }}
-                          type="button"
-                          onClick={() => {
-                            const target = expandedTrack;
-                            setExpandedTrack(null);
-                            onPlayTrack(target);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm rounded-full font-bold bg-[var(--app-accent)] text-[var(--app-accent-fg)] cursor-pointer"
-                        >
-                          <Play className="w-4 h-4 fill-current" />
-                          <span>Play</span>
-                        </motion.button>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 relative px-4 flex-1 min-h-0 overflow-hidden">
-                      <div className="text-slate-300 text-xs md:text-sm max-h-44 pb-10 flex flex-col items-start gap-2 overflow-auto [mask:linear-gradient(to_bottom,white,white,transparent)] [scrollbar-width:none] [-ms-overflow-style:none]">
-                        {expandedTrack.lyricEntries.length > 0 &&
-                        expandedTrack.lyricEntries[0].content.trim().length > 0 ? (
-                          <p className="whitespace-pre-wrap leading-relaxed">
-                            {expandedTrack.lyricEntries[0].content
-                              .replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]\s*/g, "")
-                              .trim()}
-                          </p>
-                        ) : (
-                          <p className="text-slate-400">
-                            No lyrics saved for this track yet. Click Edit to add or
-                            search lyrics online.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            ) : null}
-          </AnimatePresence>
-        </>,
-        document.body
+      {/* Confirm Remove from Library Modal */}
+      {confirmDeletePath && onDeleteTrack && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/65 flex items-center justify-center p-4"
+          onClick={() => !deletingTrack && setConfirmDeletePath(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-popover w-full max-w-sm overflow-hidden text-slate-100"
+          >
+            <div className="p-5 space-y-2">
+              <h3 className="text-sm font-semibold text-white">
+                Remove from library?
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                This deletes the audio file from disk and removes it from your
+                library and playlists.
+              </p>
+            </div>
+            <div className="px-5 py-3 bg-white/[0.03] border-t border-white/10 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingTrack}
+                onClick={() => setConfirmDeletePath(null)}
+                className="px-3.5 py-1.5 rounded-full text-xs text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingTrack}
+                onClick={async () => {
+                  setDeletingTrack(true);
+                  try {
+                    await onDeleteTrack(confirmDeletePath);
+                    setConfirmDeletePath(null);
+                  } finally {
+                    setDeletingTrack(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FF3B48] hover:bg-[#ff525e] text-white disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {deletingTrack ? "Removing..." : "Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
