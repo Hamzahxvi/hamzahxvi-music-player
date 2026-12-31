@@ -5,10 +5,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -48,6 +55,10 @@ import androidx.compose.ui.unit.dp
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -142,28 +153,58 @@ val PITCH_NOIR_SPECTRUM_COLORS: List<Pair<String, Color>> = listOf(
 )
 
 /**
- * Reusable Clear Liquid Glass tokens and Compose-safe modifiers.
- * Never applies Modifier.blur() to containers holding text/icons so foreground content stays sharp.
+ * 2-Tier Clear Liquid Glass Material System:
+ * - Tier 1 (Resting Content Surfaces): Borderless translucent fill (white/055) with a faint
+ *   0.5.dp top-only specular hairline — zero full-perimeter wireframe boxes.
+ * - Tier 2 (Floating Liquid Glass Chrome): Real-time Haze backdrop blur (28.dp), lighter frosted
+ *   tint, top-lit directional specular rim (0.35 -> 0.06 -> 0.02), and soft downward sheen.
  */
 object GlassColors {
-    val SurfaceFill: Color = Color(0xFF14161A).copy(alpha = 0.72f)
-    val ModalFill: Color = Color(0xFF14161A).copy(alpha = 0.88f)
-    val CardFill: Color = Color(0xFF14161A).copy(alpha = 0.58f)
-    val FieldFill: Color = Color.White.copy(alpha = 0.06f)
+    val SurfaceFill: Color = Color(0xFF161920).copy(alpha = 0.58f)
+    val ModalFill: Color = Color(0xFF14171E).copy(alpha = 0.88f)
+    val CardFill: Color = Color.White.copy(alpha = 0.055f)
+    val FieldFill: Color = Color.White.copy(alpha = 0.065f)
     val PillFill: Color = Color.White.copy(alpha = 0.07f)
     val ActivePillFill: Color = Color.White.copy(alpha = 0.18f)
-    val ActivePillBorder: Color = Color.White.copy(alpha = 0.22f)
+    val ActivePillBorder: Color = Color.White.copy(alpha = 0.28f)
     val RimBorder: Color = Color.White.copy(alpha = 0.14f)
-    val SubtleBorder: Color = Color.White.copy(alpha = 0.10f)
+    val SubtleBorder: Color = Color.White.copy(alpha = 0.08f)
+    val TopHairline: Color = Color.White.copy(alpha = 0.08f)
     val HeartPink: Color = Color(0xFFFF83AC)
     val DestructiveRed: Color = Color(0xFFFF453A)
-    val IdleAmbient: Color = Color(0xFF2B3560)
+    val IdleAmbient: Color = Color(0xFF314078)
+
+    val SpecularRimBrush: Brush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.35f),
+        0.48f to Color.White.copy(alpha = 0.06f),
+        1.0f to Color.White.copy(alpha = 0.02f),
+    )
+
+    val SubtleRimBrush: Brush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.16f),
+        0.50f to Color.White.copy(alpha = 0.04f),
+        1.0f to Color.Transparent,
+    )
 
     val SpecularSheenBrush: Brush = Brush.verticalGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.02f),
+            Color.White.copy(alpha = 0.12f),
+            Color.Transparent,
         ),
+    )
+
+    val DockHazeStyle: HazeStyle = HazeStyle(
+        backgroundColor = Color(0xFF161920),
+        blurRadius = 28.dp,
+        tint = HazeTint(Color(0xFF161920).copy(alpha = 0.52f)),
+        noiseFactor = 0.03f,
+    )
+
+    val ModalHazeStyle: HazeStyle = HazeStyle(
+        backgroundColor = Color(0xFF14171E),
+        blurRadius = 30.dp,
+        tint = HazeTint(Color(0xFF14171E).copy(alpha = 0.76f)),
+        noiseFactor = 0.03f,
     )
 
     val FavouriteTileGradient: Brush = Brush.linearGradient(
@@ -175,27 +216,95 @@ object GlassColors {
     )
 }
 
-fun Modifier.frostedGlass(
-    cornerRadius: Dp = 24.dp,
-    fillColor: Color = GlassColors.SurfaceFill,
-    borderColor: Color = GlassColors.RimBorder,
+/**
+ * Tier 1 Resting Content Surface: borderless translucent fill + subtle 0.5.dp top-only highlight.
+ */
+fun Modifier.restingGlassCard(
+    cornerRadius: Dp = 20.dp,
+    fillColor: Color = GlassColors.CardFill,
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
     return this
         .clip(shape)
         .background(fillColor)
-        .background(GlassColors.SpecularSheenBrush)
-        .border(1.dp, borderColor, shape)
+        .drawWithContent {
+            drawContent()
+            val inset = cornerRadius.toPx().coerceAtMost(size.width * 0.25f)
+            drawLine(
+                color = GlassColors.TopHairline,
+                start = Offset(inset, 0.25.dp.toPx()),
+                end = Offset(size.width - inset, 0.25.dp.toPx()),
+                strokeWidth = 0.5.dp.toPx(),
+            )
+        }
 }
 
+/**
+ * Tier 1 / Tier 2 Glass Surface:
+ * - When [hazeState] is provided (or [elevated] is true), renders Tier 2 floating Liquid Glass
+ *   with live Haze blur, top-lit specular rim (0.35 -> 0.06 -> 0.02), and soft downward sheen.
+ * - Otherwise renders Tier 1 borderless resting surface with subtle 0.5.dp top highlight.
+ */
+fun Modifier.frostedGlass(
+    cornerRadius: Dp = 22.dp,
+    fillColor: Color = GlassColors.CardFill,
+    borderColor: Color? = null,
+    hazeState: HazeState? = null,
+    hazeStyle: HazeStyle = GlassColors.DockHazeStyle,
+    elevated: Boolean = false,
+): Modifier {
+    val shape = RoundedCornerShape(cornerRadius)
+    if (hazeState != null) {
+        val base = this
+            .clip(shape)
+            .hazeEffect(state = hazeState, style = hazeStyle)
+            .background(GlassColors.SpecularSheenBrush)
+        return if (borderColor != null) {
+            base.border(1.dp, borderColor, shape)
+        } else {
+            base.border(1.dp, GlassColors.SpecularRimBrush, shape)
+        }
+    }
+    if (elevated || borderColor != null) {
+        val base = this
+            .clip(shape)
+            .background(fillColor)
+            .background(GlassColors.SpecularSheenBrush)
+        return if (borderColor != null) {
+            base.border(1.dp, borderColor, shape)
+        } else {
+            base.border(1.dp, GlassColors.SpecularRimBrush, shape)
+        }
+    }
+    return this.restingGlassCard(cornerRadius = cornerRadius, fillColor = fillColor)
+}
+
+/**
+ * Tier 2 Floating Liquid Glass Capsule (Bottom Dock, Segmented Pills, Floating Icon Buttons).
+ */
 fun Modifier.frostedCapsule(
     fillColor: Color = GlassColors.SurfaceFill,
-    borderColor: Color = GlassColors.RimBorder,
-): Modifier = this
-    .clip(CircleShape)
-    .background(fillColor)
-    .background(GlassColors.SpecularSheenBrush)
-    .border(1.dp, borderColor, CircleShape)
+    borderColor: Color? = null,
+    hazeState: HazeState? = null,
+    hazeStyle: HazeStyle = GlassColors.DockHazeStyle,
+): Modifier {
+    val base = if (hazeState != null) {
+        this
+            .clip(CircleShape)
+            .hazeEffect(state = hazeState, style = hazeStyle)
+            .background(GlassColors.SpecularSheenBrush)
+    } else {
+        this
+            .clip(CircleShape)
+            .background(fillColor)
+            .background(GlassColors.SpecularSheenBrush)
+    }
+    return if (borderColor != null) {
+        base.border(1.dp, borderColor, CircleShape)
+    } else {
+        base.border(1.dp, GlassColors.SpecularRimBrush, CircleShape)
+    }
+}
 
 fun Modifier.frostedPill(
     active: Boolean,
@@ -205,10 +314,41 @@ fun Modifier.frostedPill(
     .clip(CircleShape)
     .background(if (active) activeFill else inactiveFill)
     .border(
-        width = 1.dp,
-        color = if (active) GlassColors.ActivePillBorder else GlassColors.SubtleBorder,
+        width = if (active) 1.dp else 0.75.dp,
+        brush = if (active) GlassColors.SpecularRimBrush else GlassColors.SubtleRimBrush,
         shape = CircleShape,
     )
+
+/**
+ * Tactile 60 FPS spring press-scale feedback for buttons, pills, and cards.
+ * Uses non-consuming pointer observation so it pairs cleanly with Modifier.clickable().
+ */
+fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier = composed {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pressScale",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(Unit) {
+            while (true) {
+                awaitPointerEventScope {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    waitForUpOrCancellation()
+                    pressed = false
+                }
+            }
+        }
+}
 
 /**
  * Smooth vertical top/bottom fade mask for lyrics lists without hard edge clipping.
@@ -263,7 +403,7 @@ object AppColors {
     val PlayFg: Color = Color(0xFF0A0B0E)
 
     val AnalyticsSurface: Color get() = GlassColors.CardFill
-    val AnalyticsBorder: Color = GlassColors.RimBorder
+    val AnalyticsBorder: Color = GlassColors.TopHairline
 }
 
 private val DefaultTypography = Typography()
@@ -302,8 +442,7 @@ private fun extractAmbientColor(bitmap: Bitmap): Color {
             val g = AndroidColor.green(px)
             val b = AndroidColor.blue(px)
             AndroidColor.RGBToHSV(r, g, b, hsv)
-            // Favor moderately saturated, mid-bright pixels over pure black/white
-            val satWeight = (hsv[1] * 3f).toInt().coerceAtLeast(1)
+            val satWeight = (hsv[1] * 3.5f).toInt().coerceAtLeast(1)
             val valWeight = if (hsv[2] in 0.12f..0.92f) 2 else 1
             val w = (satWeight * valWeight).toLong()
             rSum += r * w
@@ -318,20 +457,16 @@ private fun extractAmbientColor(bitmap: Bitmap): Color {
     val avgG = (gSum / weightSum).toInt().coerceIn(0, 255)
     val avgB = (bSum / weightSum).toInt().coerceIn(0, 255)
     AndroidColor.RGBToHSV(avgR, avgG, avgB, hsv)
-    hsv[1] = (hsv[1] * 1.25f).coerceIn(0.22f, 0.72f)
-    hsv[2] = hsv[2].coerceIn(0.32f, 0.62f)
+    hsv[1] = (hsv[1] * 1.38f).coerceIn(0.28f, 0.82f)
+    hsv[2] = hsv[2].coerceIn(0.38f, 0.72f)
     return Color(AndroidColor.HSVToColor(hsv))
 }
 
 /**
- * Full-screen ambient gradient wash derived from the active track's album artwork
- * (with a subtle deep indigo-slate fallback when idle).
+ * Extracts and smoothly animates (650ms) the cover-art-derived ambient tint color.
  */
 @Composable
-fun AppBackdropLayer(
-    currentTrack: Track? = null,
-    modifier: Modifier = Modifier,
-) {
+fun rememberAmbientTintColor(currentTrack: Track?): Color {
     val context = LocalContext.current
     val artKey = currentTrack?.customCoverPath ?: currentTrack?.contentUri
     var targetAmbient by remember { mutableStateOf(GlassColors.IdleAmbient) }
@@ -360,11 +495,7 @@ fun AppBackdropLayer(
                 } else {
                     EmbeddedTagReader.loadAlbumArt(context, currentTrack!!.contentUri, 96)
                 }
-                if (bmp != null) {
-                    extractAmbientColor(bmp)
-                } else {
-                    GlassColors.IdleAmbient
-                }
+                if (bmp != null) extractAmbientColor(bmp) else GlassColors.IdleAmbient
             } catch (_: Exception) {
                 GlassColors.IdleAmbient
             }
@@ -382,9 +513,22 @@ fun AppBackdropLayer(
 
     val animatedAmbient by animateColorAsState(
         targetValue = targetAmbient,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 650),
         label = "ambientWashTint",
     )
+    return animatedAmbient
+}
+
+/**
+ * Rich dual-bloom full-screen ambient gradient derived from the active track's artwork
+ * so Haze-blurred floating chrome visibly refracts living color.
+ */
+@Composable
+fun AppBackdropLayer(
+    currentTrack: Track? = null,
+    modifier: Modifier = Modifier,
+) {
+    val animatedAmbient = rememberAmbientTintColor(currentTrack)
 
     Box(
         modifier = modifier
@@ -396,28 +540,29 @@ fun AppBackdropLayer(
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
 
-            // Top-center primary radial ambient wash
+            // Primary upper hero radial bloom (0.34f peak alpha)
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        animatedAmbient.copy(alpha = 0.42f),
-                        animatedAmbient.copy(alpha = 0.16f),
+                        animatedAmbient.copy(alpha = 0.34f),
+                        animatedAmbient.copy(alpha = 0.14f),
                         Color.Transparent,
                     ),
-                    center = Offset(w * 0.5f, h * 0.12f),
-                    radius = maxOf(w, h) * 0.78f,
+                    center = Offset(w * 0.52f, h * 0.14f),
+                    radius = maxOf(w, h) * 0.82f,
                 ),
             )
 
-            // Secondary subtle bottom-right wash so the floating dock/mini-player refracts subtle tone
+            // Secondary bottom bloom behind Mini Player & Dock (0.22f peak alpha)
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        animatedAmbient.copy(alpha = 0.20f),
+                        animatedAmbient.copy(alpha = 0.22f),
+                        animatedAmbient.copy(alpha = 0.08f),
                         Color.Transparent,
                     ),
-                    center = Offset(w * 0.85f, h * 0.88f),
-                    radius = maxOf(w, h) * 0.55f,
+                    center = Offset(w * 0.78f, h * 0.88f),
+                    radius = maxOf(w, h) * 0.62f,
                 ),
             )
         }
@@ -425,8 +570,7 @@ fun AppBackdropLayer(
 }
 
 /**
- * Minimalist ambient digital music equalizer positioned behind the bottom dock,
- * rising gently from the bottom edge up to ~40% of the screen.
+ * Minimalist ambient digital music equalizer positioned behind the bottom dock.
  */
 @Composable
 fun DigitalEqualizerBackdrop(
@@ -469,7 +613,7 @@ fun DigitalEqualizerBackdrop(
     }
 
     val barTint = AppColors.Teal500
-    val baseAlpha = if (isPlaying) 0.14f else 0.05f
+    val baseAlpha = if (isPlaying) 0.12f else 0.04f
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -506,7 +650,7 @@ fun DigitalEqualizerBackdrop(
                     if (y < 0f) break
                     val verticalProgress = 1f - (y / h).coerceIn(0f, 1f)
                     val fade = (1f - verticalProgress * 0.92f).coerceIn(0.03f, 1f)
-                    val alpha = (baseAlpha * fade * fade).coerceIn(0.01f, 0.20f)
+                    val alpha = (baseAlpha * fade * fade).coerceIn(0.01f, 0.18f)
                     drawRoundRect(
                         color = barTint.copy(alpha = alpha),
                         topLeft = Offset(x, y),

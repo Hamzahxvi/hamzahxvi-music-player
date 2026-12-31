@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,23 +21,23 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import com.hamzahxvi.musicplayer.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -108,6 +111,12 @@ import androidx.compose.ui.unit.sp
 import com.hamzahxvi.musicplayer.model.Playlist
 import com.hamzahxvi.musicplayer.model.SortMode
 import com.hamzahxvi.musicplayer.model.Track
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+
+private fun formatSongCount(count: Int): String = if (count == 1) "1 song" else "$count songs"
+
+private fun formatPlaylistCount(count: Int): String = if (count == 1) "1 playlist" else "$count playlists"
 
 private enum class BottomTab(val label: String) {
     HOME("Home"),
@@ -290,69 +299,38 @@ fun HamzahxviApp(
         return
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AppBackdropLayer(currentTrack = currentTrack)
-        DigitalEqualizerBackdrop(
-            isPlaying = ui.isPlaying,
-            seedKey = ui.currentTrackKey ?: "",
-        )
+    val hazeState = remember { HazeState() }
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                if (activeTab != BottomTab.SETTINGS) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Everything inside this Box is the live Haze blur source for the floating Mini Player & Bottom Dock
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
+        ) {
+            AppBackdropLayer(currentTrack = currentTrack)
+            DigitalEqualizerBackdrop(
+                isPlaying = ui.isPlaying,
+                seedKey = ui.currentTrackKey ?: "",
+            )
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Clean editorial headers per tab (Home, Playlists, Folders, Settings render their own)
+                if (activeTab == BottomTab.ALL_SONGS || activeTab == BottomTab.DOWNLOAD) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.app_logo_mark),
-                                    contentDescription = "hamzahxvi logo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .border(1.dp, GlassColors.RimBorder, RoundedCornerShape(10.dp)),
-                                )
-                                Column {
-                                    if (activeTab == BottomTab.HOME) {
-                                        Text(
-                                            text = "hamzahxvi",
-                                            color = Color.White.copy(alpha = 0.86f),
-                                            fontSize = 18.sp,
-                                            fontFamily = EditorialSerif,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    } else {
-                                        Text(
-                                            text = activeTab.label,
-                                            color = Color.White,
-                                            fontSize = 20.sp,
-                                            fontFamily = EditorialSerif,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                    Text(
-                                        text = "${ui.tracks.size} tracks",
-                                        color = Color.White.copy(alpha = 0.50f),
-                                        fontSize = 10.5.sp,
-                                        letterSpacing = 1.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = if (activeTab == BottomTab.DOWNLOAD) "Downloader" else "All Songs",
+                            color = Color.White,
+                            fontSize = 28.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                        )
 
                         if (activeTab == BottomTab.ALL_SONGS) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -375,151 +353,20 @@ fun HamzahxviApp(
                         }
                     }
                 }
-            },
-            bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AnimatedVisibility(
-                        visible = currentTrack != null,
-                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(220)),
-                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(tween(180)),
-                    ) {
-                        if (currentTrack != null) {
-                            MiniPlayerBar(
-                                track = currentTrack,
-                                isPlaying = ui.isPlaying,
-                                isFavourite = currentTrack.relativeKey in ui.favourites,
-                                positionMs = ui.positionMs,
-                                durationMs = ui.durationMs,
-                                onClick = {
-                                    nowPlayingInitialTab = NowPlayingTab.DETAILS
-                                    showNowPlaying = true
-                                },
-                                onToggleFavourite = { viewModel.toggleFavourite(currentTrack.relativeKey) },
-                                onTogglePlayPause = viewModel::togglePlayPause,
-                                onNext = viewModel::nextTrack,
-                                onSeek = viewModel::seekTo,
-                            )
-                        }
-                    }
 
-                    // Floating Clear Liquid Glass Navigation Dock
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .frostedCapsule(fillColor = GlassColors.SurfaceFill, borderColor = GlassColors.RimBorder)
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val items = listOf(
-                                BottomTab.HOME to Icons.Default.Home,
-                                BottomTab.ALL_SONGS to Icons.Default.LibraryMusic,
-                                BottomTab.PLAYLIST to Icons.AutoMirrored.Filled.QueueMusic,
-                                BottomTab.FOLDER to Icons.Default.Folder,
-                                BottomTab.DOWNLOAD to Icons.Default.Download,
-                                BottomTab.SETTINGS to Icons.Default.Settings,
-                            )
-                            for ((tab, icon) in items) {
-                                val selected = activeTab == tab
-                                val pillBg by animateColorAsState(
-                                    targetValue = if (selected) GlassColors.ActivePillFill else Color.Transparent,
-                                    animationSpec = tween(220),
-                                    label = "dockPillBg",
-                                )
-                                val tintColor by animateColorAsState(
-                                    targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
-                                    animationSpec = tween(200),
-                                    label = "dockTint",
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(CircleShape)
-                                        .background(pillBg)
-                                        .border(
-                                            width = if (selected) 1.dp else 0.dp,
-                                            color = if (selected) GlassColors.ActivePillBorder else Color.Transparent,
-                                            shape = CircleShape,
-                                        )
-                                        .clickable {
-                                            activeTab = tab
-                                            showSyncInSettings = false
-                                            selectedFolder = null
-                                            selectedPlaylistId = null
-                                            showFavouritesDetail = false
-                                            reorderSongsMode = false
-                                            reorderFoldersMode = false
-                                            reorderPlaylistsMode = false
-                                        }
-                                        .padding(
-                                            vertical = if (ui.showDockLabels) 7.dp else 11.dp,
-                                            horizontal = 2.dp,
-                                        ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Box {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = tab.label,
-                                            tint = tintColor,
-                                            modifier = Modifier.size(if (ui.showDockLabels) 20.dp else 22.dp),
-                                        )
-                                        if (tab == BottomTab.SETTINGS && ui.availableUpdate != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(GlassColors.HeartPink),
-                                            )
-                                        }
-                                    }
-                                    AnimatedVisibility(
-                                        visible = ui.showDockLabels,
-                                        enter = fadeIn(tween(180)) + expandVertically(),
-                                        exit = fadeOut(tween(140)) + shrinkVertically(),
-                                    ) {
-                                        Text(
-                                            text = if (tab == BottomTab.ALL_SONGS) "Songs" else tab.label,
-                                            color = tintColor,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-        ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
             if (!hasAudioPermission && activeTab != BottomTab.SETTINGS && activeTab != BottomTab.DOWNLOAD) {
                 PermissionPrompt(onRequestPermission = onRequestPermission)
             } else {
                 AnimatedContent(
                     targetState = activeTab,
                     transitionSpec = {
-                        (fadeIn(tween(220)) togetherWith fadeOut(tween(160)))
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 32 }) togetherWith
+                            fadeOut(tween(150))
                     },
                     label = "tabTransition",
                 ) { currentTab ->
@@ -696,7 +543,153 @@ fun HamzahxviApp(
                 }
             }
         }
-    }
+            }
+        }
+
+        // Live Haze-blurred Floating Mini Player + Floating Bottom Dock overlaid on top of hazeSource
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AnimatedVisibility(
+                visible = currentTrack != null,
+                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(220)),
+                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(tween(180)),
+            ) {
+                if (currentTrack != null) {
+                    MiniPlayerBar(
+                        track = currentTrack,
+                        isPlaying = ui.isPlaying,
+                        isFavourite = currentTrack.relativeKey in ui.favourites,
+                        positionMs = ui.positionMs,
+                        durationMs = ui.durationMs,
+                        onClick = {
+                            nowPlayingInitialTab = NowPlayingTab.DETAILS
+                            showNowPlaying = true
+                        },
+                        onToggleFavourite = { viewModel.toggleFavourite(currentTrack.relativeKey) },
+                        onTogglePlayPause = viewModel::togglePlayPause,
+                        onNext = viewModel::nextTrack,
+                        onSeek = viewModel::seekTo,
+                        hazeState = hazeState,
+                    )
+                }
+            }
+
+            // Animated Sliding 6-Tab Clear Liquid Glass Navigation Dock (58.dp Haze Capsule)
+            val dockItems = remember {
+                listOf(
+                    BottomTab.HOME to Icons.Default.Home,
+                    BottomTab.ALL_SONGS to Icons.Default.LibraryMusic,
+                    BottomTab.PLAYLIST to Icons.AutoMirrored.Filled.QueueMusic,
+                    BottomTab.FOLDER to Icons.Default.Folder,
+                    BottomTab.DOWNLOAD to Icons.Default.Download,
+                    BottomTab.SETTINGS to Icons.Default.Settings,
+                )
+            }
+            val selectedTabIndex = dockItems.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(58.dp)
+                    .frostedCapsule(
+                        fillColor = GlassColors.SurfaceFill,
+                        hazeState = hazeState,
+                        hazeStyle = GlassColors.DockHazeStyle,
+                    )
+                    .padding(5.dp),
+            ) {
+                val itemWidth = maxWidth / dockItems.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = itemWidth * selectedTabIndex,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "dockSlideIndicator",
+                )
+
+                // Horizontally sliding frosted active pill
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .frostedPill(active = true),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for ((tab, icon) in dockItems) {
+                        val selected = activeTab == tab
+                        val tintColor by animateColorAsState(
+                            targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.54f),
+                            animationSpec = tween(180),
+                            label = "dockTint",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable {
+                                    activeTab = tab
+                                    showSyncInSettings = false
+                                    selectedFolder = null
+                                    selectedPlaylistId = null
+                                    showFavouritesDetail = false
+                                    reorderSongsMode = false
+                                    reorderFoldersMode = false
+                                    reorderPlaylistsMode = false
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Box {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = tab.label,
+                                    tint = tintColor,
+                                    modifier = Modifier.size(if (ui.showDockLabels) 19.dp else 22.dp),
+                                )
+                                if (tab == BottomTab.SETTINGS && ui.availableUpdate != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(GlassColors.HeartPink),
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = ui.showDockLabels,
+                                enter = fadeIn(tween(180)) + expandVertically(),
+                                exit = fadeOut(tween(140)) + shrinkVertically(),
+                            ) {
+                                Text(
+                                    text = if (tab == BottomTab.ALL_SONGS) "Songs" else tab.label,
+                                    color = tintColor,
+                                    fontSize = 9.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     editingTrack?.let { editT ->
@@ -1159,44 +1152,74 @@ private fun SearchAndSortBar(
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search songs, artists, albums...", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(19.dp)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Borderless 44.dp pill search well
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(CircleShape)
+                .background(GlassColors.FieldFill)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.52f),
+                modifier = Modifier.size(18.dp),
+            )
+            androidx.compose.foundation.text.BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontFamily = ManropeFont,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                decorationBox = { inner ->
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Search songs, artists, albums...",
+                                color = Color.White.copy(alpha = 0.42f),
+                                fontSize = 13.5.sp,
+                            )
+                        }
+                        inner()
                     }
-                }
-            },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color.White.copy(alpha = 0.30f),
-                unfocusedBorderColor = GlassColors.RimBorder,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedContainerColor = GlassColors.FieldFill,
-                unfocusedContainerColor = GlassColors.FieldFill,
-            ),
-            shape = CircleShape,
-            modifier = Modifier.fillMaxWidth(),
-        )
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Clear",
+                    tint = Color.White.copy(alpha = 0.60f),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable { onQueryChange("") },
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Frosted Sort Pill Dropdown
+            // Compact 34.dp Frosted Sort Pill
             Box {
                 Row(
                     modifier = Modifier
+                        .height(34.dp)
+                        .pressScale()
                         .frostedPill(active = false)
                         .clickable { sortMenuExpanded = true }
-                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 13.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -1210,7 +1233,7 @@ private fun SearchAndSortBar(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = "Choose sort order",
                         tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
 
@@ -1251,12 +1274,14 @@ private fun SearchAndSortBar(
                 }
             }
 
-            // Frosted Reorder Pill
+            // Compact 34.dp Frosted Reorder Pill
             Row(
                 modifier = Modifier
+                    .height(34.dp)
+                    .pressScale()
                     .frostedPill(active = reorderMode)
                     .clickable(onClick = onToggleReorderMode)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -1346,7 +1371,10 @@ private fun TrackListPane(
         return
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 176.dp),
+    ) {
         itemsIndexed(tracks, key = { _, t -> t.relativeKey }) { idx, track ->
             TrackRow(
                 track = track,
@@ -1383,12 +1411,15 @@ private fun FoldersScreen(
         val folderTracks = remember(ui.allTracks, selectedFolder, ui.sortMode, ui.customOrderIndex, ui.searchQuery, ui.listeningLog) {
             viewModel.sortedTracks(ui.allTracks.filter { it.folderName == selectedFolder })
         }
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(AppColors.Slate900)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1447,45 +1478,67 @@ private fun FoldersScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "FOLDERS (${visibleFolders.size})",
-                color = AppColors.Slate400,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
+                text = "Folders",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = { showManageFoldersDialog = true }) {
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .pressScale()
+                        .frostedPill(active = false)
+                        .clickable { showManageFoldersDialog = true }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
-                        tint = AppColors.Teal400,
-                        modifier = Modifier.size(16.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "Add / Manage",
-                        color = AppColors.Teal400,
-                        fontSize = 12.sp,
+                        text = "Manage",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                TextButton(onClick = onToggleReorderFolders) {
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .pressScale()
+                        .frostedPill(active = reorderFoldersMode)
+                        .clickable(onClick = onToggleReorderFolders)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = if (reorderFoldersMode) "Done" else "Reorder",
-                        color = AppColors.Slate300,
-                        fontSize = 12.sp,
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -1522,7 +1575,10 @@ private fun FoldersScreen(
                 }
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 176.dp),
+            ) {
                 itemsIndexed(visibleFolders, key = { _, (name, _) -> name }) { idx, (name, count) ->
                     Row(
                         modifier = Modifier
@@ -1799,7 +1855,11 @@ private fun PlaylistsScreen(
         val isPlayingFavs = ui.isPlaying && filteredFavs.any { it.relativeKey == ui.currentTrackKey }
         val listenCounts = remember(ui.allTracks, ui.listeningLog) { viewModel.listenCountsMap() }
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1850,7 +1910,7 @@ private fun PlaylistsScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${filteredFavs.size} songs",
+                            text = formatSongCount(filteredFavs.size),
                             color = Color.White.copy(alpha = 0.58f),
                             fontSize = 12.sp,
                         )
@@ -2002,7 +2062,11 @@ private fun PlaylistsScreen(
             activePlaylist.trackKeys.mapNotNull { trackMap[it] }
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
             // Frosted Playlist Detail Header
             Column(
                 modifier = Modifier
@@ -2054,7 +2118,7 @@ private fun PlaylistsScreen(
                             )
                         }
                         Text(
-                            text = "${playlistTracks.size} songs",
+                            text = formatSongCount(playlistTracks.size),
                             color = Color.White.copy(alpha = 0.50f),
                             fontSize = 11.5.sp,
                         )
@@ -2267,130 +2331,168 @@ private fun PlaylistsScreen(
         return
     }
 
-    // Playlists overview list
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Playlists overview list with clean editorial header
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "PLAYLISTS (${ui.playlists.size})",
-                color = AppColors.Slate400,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
+                text = "Playlists",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (ui.playlists.size > 1) {
-                    TextButton(onClick = onToggleReorderPlaylists) {
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .pressScale()
+                            .frostedPill(active = reorderPlaylistsMode)
+                            .clickable(onClick = onToggleReorderPlaylists)
+                            .padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = if (reorderPlaylistsMode) "Done" else "Reorder",
-                            color = AppColors.Slate300,
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .pressScale()
+                        .frostedPill(active = false)
+                        .clickable { showCreateDialog = true }
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = Color.White,
+                    )
+                    Text(
+                        text = "New",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        // Unified Tier 1 Borderless Card List: Favourite + User Playlists
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 164.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "__favourite__") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressScale(0.98f)
+                        .restingGlassCard(cornerRadius = 20.dp)
+                        .clickable { onSelectFavourites(true) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(GlassColors.FavouriteTileGradient),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Favourite",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = formatSongCount(ui.favourites.size),
+                            color = Color.White.copy(alpha = 0.55f),
                             fontSize = 12.sp,
                         )
                     }
                 }
-                OutlinedButton(
-                    onClick = { showCreateDialog = true },
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = AppColors.Teal400)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New", color = AppColors.Teal300, fontSize = 12.sp)
+            }
+
+            if (ui.playlists.isEmpty()) {
+                item(key = "__empty_playlists__") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "No playlists yet.\nTap '+ New' above or Sync with your Windows PC.",
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                    }
                 }
-            }
-        }
-
-        // Pinned Favourite Card (Indigo-Lavender Heart Tile)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
-                .clickable { onSelectFavourites(true) }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GlassColors.FavouriteTileGradient)
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Favourite",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "${ui.favourites.size} songs",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                )
-            }
-        }
-
-        if (ui.playlists.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "No playlists yet.\nTap '+ New' above or Sync with your Windows PC.",
-                    color = AppColors.Slate400,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                )
-            }
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            } else {
                 itemsIndexed(ui.playlists, key = { _, p -> p.id }) { idx, pl ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pressScale(0.98f)
+                            .restingGlassCard(cornerRadius = 20.dp)
                             .clickable(enabled = !reorderPlaylistsMode) { onSelectPlaylist(pl.id) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         PlaylistCoverBox(
                             coverFile = viewModel.getCoverFile(pl.coverFileName),
-                            size = 50.dp,
-                            cornerRadius = 8.dp,
+                            size = 52.dp,
+                            cornerRadius = 14.dp,
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = pl.name,
-                                color = AppColors.Slate100,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = if (pl.description.isNotBlank()) {
-                                    "${pl.trackKeys.size} songs · ${pl.description}"
+                                    "${formatSongCount(pl.trackKeys.size)} · ${pl.description}"
                                 } else {
-                                    "${pl.trackKeys.size} songs"
+                                    formatSongCount(pl.trackKeys.size)
                                 },
-                                color = AppColors.Slate400,
+                                color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2406,7 +2508,7 @@ private fun PlaylistsScreen(
                                 Icon(
                                     Icons.Default.ArrowUpward,
                                     contentDescription = "Move up",
-                                    tint = if (idx > 0) AppColors.Teal400 else AppColors.Slate700,
+                                    tint = if (idx > 0) Color.White else AppColors.Slate700,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -2418,13 +2520,12 @@ private fun PlaylistsScreen(
                                 Icon(
                                     Icons.Default.ArrowDownward,
                                     contentDescription = "Move down",
-                                    tint = if (idx < ui.playlists.lastIndex) AppColors.Teal400 else AppColors.Slate700,
+                                    tint = if (idx < ui.playlists.lastIndex) Color.White else AppColors.Slate700,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
-                    HorizontalDivider(color = AppColors.Slate900)
                 }
             }
         }

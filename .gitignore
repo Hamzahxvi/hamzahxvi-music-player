@@ -27,6 +27,10 @@ android/local.properties
 *.db-shm
 hamzahxvi-sync.json
 
+# Local design research & reference screenshots (never commit)
+.design-ref/
+DESIGN_INSPIRATION.md
+
 # Environment & Editor files
 .env
 .env.*

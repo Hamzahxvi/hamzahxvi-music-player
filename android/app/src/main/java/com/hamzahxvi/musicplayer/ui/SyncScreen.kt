@@ -456,5 +456,7 @@ fun SyncScreen(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(168.dp))
     }
 }

@@ -206,7 +206,7 @@ export function applyGlassSettings(
       ? 0.36 + opacityFactor * 0.44
       : 0.34 + opacityFactor * 0.42;
 
-  const dockAlpha = Math.min(0.68, panelAlpha + 0.06);
+  const dockAlpha = Math.min(0.84, Math.max(0.66, 0.68 + opacityFactor * 0.16));
   const cardAlpha =
     settings.mode === "clear"
       ? 0.04 + opacityFactor * 0.055
@@ -234,7 +234,7 @@ export function applyGlassSettings(
   );
   root.setProperty(
     "--glass-dock-bg",
-    `linear-gradient(180deg, rgba(${theme.tintRgb}, ${(tintWash + 0.02).toFixed(3)}) 0%, rgba(15, 17, 23, ${dockAlpha.toFixed(3)}) 100%)`
+    `linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(16, 18, 22, ${dockAlpha.toFixed(3)})`
   );
   root.setProperty(
     "--glass-card-bg",

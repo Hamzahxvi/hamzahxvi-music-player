@@ -167,9 +167,12 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
   return (
     <footer
       onContextMenu={(e) => e.preventDefault()}
-      className="pointer-events-none fixed bottom-3 left-3 right-3 z-30 flex justify-center select-none"
+      style={{
+        backdropFilter: "blur(36px) saturate(190%)",
+        WebkitBackdropFilter: "blur(36px) saturate(190%)",
+      }}
+      className="fixed bottom-3 left-3 right-3 z-30 select-none glass-dock h-[96px] px-5 rounded-[28px] grid grid-cols-[minmax(240px,1fr)_minmax(360px,1.65fr)_minmax(220px,1fr)] items-center gap-5 text-slate-100"
     >
-      <div className="pointer-events-auto glass-dock w-full h-[96px] px-5 rounded-[28px] grid grid-cols-[minmax(240px,1fr)_minmax(360px,1.65fr)_minmax(220px,1fr)] items-center gap-5 text-slate-100">
         {/* Left: Artwork, Title, Artist, Pink Heart */}
         <div
           onContextMenu={(e) => {
@@ -464,7 +467,6 @@ export const PlaybackBar: React.FC<PlaybackBarProps> = ({
             />
           </div>
         </div>
-      </div>
 
       {/* Portaled Frosted Glass Hover Tooltip (Lyrics / Queue) */}
       {createPortal(

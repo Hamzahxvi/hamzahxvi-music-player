@@ -13,8 +13,8 @@ android {
         applicationId = "com.hamzahxvi.musicplayer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.6.19"
+        versionCode = 32
+        versionName = "0.6.20"
 
         ndk {
             abiFilters += setOf("arm64-v8a")
@@ -88,6 +88,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("dev.chrisbanes.haze:haze:1.5.1")
 
     // AndroidX Media3 (ExoPlayer + Background MediaSessionService + Lock-screen controls)
     implementation("androidx.media3:media3-exoplayer:1.5.0")

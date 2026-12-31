@@ -3,18 +3,23 @@ package com.hamzahxvi.musicplayer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,7 +49,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -69,7 +74,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,6 +89,8 @@ import com.hamzahxvi.musicplayer.model.LyricEntry
 import com.hamzahxvi.musicplayer.model.OnlineLyricResult
 import com.hamzahxvi.musicplayer.model.RepeatMode
 import com.hamzahxvi.musicplayer.model.Track
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 enum class NowPlayingTab(val label: String) {
@@ -145,13 +155,22 @@ fun NowPlayingScreen(
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
+    val ambientTint = rememberAmbientTintColor(track)
+    val npHazeState = remember { HazeState() }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AppBackdropLayer(currentTrack = track)
-        DigitalEqualizerBackdrop(
-            isPlaying = isPlaying,
-            seedKey = track.relativeKey,
-        )
+        // Background Haze source
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = npHazeState),
+        ) {
+            AppBackdropLayer(currentTrack = track)
+            DigitalEqualizerBackdrop(
+                isPlaying = isPlaying,
+                seedKey = track.relativeKey,
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -160,7 +179,7 @@ fun NowPlayingScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
-            // Top Bar: Minimize | Frosted 3-Tab Segmented Pill (Details / Lyrics / Queue) | Edit
+            // Top Bar: Floating Circular Dismiss | Sliding Details/Lyrics/Queue Haze Pill | Edit
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +188,8 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .pressScale()
+                        .frostedCapsule(hazeState = npHazeState)
                         .clickable {
                             if (activeTab != NowPlayingTab.DETAILS) {
                                 activeTab = NowPlayingTab.DETAILS
@@ -182,45 +202,57 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = "Minimize player",
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = Color.White.copy(alpha = 0.88f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
 
-                // 3-Tab Frosted Segmented Control
-                Row(
+                // Animated Sliding 3-Tab Haze Segmented Pill
+                val tabEntries = NowPlayingTab.entries
+                val activeTabIdx = tabEntries.indexOf(activeTab).coerceAtLeast(0)
+                BoxWithConstraints(
                     modifier = Modifier
-                        .frostedCapsule(fillColor = Color.White.copy(alpha = 0.07f), borderColor = GlassColors.RimBorder)
+                        .width(210.dp)
+                        .height(38.dp)
+                        .frostedCapsule(hazeState = npHazeState)
                         .padding(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    NowPlayingTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        val pillBg by animateColorAsState(
-                            targetValue = if (selected) GlassColors.ActivePillFill else Color.Transparent,
-                            animationSpec = tween(200),
-                            label = "npTabBg",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(pillBg)
-                                .border(
-                                    width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) GlassColors.ActivePillBorder else Color.Transparent,
-                                    shape = CircleShape,
+                    val segWidth = maxWidth / tabEntries.size
+                    val slideX by animateDpAsState(
+                        targetValue = segWidth * activeTabIdx,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "npTabSlide",
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = slideX)
+                            .width(segWidth)
+                            .fillMaxHeight()
+                            .frostedPill(active = true),
+                    )
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        tabEntries.forEach { tab ->
+                            val selected = activeTab == tab
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .clickable { activeTab = tab },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 )
-                                .clickable { activeTab = tab }
-                                .padding(horizontal = 13.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = tab.label,
-                                color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
+                            }
                         }
                     }
                 }
@@ -228,14 +260,15 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .pressScale()
+                        .frostedCapsule(hazeState = npHazeState)
                         .clickable(onClick = onEditDetails),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Edit song details",
-                        tint = Color.White.copy(alpha = 0.82f),
+                        tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(17.dp),
                     )
                 }
@@ -243,33 +276,49 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Main Body: Details | Lyrics | Queue
+            // Main Body: Smooth crossfade + subtle vertical slide between Details | Lyrics | Queue
             AnimatedContent(
                 targetState = activeTab,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 28 }) togetherWith
+                        fadeOut(tween(150))
+                },
                 modifier = Modifier.weight(1f),
                 label = "nowPlayingBody",
             ) { tab ->
                 when (tab) {
                     NowPlayingTab.DETAILS -> {
-                        val activeLyricEntry = remember(lyrics, selectedLang) {
-                            lyrics.find { it.language == selectedLang } ?: lyrics.firstOrNull()
-                        }
                         Column(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            AlbumArtBox(
-                                contentUri = track.contentUri,
-                                customCoverPath = track.customCoverPath,
-                                size = 256.dp,
-                                cornerRadius = 24.dp,
-                                maxDecodePx = 640,
-                            )
+                            // Large 300.dp rounded-3xl artwork with soft colored ambient shadow
+                            Box(
+                                modifier = Modifier
+                                    .size(300.dp)
+                                    .shadow(
+                                        elevation = 28.dp,
+                                        shape = RoundedCornerShape(28.dp),
+                                        ambientColor = ambientTint,
+                                        spotColor = ambientTint,
+                                    ),
+                            ) {
+                                AlbumArtBox(
+                                    contentUri = track.contentUri,
+                                    customCoverPath = track.customCoverPath,
+                                    size = 300.dp,
+                                    cornerRadius = 28.dp,
+                                    maxDecodePx = 720,
+                                )
+                            }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -277,17 +326,18 @@ fun NowPlayingScreen(
                                     Text(
                                         text = track.title,
                                         color = Color.White,
-                                        fontSize = 22.sp,
+                                        fontSize = 23.sp,
                                         fontFamily = EditorialSerif,
                                         fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.4).sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = track.artist,
                                         color = Color.White.copy(alpha = 0.62f),
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -296,9 +346,10 @@ fun NowPlayingScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
+                                        .pressScale(0.90f)
                                         .frostedCapsule(
                                             fillColor = if (isFavourite) GlassColors.HeartPink.copy(alpha = 0.16f) else GlassColors.PillFill,
-                                            borderColor = if (isFavourite) GlassColors.HeartPink.copy(alpha = 0.35f) else GlassColors.SubtleBorder,
+                                            borderColor = if (isFavourite) GlassColors.HeartPink.copy(alpha = 0.35f) else null,
                                         )
                                         .clickable(onClick = onToggleFavourite),
                                     contentAlignment = Alignment.Center,
@@ -311,12 +362,6 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
-
-                            CompactThreeLineLyricsCard(
-                                lyricContent = activeLyricEntry?.content,
-                                positionMs = displayPos,
-                                onClick = { activeTab = NowPlayingTab.LYRICS },
-                            )
                         }
                     }
 
@@ -339,6 +384,7 @@ fun NowPlayingScreen(
                                 showOnlineLyricsDialog = true
                                 onSearchOnlineLyrics()
                             },
+                            hazeState = npHazeState,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -346,6 +392,7 @@ fun NowPlayingScreen(
                     NowPlayingTab.QUEUE -> {
                         QueueTabPane(
                             sourceLabel = queueSourceLabel,
+                            currentTrackKey = track.relativeKey,
                             upNextTracks = upNextTracks,
                             onPlayTrack = { t -> onPlayQueueTrack?.invoke(t) },
                             modifier = Modifier.fillMaxSize(),
@@ -354,14 +401,13 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Bottom Frosted Transport Controls
+            // Completely borderless scrubber & transport controls floating over the ambient wash
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frostedGlass(cornerRadius = 26.dp, fillColor = GlassColors.CardFill)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 ModernSeekBar(
@@ -393,29 +439,30 @@ fun NowPlayingScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(42.dp)) {
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
-                            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size(21.dp),
+                            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.44f),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(50.dp)) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
                             contentDescription = "Previous",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(32.dp),
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(64.dp)
+                            .pressScale(0.92f)
                             .clip(CircleShape)
                             .background(Color.White)
                             .clickable(onClick = onTogglePlayPause),
@@ -425,23 +472,23 @@ fun NowPlayingScreen(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color(0xFF0A0B0E),
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(34.dp),
                         )
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onNext, modifier = Modifier.size(50.dp)) {
                         Icon(
                             imageVector = Icons.Default.SkipNext,
                             contentDescription = "Next",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(32.dp),
                         )
                     }
-                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(42.dp)) {
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                             contentDescription = "Repeat",
-                            tint = if (repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size(21.dp),
+                            tint = if (repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.44f),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -491,7 +538,7 @@ fun NowPlayingScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .frostedGlass(cornerRadius = 16.dp, fillColor = GlassColors.FieldFill)
+                                            .restingGlassCard(cornerRadius = 16.dp, fillColor = GlassColors.FieldFill)
                                             .clickable {
                                                 onSaveOnlineLyrics(res.detectedLanguage, res.lyrics)
                                                 showOnlineLyricsDialog = false
@@ -556,6 +603,7 @@ fun NowPlayingScreen(
 @Composable
 private fun QueueTabPane(
     sourceLabel: String,
+    currentTrackKey: String,
     upNextTracks: List<Track>,
     onPlayTrack: (Track) -> Unit,
     modifier: Modifier = Modifier,
@@ -563,17 +611,16 @@ private fun QueueTabPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .frostedGlass(cornerRadius = 24.dp, fillColor = GlassColors.CardFill)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(vertical = 6.dp),
     ) {
         Text(
-            text = "From $sourceLabel",
+            text = "Up Next · From $sourceLabel",
             color = Color.White.copy(alpha = 0.55f),
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         if (upNextTracks.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -591,28 +638,30 @@ private fun QueueTabPane(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 itemsIndexed(upNextTracks, key = { idx, t -> "${t.relativeKey}_$idx" }) { _, item ->
+                    val isActive = item.relativeKey == currentTrackKey
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isActive) Color.White.copy(alpha = 0.08f) else Color.Transparent)
                             .clickable { onPlayTrack(item) }
-                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         AlbumArtBox(
                             contentUri = item.contentUri,
                             customCoverPath = item.customCoverPath,
-                            size = 44.dp,
-                            cornerRadius = 10.dp,
+                            size = 46.dp,
+                            cornerRadius = 11.dp,
                             maxDecodePx = 128,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.title,
                                 color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -680,106 +729,6 @@ private fun findActiveLyricIndex(lines: List<SyncedLyricLine>, positionMs: Long)
 }
 
 @Composable
-private fun CompactThreeLineLyricsCard(
-    lyricContent: String?,
-    positionMs: Long,
-    onClick: () -> Unit,
-) {
-    val syncedLines = remember(lyricContent) {
-        lyricContent?.let { parseSyncedLyrics(it) }
-    }
-    val plainLines = remember(lyricContent) {
-        if (lyricContent.isNullOrBlank()) {
-            emptyList()
-        } else {
-            OnlineLyricsClient.stripTimestamps(lyricContent)
-                .lines()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-        }
-    }
-
-    val (prevLine, currLine, nextLine) = remember(syncedLines, plainLines, positionMs) {
-        if (syncedLines != null) {
-            val activeIdx = findActiveLyricIndex(syncedLines, positionMs)
-            val centerIdx = if (activeIdx < 0) 0 else activeIdx
-            val prev = if (centerIdx > 0) syncedLines[centerIdx - 1].text.ifBlank { "♪" } else ""
-            val curr = syncedLines.getOrNull(centerIdx)?.text?.ifBlank { "♪" } ?: ""
-            val next = syncedLines.getOrNull(centerIdx + 1)?.text?.ifBlank { "♪" } ?: ""
-            Triple(prev, curr, next)
-        } else if (plainLines.isNotEmpty()) {
-            Triple(
-                plainLines.getOrNull(0) ?: "",
-                plainLines.getOrNull(1) ?: plainLines.getOrNull(0) ?: "",
-                plainLines.getOrNull(2) ?: "",
-            )
-        } else {
-            Triple("", "", "")
-        }
-    }
-
-    val hasLyrics = currLine.isNotEmpty() || prevLine.isNotEmpty() || nextLine.isNotEmpty()
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .frostedGlass(cornerRadius = 22.dp, fillColor = GlassColors.CardFill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        if (!hasLyrics) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lyrics,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.55f),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Tap to view or find lyrics",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        } else {
-            Text(
-                text = prevLine.ifEmpty { " " },
-                color = Color.White.copy(alpha = 0.36f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = currLine,
-                color = Color.White,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = nextLine.ifEmpty { " " },
-                color = Color.White.copy(alpha = 0.45f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun MultiLanguageLyricsPane(
     lyrics: List<LyricEntry>,
     positionMs: Long,
@@ -795,14 +744,11 @@ private fun MultiLanguageLyricsPane(
     rightLang: String,
     onSelectRightLang: (String) -> Unit,
     onFindOnlineLyrics: () -> Unit,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .frostedGlass(cornerRadius = 24.dp, fillColor = GlassColors.CardFill),
-    ) {
-        // Lyrics content with smooth vertical edge fade masks (no hard dividers)
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Lyrics scroll area with smooth vertical edge fades and zero divider lines
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -817,7 +763,7 @@ private fun MultiLanguageLyricsPane(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = "No lyrics saved for this song yet.",
@@ -830,6 +776,7 @@ private fun MultiLanguageLyricsPane(
                             label = "Find Online",
                             selected = true,
                             icon = Icons.Default.CloudDownload,
+                            hazeState = hazeState,
                             onClick = onFindOnlineLyrics,
                         )
                     }
@@ -854,25 +801,43 @@ private fun MultiLanguageLyricsPane(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalEdgeFade(topFraction = 0.10f, bottomFraction = 0.12f)
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(horizontal = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        item { Spacer(modifier = Modifier.height(22.dp)) }
+                        item { Spacer(modifier = Modifier.height(24.dp)) }
                         itemsIndexed(syncedLines) { idx, line ->
                             val isCurrentLine = idx == activeIdx
+                            val lineScale by animateFloatAsState(
+                                targetValue = if (isCurrentLine) 1.03f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "lyricLineScale",
+                            )
+                            val lineColor by animateColorAsState(
+                                targetValue = if (isCurrentLine) Color.White else Color.White.copy(alpha = 0.36f),
+                                animationSpec = tween(220),
+                                label = "lyricLineColor",
+                            )
                             Text(
                                 text = line.text.ifBlank { "♪" },
-                                color = if (isCurrentLine) Color.White else Color.White.copy(alpha = 0.38f),
-                                fontSize = if (isCurrentLine) 20.sp else 16.sp,
+                                color = lineColor,
+                                fontSize = if (isCurrentLine) 24.sp else 17.sp,
                                 fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Medium,
-                                lineHeight = if (isCurrentLine) 28.sp else 23.sp,
+                                lineHeight = if (isCurrentLine) 32.sp else 24.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = lineScale
+                                        scaleY = lineScale
+                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                    }
                                     .clickable { onSeek(line.timeMs) }
                                     .padding(vertical = 2.dp),
                             )
                         }
-                        item { Spacer(modifier = Modifier.height(48.dp)) }
+                        item { Spacer(modifier = Modifier.height(52.dp)) }
                     }
                 } else {
                     Column(
@@ -880,13 +845,13 @@ private fun MultiLanguageLyricsPane(
                             .fillMaxSize()
                             .verticalEdgeFade(topFraction = 0.08f, bottomFraction = 0.10f)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                            .padding(horizontal = 8.dp, vertical = 22.dp),
                     ) {
                         Text(
                             text = active.content,
                             color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 15.5.sp,
-                            lineHeight = 26.sp,
+                            fontSize = 16.sp,
+                            lineHeight = 27.sp,
                         )
                     }
                 }
@@ -932,8 +897,8 @@ private fun MultiLanguageLyricsPane(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         Row(
@@ -947,6 +912,7 @@ private fun MultiLanguageLyricsPane(
                                 FrostedLyricPill(
                                     label = entry.language,
                                     selected = entry.language == leftLang,
+                                    hazeState = hazeState,
                                     onClick = { onSelectLeftLang(entry.language) },
                                 )
                             }
@@ -963,7 +929,7 @@ private fun MultiLanguageLyricsPane(
                                     }
                                 }
                                 .verticalScroll(leftScroll)
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
                         ) {
                             Text(
                                 text = OnlineLyricsClient.stripTimestamps(leftEntry.content),
@@ -986,6 +952,7 @@ private fun MultiLanguageLyricsPane(
                                 FrostedLyricPill(
                                     label = entry.language,
                                     selected = entry.language == rightLang,
+                                    hazeState = hazeState,
                                     onClick = { onSelectRightLang(entry.language) },
                                 )
                             }
@@ -1002,7 +969,7 @@ private fun MultiLanguageLyricsPane(
                                     }
                                 }
                                 .verticalScroll(rightScroll)
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
                         ) {
                             Text(
                                 text = OnlineLyricsClient.stripTimestamps(rightEntry.content),
@@ -1016,12 +983,12 @@ private fun MultiLanguageLyricsPane(
             }
         }
 
-        // Seamless bottom frosted pill bar (no hard divider line)
+        // Floating Haze-blurred bottom pill bar (zero divider line)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1030,6 +997,7 @@ private fun MultiLanguageLyricsPane(
                     FrostedLyricPill(
                         label = entry.language,
                         selected = entry.language == selectedLang,
+                        hazeState = hazeState,
                         onClick = { onSelectLang(entry.language) },
                     )
                 }
@@ -1039,6 +1007,7 @@ private fun MultiLanguageLyricsPane(
                     label = if (sideBySide) "Single" else "Side by Side",
                     selected = sideBySide,
                     icon = Icons.Default.ViewColumn,
+                    hazeState = hazeState,
                     onClick = { onToggleSideBySide(!sideBySide) },
                 )
                 if (sideBySide) {
@@ -1046,6 +1015,7 @@ private fun MultiLanguageLyricsPane(
                         label = "Sync",
                         selected = syncScroll,
                         icon = if (syncScroll) Icons.Default.Link else Icons.Default.LinkOff,
+                        hazeState = hazeState,
                         onClick = onToggleSyncScroll,
                     )
                 }
@@ -1054,6 +1024,7 @@ private fun MultiLanguageLyricsPane(
                 label = "Find Online",
                 selected = false,
                 icon = Icons.Default.CloudDownload,
+                hazeState = hazeState,
                 onClick = onFindOnlineLyrics,
             )
         }
@@ -1065,13 +1036,25 @@ private fun FrostedLyricPill(
     label: String,
     selected: Boolean,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    hazeState: HazeState? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
-            .frostedPill(active = selected)
+            .height(34.dp)
+            .pressScale()
+            .then(
+                if (hazeState != null) {
+                    Modifier.frostedCapsule(
+                        fillColor = if (selected) GlassColors.ActivePillFill else GlassColors.SurfaceFill,
+                        hazeState = hazeState,
+                    )
+                } else {
+                    Modifier.frostedPill(active = selected)
+                }
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1085,9 +1068,9 @@ private fun FrostedLyricPill(
         }
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.68f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
             fontSize = 11.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )
     }

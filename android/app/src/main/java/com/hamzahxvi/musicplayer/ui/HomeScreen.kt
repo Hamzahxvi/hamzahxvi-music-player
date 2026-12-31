@@ -2,6 +2,9 @@ package com.hamzahxvi.musicplayer.ui
 
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,14 +12,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -406,56 +412,41 @@ fun HomeOverviewPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // In-App Update Notification Banner
-        if (availableUpdate != null) {
-            UpdateNotificationBanner(
-                update = availableUpdate,
-                progress = updateDownloadProgress,
-                onUpdateClick = onInstallUpdate,
-                onDismiss = onDismissUpdate,
-            )
-        }
-
-        // Recap Header Bar (Weekly/Monthly Listening Recap + Share Recap)
+        // Editorial Top Header: subtle hamzahxvi wordmark + compact Share Recap frosted pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text(
-                    text = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.6.sp,
-                )
-                Text(
-                    text = "Listening Recap",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            Text(
+                text = "hamzahxvi",
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 18.sp,
+                fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+            )
 
             Row(
                 modifier = Modifier
+                    .height(34.dp)
+                    .pressScale()
                     .frostedPill(active = false)
                     .clickable(enabled = !sharingBusy) { showShareSheet = true }
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                    .padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = "Share Recap",
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp),
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(13.5.dp),
                 )
                 Text(
                     text = if (sharingBusy) "Preparing…" else "Share Recap",
@@ -466,11 +457,40 @@ fun HomeOverviewPane(
             }
         }
 
-        // Frosted Glass Time Listened Card
+        // In-App Update Notification Banner
+        if (availableUpdate != null) {
+            UpdateNotificationBanner(
+                update = availableUpdate,
+                progress = updateDownloadProgress,
+                onUpdateClick = onInstallUpdate,
+                onDismiss = onDismissUpdate,
+            )
+        }
+
+        // Listening Recap Section Title
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = if (period == AnalyticsPeriod.WEEK) "WEEKLY RECAP" else "MONTHLY RECAP",
+                color = Color.White.copy(alpha = 0.48f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.6.sp,
+            )
+            Text(
+                text = "Listening Recap",
+                color = Color.White,
+                fontSize = 26.sp,
+                fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            )
+        }
+
+        // Tier 1 Borderless Translucent Time Listened Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlass(cornerRadius = 24.dp, fillColor = GlassColors.CardFill),
+                .restingGlassCard(cornerRadius = 24.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -485,8 +505,8 @@ fun HomeOverviewPane(
                     Column {
                         Text(
                             text = "Time Listened",
-                            color = Color.White.copy(alpha = 0.62f),
-                            fontSize = 13.5.sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                            fontSize = 13.sp,
                             fontFamily = EditorialSerif,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -503,31 +523,16 @@ fun HomeOverviewPane(
                             } else {
                                 "Based on 28-day monthly trends"
                             },
-                            color = Color.White.copy(alpha = 0.45f),
+                            color = Color.White.copy(alpha = 0.44f),
                             fontSize = 11.sp,
                         )
                     }
 
-                    // Week | Month Frosted Segmented Pill Switcher
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(1.dp, GlassColors.SubtleBorder, CircleShape)
-                            .padding(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PeriodPill(
-                            label = "Week",
-                            selected = period == AnalyticsPeriod.WEEK,
-                            onClick = { period = AnalyticsPeriod.WEEK },
-                        )
-                        PeriodPill(
-                            label = "Month",
-                            selected = period == AnalyticsPeriod.MONTH,
-                            onClick = { period = AnalyticsPeriod.MONTH },
-                        )
-                    }
+                    // Sliding Week | Month Frosted Pill Toggle
+                    SlidingPeriodToggle(
+                        period = period,
+                        onSelect = { period = it },
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -545,7 +550,7 @@ fun HomeOverviewPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(5.dp),
             ) {
                 for ((_, color) in PITCH_NOIR_SPECTRUM_COLORS) {
                     Box(
@@ -558,7 +563,7 @@ fun HomeOverviewPane(
             }
         }
 
-        // Most Listened Tracks Section — #1 Primary Bigger Display + #2–#4 Three Secondary Smaller Cards
+        // Most Listened Tracks Section
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -567,9 +572,10 @@ fun HomeOverviewPane(
             Text(
                 text = "Most Listened Tracks",
                 color = Color.White,
-                fontSize = 19.sp,
+                fontSize = 20.sp,
                 fontFamily = EditorialSerif,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
             )
             Text(
                 text = if (summary.topTracks.isNotEmpty()) {
@@ -586,7 +592,7 @@ fun HomeOverviewPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill)
+                    .restingGlassCard(cornerRadius = 22.dp)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -597,94 +603,122 @@ fun HomeOverviewPane(
                 )
             }
         } else {
-            // #1 PRIMARY HERO DISPLAY (Frosted Glass)
-            val primaryPlaying = primaryTrack.track.relativeKey == currentTrackKey
-            Row(
+            // #1 PRIMARY DIRECTIONAL VIGNETTE HERO CARD
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frostedGlass(
-                        cornerRadius = 24.dp,
-                        fillColor = GlassColors.CardFill,
-                        borderColor = if (primaryPlaying) Color.White.copy(alpha = 0.30f) else GlassColors.RimBorder,
-                    )
-                    .clickable { onPlayTrack(primaryTrack.track, displayTracks.map { it.track }) }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    .height(136.dp)
+                    .pressScale(0.98f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF0B0D11))
+                    .clickable { onPlayTrack(primaryTrack.track, displayTracks.map { it.track }) },
             ) {
-                AlbumArtBox(
-                    contentUri = primaryTrack.track.contentUri,
-                    customCoverPath = primaryTrack.track.customCoverPath,
-                    size = 86.dp,
-                    cornerRadius = 14.dp,
-                    maxDecodePx = 256,
+                // Right-aligned full-bleed cover artwork
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(0.58f)
+                        .fillMaxHeight(),
+                ) {
+                    AlbumArtBox(
+                        contentUri = primaryTrack.track.contentUri,
+                        customCoverPath = primaryTrack.track.customCoverPath,
+                        size = 180.dp,
+                        cornerRadius = 0.dp,
+                        maxDecodePx = 320,
+                    )
+                }
+
+                // Directional Left-to-Right Dark Vignette Scrim dissolving artwork into #0B0D11
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color(0xFF0B0D11),
+                                0.46f to Color(0xFF0B0D11).copy(alpha = 0.94f),
+                                0.72f to Color(0xFF0B0D11).copy(alpha = 0.48f),
+                                1.0f to Color(0xFF0B0D11).copy(alpha = 0.14f),
+                            ),
+                        ),
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = "#01 · TOP TRACK",
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Text(
-                        text = primaryTrack.track.title,
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontFamily = EditorialSerif,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = primaryTrack.track.artist,
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (primaryTrack.plays > 0) {
+
+                // Foreground metadata + crisp floating white Play button
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
-                            text = formatListensCount(primaryTrack.plays),
-                            color = Color.White.copy(alpha = 0.80f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "#01 · TOP TRACK",
+                            color = Color.White.copy(alpha = 0.58f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                        )
+                        Text(
+                            text = primaryTrack.track.title,
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = primaryTrack.track.artist,
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (primaryTrack.plays > 0) {
+                            Text(
+                                text = formatListensCount(primaryTrack.plays),
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .pressScale(0.92f)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Play #1 Track",
+                            tint = Color(0xFF0A0B0E),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play #1 Track",
-                        tint = Color(0xFF0A0B0E),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
             }
 
-            // #2, #3, #4 THREE SECONDARY SMALLER CARDS
+            // #2, #3, #4 THREE SECONDARY BORDERLESS CARDS
             if (secondaryTracks.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     secondaryTracks.forEachIndexed { idx, item ->
-                        val isPlaying = item.track.relativeKey == currentTrackKey
                         val rankNum = idx + 2
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .frostedGlass(
-                                    cornerRadius = 18.dp,
-                                    fillColor = GlassColors.CardFill,
-                                    borderColor = if (isPlaying) Color.White.copy(alpha = 0.30f) else GlassColors.SubtleBorder,
-                                )
+                                .pressScale(0.97f)
+                                .restingGlassCard(cornerRadius = 18.dp)
                                 .clickable { onPlayTrack(item.track, displayTracks.map { it.track }) }
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -699,7 +733,7 @@ fun HomeOverviewPane(
                                     contentUri = item.track.contentUri,
                                     customCoverPath = item.track.customCoverPath,
                                     size = 92.dp,
-                                    cornerRadius = 11.dp,
+                                    cornerRadius = 12.dp,
                                     maxDecodePx = 192,
                                 )
                             }
@@ -710,14 +744,14 @@ fun HomeOverviewPane(
                             ) {
                                 Text(
                                     text = "#0$rankNum",
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = Color.White.copy(alpha = 0.60f),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 if (item.plays > 0) {
                                     Text(
                                         text = formatListensCount(item.plays),
-                                        color = Color.White.copy(alpha = 0.50f),
+                                        color = Color.White.copy(alpha = 0.48f),
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -747,12 +781,12 @@ fun HomeOverviewPane(
                 }
             }
 
-            // Remaining Top Tracks (#5+) compact list
+            // Remaining Top Tracks (#5+) compact borderless list
             if (extraTracks.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frostedGlass(cornerRadius = 20.dp, fillColor = GlassColors.CardFill),
+                        .restingGlassCard(cornerRadius = 20.dp),
                 ) {
                     extraTracks.forEachIndexed { idx, item ->
                         val rank = idx + 5
@@ -773,8 +807,8 @@ fun HomeOverviewPane(
                             AlbumArtBox(
                                 contentUri = item.track.contentUri,
                                 customCoverPath = item.track.customCoverPath,
-                                size = 36.dp,
-                                cornerRadius = 8.dp,
+                                size = 38.dp,
+                                cornerRadius = 9.dp,
                                 maxDecodePx = 96,
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -829,6 +863,9 @@ fun HomeOverviewPane(
                     .border(0.5.dp, AppColors.Slate700, RoundedCornerShape(4.dp)),
             )
         }
+
+        // Generous bottom clearance so content glides smoothly behind the blurred Mini Player & Bottom Dock
+        Spacer(modifier = Modifier.height(168.dp))
     }
 
     // Share Recap Visual Preview Picker & WhatsApp Dialog
@@ -973,29 +1010,65 @@ fun HomeOverviewPane(
 }
 
 @Composable
-private fun PeriodPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun SlidingPeriodToggle(
+    period: AnalyticsPeriod,
+    onSelect: (AnalyticsPeriod) -> Unit,
 ) {
-    Box(
+    val activeIdx = if (period == AnalyticsPeriod.WEEK) 0 else 1
+    BoxWithConstraints(
         modifier = Modifier
+            .width(116.dp)
+            .height(32.dp)
             .clip(CircleShape)
-            .background(if (selected) GlassColors.ActivePillFill else Color.Transparent)
-            .border(
-                width = if (selected) 1.dp else 0.dp,
-                color = if (selected) GlassColors.ActivePillBorder else Color.Transparent,
-                shape = CircleShape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(3.dp),
     ) {
-        Text(
-            text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.55f),
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        val pillWidth = maxWidth / 2
+        val offsetX by animateDpAsState(
+            targetValue = pillWidth * activeIdx,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "periodPillSlide",
         )
+        Box(
+            modifier = Modifier
+                .offset(x = offsetX)
+                .width(pillWidth)
+                .fillMaxHeight()
+                .frostedPill(active = true),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable { onSelect(AnalyticsPeriod.WEEK) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Week",
+                    color = if (activeIdx == 0) Color.White else Color.White.copy(alpha = 0.55f),
+                    fontSize = 11.sp,
+                    fontWeight = if (activeIdx == 0) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable { onSelect(AnalyticsPeriod.MONTH) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Month",
+                    color = if (activeIdx == 1) Color.White else Color.White.copy(alpha = 0.55f),
+                    fontSize = 11.sp,
+                    fontWeight = if (activeIdx == 1) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
     }
 }
 
@@ -1228,9 +1301,10 @@ fun SettingsPane(
         Text(
             text = "Settings",
             color = Color.White,
-            fontSize = 22.sp,
+            fontSize = 28.sp,
             fontFamily = EditorialSerif,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
         )
 
         // 1. Theme / Appearance Selector (synced theme IDs with Windows)
@@ -1428,6 +1502,6 @@ fun SettingsPane(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(168.dp))
     }
 }

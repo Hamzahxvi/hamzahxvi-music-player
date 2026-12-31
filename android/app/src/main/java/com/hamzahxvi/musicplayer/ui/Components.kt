@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamzahxvi.musicplayer.data.EmbeddedTagReader
 import com.hamzahxvi.musicplayer.model.Track
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -324,8 +325,9 @@ fun TrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isCurrent) Color.White.copy(alpha = 0.08f) else Color.Transparent)
             .combinedClickable(
                 enabled = !reorderMode,
                 onClick = onPlay,
@@ -338,15 +340,15 @@ fun TrackRow(
                     null
                 },
             )
-            .background(if (isCurrent) Color.White.copy(alpha = 0.10f) else Color.Transparent)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .height(64.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtBox(
             contentUri = track.contentUri,
             customCoverPath = track.customCoverPath,
-            size = 46.dp,
-            cornerRadius = 10.dp,
+            size = 48.dp,
+            cornerRadius = 12.dp,
             maxDecodePx = 160,
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -354,7 +356,7 @@ fun TrackRow(
             Text(
                 text = track.title,
                 color = if (isCurrent) Color.White else AppColors.Slate100,
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -366,7 +368,7 @@ fun TrackRow(
             ) {
                 Text(
                     text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                    color = AppColors.Slate400,
+                    color = Color.White.copy(alpha = 0.54f),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -571,6 +573,7 @@ fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onSeek: (Long) -> Unit = {},
+    hazeState: HazeState? = null,
 ) {
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     val progress = if (totalMs > 0L) {
@@ -582,58 +585,67 @@ fun MiniPlayerBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedGlass(cornerRadius = 26.dp, fillColor = GlassColors.SurfaceFill)
-                .clickable(onClick = onClick)
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .height(60.dp)
+                .pressScale(0.985f)
+                .frostedGlass(
+                    cornerRadius = 22.dp,
+                    fillColor = GlassColors.SurfaceFill,
+                    hazeState = hazeState,
+                    hazeStyle = GlassColors.DockHazeStyle,
+                    elevated = true,
+                )
+                .clickable(onClick = onClick),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 9.dp, end = 8.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AlbumArtBox(
                     contentUri = track.contentUri,
                     customCoverPath = track.customCoverPath,
-                    size = 44.dp,
-                    cornerRadius = 12.dp,
+                    size = 42.dp,
+                    cornerRadius = 11.dp,
                     maxDecodePx = 128,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = track.artist,
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.58f),
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (onToggleFavourite != null) {
-                    IconButton(onClick = onToggleFavourite, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onToggleFavourite, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Favourite",
-                            tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.size(19.dp),
+                            tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.50f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
+                        .pressScale(0.92f)
                         .clip(CircleShape)
                         .background(Color.White)
                         .clickable(onClick = onTogglePlayPause),
@@ -643,28 +655,29 @@ fun MiniPlayerBar(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = Color(0xFF0A0B0E),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
-                        tint = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(24.dp),
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
 
-            // Sleek hairline progress bar
+            // Razor-thin 2.dp progress hairline inset cleanly along the bottom edge (away from corners)
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .height(2.5.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = Color.White,
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .height(2.dp)
+                    .clip(CircleShape),
+                color = Color.White.copy(alpha = 0.90f),
                 trackColor = Color.White.copy(alpha = 0.14f),
             )
         }
