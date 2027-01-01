@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -1777,7 +1776,7 @@ fun MusicHomePane(
     favourites: Set<String>,
     currentTrackKey: String?,
     onPlayTrack: (Track, List<Track>, String) -> Unit,
-    onShuffleAll: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onShuffleAll: () -> Unit = {},
     onOpenPlaylist: (String) -> Unit,
     onOpenFavourites: () -> Unit,
     onOpenDownloader: () -> Unit,
@@ -1895,7 +1894,7 @@ fun MusicHomePane(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Editorial Header: Date Eyebrow + Bold 32.sp "Home" + Frosted Shuffle Pill
+            // Editorial Header: Date Eyebrow + Bold 32.sp "Home"
             item(key = "home_header") {
                 Column(
                     modifier = Modifier
@@ -1910,45 +1909,14 @@ fun MusicHomePane(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Home",
-                            color = Color.White,
-                            fontSize = 32.sp,
-                            fontFamily = EditorialSerif,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp,
-                        )
-                        if (tracks.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .pressScale()
-                                    .frostedPill(active = false)
-                                    .clickable(onClick = onShuffleAll)
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Shuffle,
-                                    contentDescription = "Shuffle",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = "Shuffle",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = "Home",
+                        color = Color.White,
+                        fontSize = 32.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                    )
                 }
             }
 
@@ -2071,45 +2039,67 @@ fun MusicHomePane(
                                     letterSpacing = 1.4.sp,
                                 )
                                 recapDisplayTracks.take(4).forEachIndexed { idx, ranked ->
+                                    val isTopOne = idx == 0
                                     val isCurrent = ranked.track.relativeKey == currentTrackKey
-                                    Row(
-                                        modifier = Modifier
+                                    val rowModifier = if (isTopOne) {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .border(
+                                                width = 0.8.dp,
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(16.dp),
+                                            )
+                                            .clickable {
+                                                onPlayTrack(ranked.track, recapDisplayTracks.map { it.track }, "Listening Recap")
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    } else {
+                                        Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable {
                                                 onPlayTrack(ranked.track, recapDisplayTracks.map { it.track }, "Listening Recap")
                                             }
-                                            .padding(vertical = 4.dp),
+                                            .padding(horizontal = 4.dp, vertical = 5.dp)
+                                    }
+                                    Row(
+                                        modifier = rowModifier,
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isTopOne) 12.dp else 10.dp),
                                     ) {
                                         Text(
                                             text = "${idx + 1}",
-                                            color = Color.White.copy(alpha = 0.44f),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.width(16.dp),
+                                            color = if (isTopOne) Color.White else Color.White.copy(alpha = 0.42f),
+                                            fontSize = if (isTopOne) 14.sp else 12.sp,
+                                            fontWeight = if (isTopOne) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.width(if (isTopOne) 18.dp else 16.dp),
                                         )
                                         AlbumArtBox(
                                             contentUri = ranked.track.contentUri,
                                             customCoverPath = ranked.track.customCoverPath,
-                                            size = 38.dp,
-                                            cornerRadius = 9.dp,
-                                            maxDecodePx = 96,
+                                            size = if (isTopOne) 48.dp else 38.dp,
+                                            cornerRadius = if (isTopOne) 11.dp else 9.dp,
+                                            maxDecodePx = if (isTopOne) 128 else 96,
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = ranked.track.title,
-                                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                color = when {
+                                                    isTopOne -> Color.White
+                                                    isCurrent -> Color.White
+                                                    else -> Color.White.copy(alpha = 0.80f)
+                                                },
+                                                fontSize = if (isTopOne) 14.5.sp else 13.sp,
+                                                fontWeight = if (isTopOne || isCurrent) FontWeight.Bold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = ranked.track.artist,
-                                                color = Color.White.copy(alpha = 0.52f),
-                                                fontSize = 11.sp,
+                                                color = if (isTopOne) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.48f),
+                                                fontSize = if (isTopOne) 12.sp else 11.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -2117,8 +2107,9 @@ fun MusicHomePane(
                                         if (ranked.plays > 0) {
                                             Text(
                                                 text = formatListensCount(ranked.plays),
-                                                color = Color.White.copy(alpha = 0.46f),
-                                                fontSize = 11.sp,
+                                                color = if (isTopOne) Color.White else Color.White.copy(alpha = 0.44f),
+                                                fontSize = if (isTopOne) 12.sp else 11.sp,
+                                                fontWeight = if (isTopOne) FontWeight.Bold else FontWeight.Normal,
                                             )
                                         }
                                     }
@@ -2475,27 +2466,6 @@ fun MusicHomePane(
             title = "Home",
             visible = scrolledPastHeader,
             hazeState = hazeState,
-            trailing = if (tracks.isNotEmpty()) {
-                {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .pressScale()
-                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
-                            .clickable(onClick = onShuffleAll),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
