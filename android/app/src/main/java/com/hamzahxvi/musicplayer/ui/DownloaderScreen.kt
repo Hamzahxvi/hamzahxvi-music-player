@@ -64,6 +64,7 @@ fun DownloaderScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     initialSearchQuery: String? = null,
     onInitialSearchConsumed: () -> Unit = {},
+    onScroll: ((Int, Int) -> Unit)? = null,
 ) {
     val engineState by viewModel.downloaderEngineState.collectAsState()
     var inputText by remember { mutableStateOf("") }
@@ -100,8 +101,17 @@ fun DownloaderScreen(
 
     var customFolderMoveTrack by remember { mutableStateOf<Track?>(null) }
     var customFolderName by remember { mutableStateOf("") }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (onScroll != null) {
+        LaunchedEffect(listState) {
+            androidx.compose.runtime.snapshotFlow {
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }.collect { (idx, off) -> onScroll(idx, off) }
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
@@ -115,10 +125,10 @@ fun DownloaderScreen(
                 Text(
                     text = "Downloader",
                     color = Color.White,
-                    fontSize = 28.sp,
+                    fontSize = 32.sp,
                     fontFamily = EditorialSerif,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
+                    letterSpacing = (-0.6).sp,
                 )
                 Text(
                     text = when {
@@ -443,59 +453,40 @@ fun DownloaderScreen(
     // Move to new folder dialog (Clear Liquid Glass Tier 2)
     val movingTrack = customFolderMoveTrack
     if (movingTrack != null) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { customFolderMoveTrack = null },
-            modifier = Modifier.frostedGlass(
-                cornerRadius = 24.dp,
-                fillColor = GlassColors.ModalFill,
-                elevated = true,
-            ),
-            containerColor = Color.Transparent,
-            title = {
-                Text(
-                    text = "Move to New Folder",
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = customFolderName,
-                    onValueChange = { customFolderName = it },
-                    placeholder = { Text("Folder name (e.g. Japanese)", color = Color.White.copy(alpha = 0.42f)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.White.copy(alpha = 0.36f),
-                        unfocusedBorderColor = GlassColors.SubtleBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedContainerColor = GlassColors.FieldFill,
-                        unfocusedContainerColor = GlassColors.FieldFill,
-                        cursorColor = Color.White,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (customFolderName.isNotBlank()) {
-                            viewModel.moveTrackToFolder(movingTrack, customFolderName.trim())
-                            customFolderMoveTrack = null
-                        }
-                    },
+            title = "Move to New Folder",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Move", color = Color.White, fontWeight = FontWeight.Bold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { customFolderMoveTrack = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Move",
+                        enabled = customFolderName.isNotBlank(),
+                        onClick = {
+                            if (customFolderName.isNotBlank()) {
+                                viewModel.moveTrackToFolder(movingTrack, customFolderName.trim())
+                                customFolderMoveTrack = null
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { customFolderMoveTrack = null }) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.65f))
-                }
-            },
-        )
+        ) {
+            GlassTextField(
+                value = customFolderName,
+                onValueChange = { customFolderName = it },
+                placeholder = "Folder name (e.g. Japanese)",
+                singleLine = true,
+            )
+        }
     }
 }
 

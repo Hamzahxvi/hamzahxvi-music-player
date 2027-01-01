@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -59,14 +59,12 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ViewColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,19 +104,6 @@ enum class NowPlayingTab(val label: String) {
     DETAILS("Details"),
     LYRICS("Lyrics"),
     QUEUE("Queue"),
-}
-
-private fun formatAudioQualityBadge(track: Track, totalMs: Long): String? {
-    val fmt = track.format.trim().uppercase()
-    if (fmt.isEmpty()) return null
-    if (fmt in setOf("FLAC", "WAV", "ALAC", "AIFF")) return fmt
-    if (track.sizeBytes > 0L && totalMs > 1000L) {
-        val kbps = ((track.sizeBytes * 8L) / totalMs).toInt()
-        if (kbps in 32..2400) {
-            return "$fmt · $kbps kbps"
-        }
-    }
-    return fmt
 }
 
 @Composable
@@ -180,28 +165,61 @@ fun NowPlayingScreen(
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
     val remainingMs = (totalMs - displayPos).coerceAtLeast(0L)
-    val qualityBadge = remember(track.relativeKey, track.format, track.sizeBytes, totalMs) {
-        formatAudioQualityBadge(track, totalMs)
-    }
     val ambientTint = rememberAmbientTintColor(track)
     val npHazeState = remember { HazeState() }
 
-    // Swipe-to-skip state for hero artwork
+    // Swipe-to-skip & drag-down-to-dismiss gesture state
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 58.dp.toPx() }
+    val dismissThresholdPx = with(density) { 105.dp.toPx() }
     val maxArtDragPx = with(density) { 120.dp.toPx() }
     var artDragPx by remember { mutableFloatStateOf(0f) }
     var artSwipeDir by remember { mutableIntStateOf(1) }
+    var dismissDragY by remember { mutableFloatStateOf(0f) }
     val animatedArtDragPx by animateFloatAsState(
         targetValue = artDragPx,
         animationSpec = liquidSpring(response = 0.30f),
         label = "npArtDragOffset",
     )
+    val animatedDismissY by animateFloatAsState(
+        targetValue = dismissDragY,
+        animationSpec = liquidSpring(response = 0.30f),
+        label = "npDismissOffsetY",
+    )
     val currentOnNext by rememberUpdatedState(onNext)
     val currentOnPrevious by rememberUpdatedState(onPrevious)
+    val currentOnClose by rememberUpdatedState(onClose)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val verticalDismissModifier = Modifier.pointerInput(dismissThresholdPx) {
+        detectVerticalDragGestures(
+            onDragEnd = {
+                if (dismissDragY > dismissThresholdPx) {
+                    dismissDragY = 0f
+                    currentOnClose()
+                } else {
+                    dismissDragY = 0f
+                }
+            },
+            onDragCancel = { dismissDragY = 0f },
+            onVerticalDrag = { change, dragAmount ->
+                if (dragAmount > 0f || dismissDragY > 0f) {
+                    change.consume()
+                    dismissDragY = (dismissDragY + dragAmount).coerceAtLeast(0f)
+                }
+            },
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedDismissY
+                val progress = (animatedDismissY / 900f).coerceIn(0f, 0.25f)
+                alpha = 1f - progress
+            },
+    ) {
         // Background Haze source with living prime-period IGN-dithered cover backdrop
         Box(
             modifier = Modifier
@@ -225,9 +243,11 @@ fun NowPlayingScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
-            // Top Bar: Compact "Playing from" + Source Title on left; subtle circular frosted pills on right
+            // Minimal Top Bar: [Chevron Down] + PLAYING FROM on left; single circular frosted [...] overflow on right
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(verticalDismissModifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -278,123 +298,69 @@ fun NowPlayingScreen(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    // Lyrics / Queue quick toggle pill
-                    val overlayActive = activeTab != NowPlayingTab.DETAILS
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .pressScale()
-                            .frostedCapsule(
-                                fillColor = if (overlayActive) GlassColors.ActivePillFill else GlassColors.PillFill,
-                                borderColor = if (overlayActive) GlassColors.ActivePillBorder else null,
-                                hazeState = npHazeState,
-                            )
-                            .clickable {
-                                activeTab = when (activeTab) {
-                                    NowPlayingTab.DETAILS -> NowPlayingTab.LYRICS
-                                    NowPlayingTab.LYRICS -> NowPlayingTab.QUEUE
-                                    NowPlayingTab.QUEUE -> NowPlayingTab.DETAILS
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (activeTab == NowPlayingTab.QUEUE) {
-                                Icons.AutoMirrored.Filled.QueueMusic
-                            } else {
-                                Icons.Default.Lyrics
-                            },
-                            contentDescription = "Toggle Lyrics or Queue",
-                            tint = if (overlayActive) Color.White else Color.White.copy(alpha = 0.80f),
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-
-                    // Edit Metadata pill
+                // Single Circular Frosted Overflow Pill
+                Box {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .pressScale()
                             .frostedCapsule(hazeState = npHazeState)
-                            .clickable(onClick = onEditDetails),
+                            .clickable { showOverflowMenu = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit song details",
-                            tint = Color.White.copy(alpha = 0.84f),
-                            modifier = Modifier.size(16.dp),
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = "More options",
+                            tint = Color.White.copy(alpha = 0.86f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-
-                    // Overflow pill
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .pressScale()
-                                .frostedCapsule(hazeState = npHazeState)
-                                .clickable { showOverflowMenu = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = "More options",
-                                tint = Color.White.copy(alpha = 0.86f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                            containerColor = Color(0xFF16181F),
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Edit Metadata", color = Color.White, fontSize = 13.sp) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onEditDetails()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Find Online Lyrics", color = Color.White, fontSize = 13.sp) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showOnlineLyricsDialog = true
-                                    onSearchOnlineLyrics()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (activeTab == NowPlayingTab.LYRICS) "Show Artwork" else "Lyrics",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    activeTab = if (activeTab == NowPlayingTab.LYRICS) NowPlayingTab.DETAILS else NowPlayingTab.LYRICS
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (activeTab == NowPlayingTab.QUEUE) "Show Artwork" else "Up Next Queue",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    activeTab = if (activeTab == NowPlayingTab.QUEUE) NowPlayingTab.DETAILS else NowPlayingTab.QUEUE
-                                },
-                            )
-                        }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                        containerColor = Color(0xFF16181F),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit Metadata", color = Color.White, fontSize = 13.sp) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onEditDetails()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Find Online Lyrics", color = Color.White, fontSize = 13.sp) },
+                            onClick = {
+                                showOverflowMenu = false
+                                showOnlineLyricsDialog = true
+                                onSearchOnlineLyrics()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (activeTab == NowPlayingTab.LYRICS) "Show Artwork" else "Lyrics",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                activeTab = if (activeTab == NowPlayingTab.LYRICS) NowPlayingTab.DETAILS else NowPlayingTab.LYRICS
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (activeTab == NowPlayingTab.QUEUE) "Show Artwork" else "Up Next Queue",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                activeTab = if (activeTab == NowPlayingTab.QUEUE) NowPlayingTab.DETAILS else NowPlayingTab.QUEUE
+                            },
+                        )
                     }
                 }
             }
@@ -416,6 +382,7 @@ fun NowPlayingScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .then(verticalDismissModifier)
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceEvenly,
@@ -598,39 +565,21 @@ fun NowPlayingScreen(
                         isLightSurface = false,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
                             text = formatDuration(displayPos),
                             color = Color.White.copy(alpha = 0.72f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.align(Alignment.CenterStart),
                         )
-                        if (qualityBadge != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .frostedCapsule(
-                                        fillColor = GlassColors.PillFill,
-                                        borderColor = GlassColors.SubtleBorder,
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = qualityBadge,
-                                    color = Color.White.copy(alpha = 0.74f),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.5.sp,
-                                )
-                            }
-                        }
                         Text(
                             text = "-${formatDuration(remainingMs)}",
                             color = Color.White.copy(alpha = 0.52f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.align(Alignment.CenterEnd),
                         )
                     }
                 }
@@ -801,111 +750,98 @@ fun NowPlayingScreen(
     }
 
     if (showOnlineLyricsDialog) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { showOnlineLyricsDialog = false },
-            modifier = Modifier.frostedGlass(
-                cornerRadius = 28.dp,
-                fillColor = GlassColors.ModalFill,
-                elevated = true,
-            ),
-            containerColor = Color.Transparent,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = "Find Online Lyrics",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+            title = "Find Online Lyrics",
+            actions = {
+                GlassSecondaryPill(
+                    text = "Close",
+                    onClick = { showOnlineLyricsDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             },
-            text = {
-                Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
-                    when {
-                        lyricsSearching -> {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text("Searching LRCLIB...", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
-                            }
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                when {
+                    lyricsSearching -> {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Searching LRCLIB...", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
                         }
+                    }
 
-                        lyricsSearchError != null -> {
-                            Text(lyricsSearchError, color = GlassColors.HeartPink, fontSize = 13.sp)
-                        }
+                    lyricsSearchError != null -> {
+                        Text(lyricsSearchError, color = GlassColors.HeartPink, fontSize = 13.sp)
+                    }
 
-                        lyricsSearchResults.isEmpty() -> {
-                            Text("No lyrics found online for this song.", color = Color.White.copy(alpha = 0.60f), fontSize = 13.sp)
-                        }
+                    lyricsSearchResults.isEmpty() -> {
+                        Text("No lyrics found online for this song.", color = Color.White.copy(alpha = 0.60f), fontSize = 13.sp)
+                    }
 
-                        else -> {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(lyricsSearchResults, key = { it.id }) { res ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .restingGlassCard(cornerRadius = 16.dp, fillColor = GlassColors.FieldFill)
-                                            .clickable {
-                                                onSaveOnlineLyrics(res.detectedLanguage, res.lyrics)
-                                                showOnlineLyricsDialog = false
-                                            }
-                                            .padding(12.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = res.trackName,
-                                                color = Color.White,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = res.detectedLanguage,
-                                                color = Color.White.copy(alpha = 0.78f),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
+                    else -> {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(lyricsSearchResults, key = { it.id }) { res ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .restingGlassCard(cornerRadius = 16.dp, fillColor = GlassColors.FieldFill)
+                                        .clickable {
+                                            onSaveOnlineLyrics(res.detectedLanguage, res.lyrics)
+                                            showOnlineLyricsDialog = false
                                         }
+                                        .padding(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         Text(
-                                            text = res.artistName,
-                                            color = Color.White.copy(alpha = 0.55f),
-                                            fontSize = 11.sp,
+                                            text = res.trackName,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = OnlineLyricsClient.stripTimestamps(res.lyrics)
-                                                .lines()
-                                                .filter { it.isNotBlank() }
-                                                .take(2)
-                                                .joinToString(" / "),
-                                            color = Color.White.copy(alpha = 0.45f),
-                                            fontSize = 11.sp,
-                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = res.detectedLanguage,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                         )
                                     }
+                                    Text(
+                                        text = res.artistName,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = OnlineLyricsClient.stripTimestamps(res.lyrics)
+                                            .lines()
+                                            .filter { it.isNotBlank() }
+                                            .take(2)
+                                            .joinToString(" / "),
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showOnlineLyricsDialog = false }) {
-                    Text("Close", color = Color.White.copy(alpha = 0.8f))
-                }
-            },
-        )
+            }
+        }
     }
 }
 

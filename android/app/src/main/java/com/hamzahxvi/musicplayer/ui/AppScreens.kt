@@ -72,23 +72,20 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -111,6 +108,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -131,20 +129,14 @@ private fun formatPlaylistCount(count: Int): String = if (count == 1) "1 playlis
 private enum class MainTab(val label: String) {
     HOME("Home"),
     LIBRARY("Library"),
-    YOU("You"),
+    DOWNLOADER("Downloader"),
+    SETTINGS("Settings"),
 }
 
 private enum class LibraryDestination {
     ROOT,
     ALL_SONGS,
     FOLDERS,
-    DOWNLOADER,
-}
-
-private enum class YouDestination {
-    ROOT,
-    SYNC,
-    SETTINGS,
 }
 
 private class ChromeScrollState {
@@ -196,7 +188,7 @@ fun HamzahxviApp(
     val ui by viewModel.ui.collectAsState()
     var activeTab by remember { mutableStateOf(MainTab.HOME) }
     var libraryDest by remember { mutableStateOf(LibraryDestination.ROOT) }
-    var youDest by remember { mutableStateOf(YouDestination.ROOT) }
+    var showSyncInSettings by remember { mutableStateOf(false) }
     var showSearchOverlay by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
@@ -218,7 +210,7 @@ fun HamzahxviApp(
     LaunchedEffect(
         activeTab,
         libraryDest,
-        youDest,
+        showSyncInSettings,
         selectedFolder,
         selectedPlaylistId,
         showFavouritesDetail,
@@ -264,6 +256,7 @@ fun HamzahxviApp(
         actionTrack != null ||
         editingTrack != null ||
         showNowPlaying ||
+        showSyncInSettings ||
         selectedFolder != null ||
         selectedPlaylistId != null ||
         showFavouritesDetail ||
@@ -272,7 +265,6 @@ fun HamzahxviApp(
         reorderPlaylistsMode ||
         ui.searchQuery.isNotEmpty() ||
         libraryDest != LibraryDestination.ROOT ||
-        youDest != YouDestination.ROOT ||
         activeTab != MainTab.HOME
 
     BackHandler(enabled = canNavigateBack) {
@@ -286,6 +278,7 @@ fun HamzahxviApp(
             }
             editingTrack != null -> editingTrack = null
             showNowPlaying -> showNowPlaying = false
+            showSyncInSettings -> showSyncInSettings = false
             reorderSongsMode -> reorderSongsMode = false
             reorderFoldersMode -> reorderFoldersMode = false
             reorderPlaylistsMode -> reorderPlaylistsMode = false
@@ -294,93 +287,18 @@ fun HamzahxviApp(
             showFavouritesDetail -> showFavouritesDetail = false
             ui.searchQuery.isNotEmpty() -> viewModel.setSearchQuery("")
             libraryDest != LibraryDestination.ROOT -> libraryDest = LibraryDestination.ROOT
-            youDest != YouDestination.ROOT -> youDest = YouDestination.ROOT
             activeTab != MainTab.HOME -> activeTab = MainTab.HOME
         }
     }
 
-    if (showNowPlaying && currentTrack != null) {
-        val trackByKey = remember(ui.allTracks) { ui.allTracks.associateBy { it.relativeKey } }
-        val activeQueueTracks = remember(ui.activeQueueKeys, ui.allTracks, trackByKey) {
-            val resolved = ui.activeQueueKeys.mapNotNull { trackByKey[it] }
-            if (resolved.isNotEmpty()) resolved else ui.allTracks
-        }
-        val currentIdx = remember(activeQueueTracks, currentTrack.relativeKey) {
-            activeQueueTracks.indexOfFirst { it.relativeKey == currentTrack.relativeKey }
-        }
-        val upNext = remember(activeQueueTracks, currentIdx) {
-            if (currentIdx >= 0 && activeQueueTracks.size > 1) {
-                activeQueueTracks.drop(currentIdx + 1)
-            } else {
-                emptyList()
-            }
-        }
-        NowPlayingScreen(
-            track = currentTrack,
-            isPlaying = ui.isPlaying,
-            isFavourite = currentTrack.relativeKey in ui.favourites,
-            positionMs = ui.positionMs,
-            durationMs = ui.durationMs,
-            shuffleEnabled = ui.shuffleEnabled,
-            repeatMode = ui.repeatMode,
-            lyrics = ui.currentLyrics,
-            lyricsSearching = ui.lyricsSearching,
-            lyricsSearchResults = ui.lyricsSearchResults,
-            lyricsSearchError = ui.lyricsSearchError,
-            onSearchOnlineLyrics = { viewModel.searchOnlineLyrics(currentTrack) },
-            onSaveOnlineLyrics = { lang, content ->
-                viewModel.saveOnlineLyricsForTrack(currentTrack.relativeKey, lang, content)
-            },
-            onEditDetails = { editingTrack = currentTrack },
-            onClose = {
-                showNowPlaying = false
-                nowPlayingInitialTab = NowPlayingTab.DETAILS
-            },
-            onTogglePlayPause = viewModel::togglePlayPause,
-            onPrevious = viewModel::previousTrack,
-            onNext = viewModel::nextTrack,
-            onSeek = viewModel::seekTo,
-            onToggleShuffle = viewModel::toggleShuffle,
-            onCycleRepeat = viewModel::cycleRepeatMode,
-            onToggleFavourite = { viewModel.toggleFavourite(currentTrack.relativeKey) },
-            initialTab = nowPlayingInitialTab,
-            queueSourceLabel = ui.queueSourceLabel,
-            trackNumber = if (currentIdx >= 0) currentIdx + 1 else 1,
-            nextTrack = upNext.firstOrNull(),
-            upNextTracks = upNext,
-            onPlayQueueTrack = { t -> viewModel.playTrack(t, activeQueueTracks, ui.queueSourceLabel) },
-        )
-        editingTrack?.let { editT ->
-            EditTrackDetailsDialog(
-                track = editT,
-                initialLyrics = editingTrackLyrics,
-                onDismiss = { editingTrack = null },
-                onDeleteTrack = {
-                    viewModel.deleteTrack(editT)
-                    editingTrack = null
-                    if (editT.relativeKey == currentTrack.relativeKey) {
-                        showNowPlaying = false
-                    }
-                },
-                onSave = { title, artist, album, genre, coverUri, removeCover, lyrics ->
-                    viewModel.saveTrackDetails(
-                        relativeKey = editT.relativeKey,
-                        title = title,
-                        artist = artist,
-                        album = album,
-                        genre = genre,
-                        newCoverUri = coverUri,
-                        removeCover = removeCover,
-                        lyrics = lyrics,
-                    )
-                    editingTrack = null
-                },
-            )
-        }
-        return
-    }
-
     val hazeState = remember { HazeState() }
+    val nowPlayingOpen = showNowPlaying && currentTrack != null
+    val backgroundScale by animateFloatAsState(
+        targetValue = if (nowPlayingOpen) 0.96f else 1f,
+        animationSpec = liquidSpring(response = 0.36f, bounce = 0f),
+        label = "bgScaleForNowPlaying",
+    )
+
     val shuffleAllAction = {
         if (ui.allTracks.isNotEmpty()) {
             val shuffled = ui.allTracks.shuffled()
@@ -402,366 +320,323 @@ fun HamzahxviApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Everything inside this Box is the live Haze blur source for the floating Mini Player & Bottom Dock
+        // Underlying app surface with subtle 1f -> 0.96f scale when Now Playing opens
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState),
+                .graphicsLayer {
+                    scaleX = backgroundScale
+                    scaleY = backgroundScale
+                },
         ) {
-            AppBackdropLayer(currentTrack = currentTrack)
-            DigitalEqualizerBackdrop(
-                isPlaying = ui.isPlaying,
-                seedKey = ui.currentTrackKey ?: "",
-            )
-
+            // Everything inside this Box is the live Haze blur source for the floating Mini Player & Bottom Dock
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clipToBounds(),
+                    .hazeSource(state = hazeState),
             ) {
-                if (showSearchOverlay) {
-                    DedicatedSearchScreen(
-                        ui = ui,
-                        onPlayTrack = { t, q -> viewModel.playTrack(t, q, "Search") },
-                        onToggleFavourite = viewModel::toggleFavourite,
-                        onLongClickTrack = { t ->
-                            actionTrack = t
-                            actionTrackRemoveCallback = null
-                        },
-                        onOpenPlaylist = { pid ->
-                            showSearchOverlay = false
-                            activeTab = MainTab.LIBRARY
-                            libraryDest = LibraryDestination.ROOT
-                            selectedPlaylistId = pid
-                            showFavouritesDetail = false
-                        },
-                        onSearchInDownloader = { q ->
-                            showSearchOverlay = false
-                            pendingDownloaderQuery = q
-                            activeTab = MainTab.LIBRARY
-                            libraryDest = LibraryDestination.DOWNLOADER
-                            selectedPlaylistId = null
-                            showFavouritesDetail = false
-                        },
-                        onCancel = { showSearchOverlay = false },
-                        coverFileProvider = viewModel::getCoverFile,
-                    )
-                } else if (!hasAudioPermission &&
-                    activeTab != MainTab.YOU &&
-                    !(activeTab == MainTab.LIBRARY && libraryDest == LibraryDestination.DOWNLOADER)
+                AppBackdropLayer(currentTrack = currentTrack)
+                DigitalEqualizerBackdrop(
+                    isPlaying = ui.isPlaying,
+                    seedKey = ui.currentTrackKey ?: "",
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds(),
                 ) {
-                    PermissionPrompt(onRequestPermission = onRequestPermission)
-                } else {
-                    AnimatedContent(
-                        targetState = activeTab,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.985f)) togetherWith
-                                fadeOut(tween(140))
-                        },
-                        label = "mainTabTransition",
-                    ) { currentTab ->
-                        when (currentTab) {
-                            MainTab.HOME -> {
-                                MusicHomePane(
-                                    tracks = ui.allTracks,
-                                    listeningLog = ui.listeningLog,
-                                    playlists = ui.playlists,
-                                    favourites = ui.favourites,
-                                    currentTrackKey = ui.currentTrackKey,
-                                    onPlayTrack = { track, queue, source ->
-                                        viewModel.playTrack(track, queue, source)
-                                    },
-                                    onShuffleAll = shuffleAllAction,
-                                    onOpenPlaylist = { pid ->
-                                        activeTab = MainTab.LIBRARY
-                                        libraryDest = LibraryDestination.ROOT
-                                        selectedPlaylistId = pid
-                                        showFavouritesDetail = false
-                                    },
-                                    onOpenFavourites = {
-                                        activeTab = MainTab.LIBRARY
-                                        libraryDest = LibraryDestination.ROOT
-                                        selectedPlaylistId = null
-                                        showFavouritesDetail = true
-                                    },
-                                    onOpenDownloader = {
-                                        activeTab = MainTab.LIBRARY
-                                        libraryDest = LibraryDestination.DOWNLOADER
-                                    },
-                                    onScroll = chromeScroll::onScroll,
-                                    coverFileProvider = viewModel::getCoverFile,
-                                    hazeState = hazeState,
-                                )
-                            }
-
-                            MainTab.LIBRARY -> {
-                                if (selectedPlaylistId != null || showFavouritesDetail) {
-                                    PlaylistsScreen(
-                                        viewModel = viewModel,
-                                        ui = ui,
-                                        selectedPlaylistId = selectedPlaylistId,
-                                        onSelectPlaylist = {
-                                            selectedPlaylistId = it
-                                            if (it != null) showFavouritesDetail = false
+                    if (showSearchOverlay) {
+                        DedicatedSearchScreen(
+                            ui = ui,
+                            onPlayTrack = { t, q -> viewModel.playTrack(t, q, "Search") },
+                            onToggleFavourite = viewModel::toggleFavourite,
+                            onLongClickTrack = { t ->
+                                actionTrack = t
+                                actionTrackRemoveCallback = null
+                            },
+                            onOpenPlaylist = { pid ->
+                                showSearchOverlay = false
+                                activeTab = MainTab.LIBRARY
+                                libraryDest = LibraryDestination.ROOT
+                                selectedPlaylistId = pid
+                                showFavouritesDetail = false
+                            },
+                            onSearchInDownloader = { q ->
+                                showSearchOverlay = false
+                                pendingDownloaderQuery = q
+                                activeTab = MainTab.DOWNLOADER
+                                selectedPlaylistId = null
+                                showFavouritesDetail = false
+                            },
+                            onCancel = { showSearchOverlay = false },
+                            coverFileProvider = viewModel::getCoverFile,
+                        )
+                    } else if (!hasAudioPermission &&
+                        activeTab != MainTab.SETTINGS &&
+                        activeTab != MainTab.DOWNLOADER
+                    ) {
+                        PermissionPrompt(onRequestPermission = onRequestPermission)
+                    } else {
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.985f)) togetherWith
+                                    fadeOut(tween(140))
+                            },
+                            label = "mainTabTransition",
+                        ) { currentTab ->
+                            when (currentTab) {
+                                MainTab.HOME -> {
+                                    MusicHomePane(
+                                        tracks = ui.allTracks,
+                                        listeningLog = ui.listeningLog,
+                                        playlists = ui.playlists,
+                                        favourites = ui.favourites,
+                                        currentTrackKey = ui.currentTrackKey,
+                                        onPlayTrack = { track, queue, source ->
+                                            viewModel.playTrack(track, queue, source)
                                         },
-                                        showFavouritesDetail = showFavouritesDetail,
-                                        onSelectFavourites = {
-                                            showFavouritesDetail = it
-                                            if (it) selectedPlaylistId = null
+                                        onShuffleAll = shuffleAllAction,
+                                        onOpenPlaylist = { pid ->
+                                            activeTab = MainTab.LIBRARY
+                                            libraryDest = LibraryDestination.ROOT
+                                            selectedPlaylistId = pid
+                                            showFavouritesDetail = false
                                         },
-                                        reorderPlaylistsMode = reorderPlaylistsMode,
-                                        onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
-                                        reorderSongsMode = reorderSongsMode,
-                                        onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
-                                        onLongClickTrack = { t, removeCb ->
-                                            actionTrack = t
-                                            actionTrackRemoveCallback = removeCb
+                                        onOpenFavourites = {
+                                            activeTab = MainTab.LIBRARY
+                                            libraryDest = LibraryDestination.ROOT
+                                            selectedPlaylistId = null
+                                            showFavouritesDetail = true
                                         },
+                                        onOpenDownloader = {
+                                            activeTab = MainTab.DOWNLOADER
+                                        },
+                                        onScroll = chromeScroll::onScroll,
+                                        coverFileProvider = viewModel::getCoverFile,
+                                        hazeState = hazeState,
                                     )
-                                } else {
-                                    when (libraryDest) {
-                                        LibraryDestination.ROOT -> {
-                                            ConsolidatedLibraryRootPane(
-                                                ui = ui,
-                                                onOpenAllSongs = { libraryDest = LibraryDestination.ALL_SONGS },
-                                                onPlayAllSongs = {
-                                                    val sorted = viewModel.sortedTracks(ui.allTracks)
-                                                    if (sorted.isNotEmpty()) {
-                                                        viewModel.playTrack(sorted.first(), sorted, "All Songs")
-                                                    }
-                                                },
-                                                onShuffleAllSongs = shuffleAllAction,
-                                                onOpenFolders = { libraryDest = LibraryDestination.FOLDERS },
-                                                onOpenDownloader = { libraryDest = LibraryDestination.DOWNLOADER },
-                                                onOpenFavourites = { showFavouritesDetail = true },
-                                                onOpenPlaylist = { pid -> selectedPlaylistId = pid },
-                                                onCreatePlaylist = { showCreatePlaylistDialog = true },
-                                                onScroll = chromeScroll::onScroll,
-                                                coverFileProvider = viewModel::getCoverFile,
-                                                hazeState = hazeState,
-                                            )
-                                        }
+                                }
 
-                                        LibraryDestination.ALL_SONGS -> {
-                                            val listenCounts = remember(ui.allTracks, ui.listeningLog) {
-                                                viewModel.listenCountsMap()
+                                MainTab.LIBRARY -> {
+                                    if (selectedPlaylistId != null || showFavouritesDetail) {
+                                        PlaylistsScreen(
+                                            viewModel = viewModel,
+                                            ui = ui,
+                                            selectedPlaylistId = selectedPlaylistId,
+                                            onSelectPlaylist = {
+                                                selectedPlaylistId = it
+                                                if (it != null) showFavouritesDetail = false
+                                            },
+                                            showFavouritesDetail = showFavouritesDetail,
+                                            onSelectFavourites = {
+                                                showFavouritesDetail = it
+                                                if (it) selectedPlaylistId = null
+                                            },
+                                            reorderPlaylistsMode = reorderPlaylistsMode,
+                                            onToggleReorderPlaylists = { reorderPlaylistsMode = !reorderPlaylistsMode },
+                                            reorderSongsMode = reorderSongsMode,
+                                            onToggleReorderSongs = { reorderSongsMode = !reorderSongsMode },
+                                            onLongClickTrack = { t, removeCb ->
+                                                actionTrack = t
+                                                actionTrackRemoveCallback = removeCb
+                                            },
+                                        )
+                                    } else {
+                                        when (libraryDest) {
+                                            LibraryDestination.ROOT -> {
+                                                ConsolidatedLibraryRootPane(
+                                                    ui = ui,
+                                                    onOpenAllSongs = { libraryDest = LibraryDestination.ALL_SONGS },
+                                                    onPlayAllSongs = {
+                                                        val sorted = viewModel.sortedTracks(ui.allTracks)
+                                                        if (sorted.isNotEmpty()) {
+                                                            viewModel.playTrack(sorted.first(), sorted, "All Songs")
+                                                        }
+                                                    },
+                                                    onShuffleAllSongs = shuffleAllAction,
+                                                    onOpenFolders = { libraryDest = LibraryDestination.FOLDERS },
+                                                    onOpenFavourites = { showFavouritesDetail = true },
+                                                    onOpenPlaylist = { pid -> selectedPlaylistId = pid },
+                                                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                                    onScroll = chromeScroll::onScroll,
+                                                    coverFileProvider = viewModel::getCoverFile,
+                                                    hazeState = hazeState,
+                                                )
                                             }
-                                            val tracks = remember(ui.tracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex, ui.listeningLog) {
-                                                viewModel.sortedTracks(ui.tracks)
-                                            }
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .statusBarsPadding(),
-                                            ) {
+
+                                            LibraryDestination.ALL_SONGS -> {
+                                                val listenCounts = remember(ui.allTracks, ui.listeningLog) {
+                                                    viewModel.listenCountsMap()
+                                                }
+                                                val tracks = remember(ui.tracks, ui.searchQuery, ui.sortMode, ui.customOrderIndex, ui.listeningLog) {
+                                                    viewModel.sortedTracks(ui.tracks)
+                                                }
                                                 Column(
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                        .fillMaxSize()
+                                                        .statusBarsPadding(),
                                                 ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(36.dp)
-                                                                .pressScale()
-                                                                .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
-                                                                .clickable {
-                                                                    viewModel.setSearchQuery("")
-                                                                    reorderSongsMode = false
-                                                                    libraryDest = LibraryDestination.ROOT
-                                                                },
-                                                            contentAlignment = Alignment.Center,
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                                contentDescription = "Back to Library",
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(18.dp),
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = "All Songs",
-                                                            color = Color.White,
-                                                            fontSize = 26.sp,
-                                                            fontFamily = EditorialSerif,
-                                                            fontWeight = FontWeight.Bold,
-                                                            letterSpacing = (-0.5).sp,
-                                                        )
-                                                    }
-                                                    SearchAndSortBar(
-                                                        query = ui.searchQuery,
-                                                        onQueryChange = viewModel::setSearchQuery,
-                                                        sortMode = ui.sortMode,
-                                                        onSelectSort = { mode ->
-                                                            viewModel.setSortMode(mode)
-                                                            if (mode != SortMode.CUSTOM) reorderSongsMode = false
-                                                        },
-                                                        reorderMode = reorderSongsMode,
-                                                        onToggleReorderMode = {
-                                                            reorderSongsMode = !reorderSongsMode
-                                                            if (reorderSongsMode) {
-                                                                viewModel.setSortMode(SortMode.CUSTOM)
-                                                            }
-                                                        },
-                                                    )
-                                                }
-                                                TrackListPane(
-                                                    tracks = tracks,
-                                                    currentTrackKey = ui.currentTrackKey,
-                                                    favourites = ui.favourites,
-                                                    listenCounts = listenCounts,
-                                                    showListenCount = ui.sortMode == SortMode.LISTEN_COUNT,
-                                                    reorderMode = reorderSongsMode && ui.searchQuery.isBlank(),
-                                                    emptyMessage = if (ui.isScanning) {
-                                                        "Scanning music files..."
-                                                    } else {
-                                                        "No music files found.\nUse the Downloader or Sync with your Windows PC!"
-                                                    },
-                                                    searchQuery = ui.searchQuery,
-                                                    onSearchInDownloader = { q ->
-                                                        pendingDownloaderQuery = q
-                                                        viewModel.setSearchQuery("")
-                                                        libraryDest = LibraryDestination.DOWNLOADER
-                                                    },
-                                                    onPlay = { t -> viewModel.playTrack(t, tracks, "All Songs") },
-                                                    onToggleFavourite = viewModel::toggleFavourite,
-                                                    onLongClickTrack = { t ->
-                                                        actionTrack = t
-                                                        actionTrackRemoveCallback = null
-                                                    },
-                                                    onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
-                                                    onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
-                                                    onScroll = chromeScroll::onScroll,
-                                                )
-                                            }
-                                        }
-
-                                        LibraryDestination.FOLDERS -> {
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                if (selectedFolder == null) {
-                                                    Row(
+                                                    Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .statusBarsPadding()
-                                                            .clickable {
-                                                                reorderFoldersMode = false
-                                                                libraryDest = LibraryDestination.ROOT
-                                                            }
-                                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(34.dp)
-                                                                .pressScale()
-                                                                .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder),
-                                                            contentAlignment = Alignment.Center,
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                         ) {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                                contentDescription = "Back to Library",
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(18.dp),
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(36.dp)
+                                                                    .pressScale()
+                                                                    .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                                                                    .clickable {
+                                                                        viewModel.setSearchQuery("")
+                                                                        reorderSongsMode = false
+                                                                        libraryDest = LibraryDestination.ROOT
+                                                                    },
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                                    contentDescription = "Back to Library",
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = "All Songs",
+                                                                color = Color.White,
+                                                                fontSize = 26.sp,
+                                                                fontFamily = EditorialSerif,
+                                                                fontWeight = FontWeight.Bold,
+                                                                letterSpacing = (-0.5).sp,
                                                             )
                                                         }
-                                                        Text(
-                                                            text = "Library",
-                                                            color = Color.White.copy(alpha = 0.78f),
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
+                                                        SearchAndSortBar(
+                                                            query = ui.searchQuery,
+                                                            onQueryChange = viewModel::setSearchQuery,
+                                                            sortMode = ui.sortMode,
+                                                            onSelectSort = { mode ->
+                                                                viewModel.setSortMode(mode)
+                                                                if (mode != SortMode.CUSTOM) reorderSongsMode = false
+                                                            },
+                                                            reorderMode = reorderSongsMode,
+                                                            onToggleReorderMode = {
+                                                                reorderSongsMode = !reorderSongsMode
+                                                                if (reorderSongsMode) {
+                                                                    viewModel.setSortMode(SortMode.CUSTOM)
+                                                                }
+                                                            },
                                                         )
                                                     }
-                                                }
-                                                FoldersScreen(
-                                                    viewModel = viewModel,
-                                                    ui = ui,
-                                                    selectedFolder = selectedFolder,
-                                                    onSelectFolder = { selectedFolder = it },
-                                                    reorderFoldersMode = reorderFoldersMode,
-                                                    onToggleReorderFolders = { reorderFoldersMode = !reorderFoldersMode },
-                                                    reorderSongsMode = reorderSongsMode,
-                                                    onToggleReorderSongs = {
-                                                        reorderSongsMode = !reorderSongsMode
-                                                        if (reorderSongsMode) viewModel.setSortMode(SortMode.CUSTOM)
-                                                    },
-                                                    onLongClickTrack = { t ->
-                                                        actionTrack = t
-                                                        actionTrackRemoveCallback = null
-                                                    },
-                                                )
-                                            }
-                                        }
-
-                                        LibraryDestination.DOWNLOADER -> {
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .statusBarsPadding()
-                                                        .clickable { libraryDest = LibraryDestination.ROOT }
-                                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(34.dp)
-                                                            .pressScale()
-                                                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                            contentDescription = "Back to Library",
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(18.dp),
-                                                        )
-                                                    }
-                                                    Text(
-                                                        text = "Library",
-                                                        color = Color.White.copy(alpha = 0.78f),
-                                                        fontSize = 13.5.sp,
-                                                        fontWeight = FontWeight.SemiBold,
+                                                    TrackListPane(
+                                                        tracks = tracks,
+                                                        currentTrackKey = ui.currentTrackKey,
+                                                        favourites = ui.favourites,
+                                                        listenCounts = listenCounts,
+                                                        showListenCount = ui.sortMode == SortMode.LISTEN_COUNT,
+                                                        reorderMode = reorderSongsMode && ui.searchQuery.isBlank(),
+                                                        emptyMessage = if (ui.isScanning) {
+                                                            "Scanning music files..."
+                                                        } else {
+                                                            "No music files found.\nUse the Downloader or Sync with your Windows PC!"
+                                                        },
+                                                        searchQuery = ui.searchQuery,
+                                                        onSearchInDownloader = { q ->
+                                                            pendingDownloaderQuery = q
+                                                            viewModel.setSearchQuery("")
+                                                            activeTab = MainTab.DOWNLOADER
+                                                        },
+                                                        onPlay = { t -> viewModel.playTrack(t, tracks, "All Songs") },
+                                                        onToggleFavourite = viewModel::toggleFavourite,
+                                                        onLongClickTrack = { t ->
+                                                            actionTrack = t
+                                                            actionTrackRemoveCallback = null
+                                                        },
+                                                        onMoveUp = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, -1, tracks) },
+                                                        onMoveDown = { t -> viewModel.moveTrackCustomOrder(t.relativeKey, +1, tracks) },
+                                                        onScroll = chromeScroll::onScroll,
                                                     )
                                                 }
-                                                DownloaderScreen(
-                                                    viewModel = viewModel,
-                                                    ui = ui,
-                                                    onPlayTrack = { track, queue -> viewModel.playTrack(track, queue, "Downloader") },
-                                                    initialSearchQuery = pendingDownloaderQuery,
-                                                    onInitialSearchConsumed = { pendingDownloaderQuery = null },
-                                                )
+                                            }
+
+                                            LibraryDestination.FOLDERS -> {
+                                                Column(modifier = Modifier.fillMaxSize()) {
+                                                    if (selectedFolder == null) {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .statusBarsPadding()
+                                                                .clickable {
+                                                                    reorderFoldersMode = false
+                                                                    libraryDest = LibraryDestination.ROOT
+                                                                }
+                                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(34.dp)
+                                                                    .pressScale()
+                                                                    .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                                    contentDescription = "Back to Library",
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
+                                                            Text(
+                                                                text = "Library",
+                                                                color = Color.White.copy(alpha = 0.78f),
+                                                                fontSize = 13.5.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            )
+                                                        }
+                                                    }
+                                                    FoldersScreen(
+                                                        viewModel = viewModel,
+                                                        ui = ui,
+                                                        selectedFolder = selectedFolder,
+                                                        onSelectFolder = { selectedFolder = it },
+                                                        reorderFoldersMode = reorderFoldersMode,
+                                                        onToggleReorderFolders = { reorderFoldersMode = !reorderFoldersMode },
+                                                        reorderSongsMode = reorderSongsMode,
+                                                        onToggleReorderSongs = {
+                                                            reorderSongsMode = !reorderSongsMode
+                                                            if (reorderSongsMode) viewModel.setSortMode(SortMode.CUSTOM)
+                                                        },
+                                                        onLongClickTrack = { t ->
+                                                            actionTrack = t
+                                                            actionTrackRemoveCallback = null
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            MainTab.YOU -> {
-                                when (youDest) {
-                                    YouDestination.ROOT -> {
-                                        YouTabPane(
-                                            tracks = ui.allTracks,
-                                            listeningLog = ui.listeningLog,
-                                            currentTrackKey = ui.currentTrackKey,
-                                            availableUpdate = ui.availableUpdate,
-                                            updateDownloadProgress = ui.updateDownloadProgress,
-                                            onPlayTrack = { track, queue -> viewModel.playTrack(track, queue, "Listening Recap") },
-                                            onOpenSync = { youDest = YouDestination.SYNC },
-                                            onOpenSettings = { youDest = YouDestination.SETTINGS },
-                                            onInstallUpdate = installUpdateAction,
-                                            onDismissUpdate = viewModel::dismissUpdateBanner,
-                                            onScrollPx = chromeScroll::onScrollPx,
-                                            hazeState = hazeState,
-                                        )
-                                    }
+                                MainTab.DOWNLOADER -> {
+                                    DownloaderScreen(
+                                        viewModel = viewModel,
+                                        ui = ui,
+                                        onPlayTrack = { track, queue -> viewModel.playTrack(track, queue, "Downloader") },
+                                        initialSearchQuery = pendingDownloaderQuery,
+                                        onInitialSearchConsumed = { pendingDownloaderQuery = null },
+                                        onScroll = chromeScroll::onScroll,
+                                    )
+                                }
 
-                                    YouDestination.SYNC -> {
+                                MainTab.SETTINGS -> {
+                                    if (showSyncInSettings) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -770,7 +645,7 @@ fun HamzahxviApp(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable { youDest = YouDestination.ROOT }
+                                                    .clickable { showSyncInSettings = false }
                                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -784,13 +659,13 @@ fun HamzahxviApp(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                        contentDescription = "Back to You",
+                                                        contentDescription = "Back to Settings",
                                                         tint = Color.White,
                                                         modifier = Modifier.size(18.dp),
                                                     )
                                                 }
                                                 Text(
-                                                    text = "Back to You",
+                                                    text = "Back to Settings",
                                                     color = Color.White,
                                                     fontSize = 14.sp,
                                                     fontWeight = FontWeight.SemiBold,
@@ -798,9 +673,7 @@ fun HamzahxviApp(
                                             }
                                             SyncScreen(viewModel = viewModel, ui = ui)
                                         }
-                                    }
-
-                                    YouDestination.SETTINGS -> {
+                                    } else {
                                         SettingsPane(
                                             currentThemeId = ui.themeId,
                                             showDockLabels = ui.showDockLabels,
@@ -809,12 +682,13 @@ fun HamzahxviApp(
                                             checkingUpdate = ui.checkingUpdate,
                                             updateStatusMessage = ui.updateStatusMessage,
                                             onSelectTheme = viewModel::setThemeId,
-                                            onOpenSync = { youDest = YouDestination.SYNC },
+                                            onOpenSync = { showSyncInSettings = true },
                                             onToggleDockLabels = viewModel::setShowDockLabels,
                                             onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
                                             onInstallUpdate = installUpdateAction,
                                             onDismissUpdate = viewModel::dismissUpdateBanner,
-                                            onBack = { youDest = YouDestination.ROOT },
+                                            onScrollPx = chromeScroll::onScrollPx,
+                                            hazeState = hazeState,
                                         )
                                     }
                                 }
@@ -823,144 +697,50 @@ fun HamzahxviApp(
                     }
                 }
             }
-        }
 
-        // Scroll-Collapsing Floating Bottom Chrome (hidden cleanly while Search is open)
-        val dockItems = remember {
-            listOf(
-                MainTab.HOME to Icons.Default.Home,
-                MainTab.LIBRARY to Icons.Default.LibraryMusic,
-                MainTab.YOU to Icons.Default.Person,
-            )
-        }
-        val activeTabIcon = dockItems.firstOrNull { it.first == activeTab }?.second ?: Icons.Default.Home
-        val isChromeCollapsed = chromeScroll.isCollapsed && currentTrack != null
+            // Scroll-Collapsing 4-Tab Floating Bottom Chrome (hidden cleanly while Search is open)
+            val dockItems = remember {
+                listOf(
+                    MainTab.HOME to Icons.Default.Home,
+                    MainTab.LIBRARY to Icons.Default.LibraryMusic,
+                    MainTab.DOWNLOADER to Icons.Default.Download,
+                    MainTab.SETTINGS to Icons.Default.Settings,
+                )
+            }
+            val activeTabIcon = dockItems.firstOrNull { it.first == activeTab }?.second ?: Icons.Default.Home
+            val isChromeCollapsed = chromeScroll.isCollapsed && currentTrack != null
 
-        AnimatedVisibility(
-            visible = !showSearchOverlay,
-            enter = slideInVertically(
-                animationSpec = liquidSpring(response = 0.36f),
-                initialOffsetY = { it / 2 },
-            ) + fadeIn(tween(180)),
-            exit = slideOutVertically(
-                animationSpec = liquidSpring(response = 0.36f),
-                targetOffsetY = { it / 2 },
-            ) + fadeOut(tween(140)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 10.dp),
-        ) {
-            AnimatedContent(
-                targetState = isChromeCollapsed,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + slideInVertically(
-                        animationSpec = liquidSpring(response = 0.36f),
-                        initialOffsetY = { if (targetState) it / 4 else -it / 4 },
-                    )) togetherWith (fadeOut(tween(150)) + slideOutVertically(
-                        animationSpec = liquidSpring(response = 0.36f),
-                        targetOffsetY = { if (targetState) -it / 4 else it / 4 },
-                    ))
-                },
-                label = "collapsingBottomChrome",
-            ) { collapsed ->
-                if (collapsed && currentTrack != null) {
-                    // Collapsed single-row chrome: compact active-tab circle + inline Mini Player
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .pressScale(0.92f)
-                                .frostedCapsule(
-                                    fillColor = GlassColors.SurfaceFill,
-                                    hazeState = hazeState,
-                                    hazeStyle = GlassColors.DockHazeStyle,
-                                )
-                                .clickable { chromeScroll.isCollapsed = false },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = activeTabIcon,
-                                contentDescription = activeTab.label,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            if (activeTab == MainTab.YOU && ui.availableUpdate != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(12.dp)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(GlassColors.HeartPink),
-                                )
-                            }
-                        }
-
-                        MiniPlayerBar(
-                            track = currentTrack,
-                            isPlaying = ui.isPlaying,
-                            isFavourite = currentTrack.relativeKey in ui.favourites,
-                            positionMs = ui.positionMs,
-                            durationMs = ui.durationMs,
-                            onClick = {
-                                nowPlayingInitialTab = NowPlayingTab.DETAILS
-                                showNowPlaying = true
-                            },
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onNext = viewModel::nextTrack,
-                            onPrevious = viewModel::previousTrack,
-                            onSeek = viewModel::seekTo,
-                            hazeState = hazeState,
-                            horizontalPadding = 0.dp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    // Expanded stacked chrome: Mini Player above 3-Tab Glass Pill + Detached 56.dp Search Circle
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AnimatedVisibility(
-                            visible = currentTrack != null,
-                            enter = slideInVertically(
-                                animationSpec = liquidSpring(response = 0.36f),
-                                initialOffsetY = { it / 2 },
-                            ) + fadeIn(tween(MotionTokens.QUICK_FADE_MS)),
-                            exit = slideOutVertically(
-                                animationSpec = liquidSpring(response = 0.36f),
-                                targetOffsetY = { it / 2 },
-                            ) + fadeOut(tween(MotionTokens.QUICK_FADE_MS)),
-                        ) {
-                            if (currentTrack != null) {
-                                MiniPlayerBar(
-                                    track = currentTrack,
-                                    isPlaying = ui.isPlaying,
-                                    isFavourite = currentTrack.relativeKey in ui.favourites,
-                                    positionMs = ui.positionMs,
-                                    durationMs = ui.durationMs,
-                                    onClick = {
-                                        nowPlayingInitialTab = NowPlayingTab.DETAILS
-                                        showNowPlaying = true
-                                    },
-                                    onTogglePlayPause = viewModel::togglePlayPause,
-                                    onNext = viewModel::nextTrack,
-                                    onPrevious = viewModel::previousTrack,
-                                    onSeek = viewModel::seekTo,
-                                    hazeState = hazeState,
-                                )
-                            }
-                        }
-
-                        val selectedTabIndex = dockItems.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+            AnimatedVisibility(
+                visible = !showSearchOverlay,
+                enter = slideInVertically(
+                    animationSpec = liquidSpring(response = 0.36f),
+                    initialOffsetY = { it / 2 },
+                ) + fadeIn(tween(180)),
+                exit = slideOutVertically(
+                    animationSpec = liquidSpring(response = 0.36f),
+                    targetOffsetY = { it / 2 },
+                ) + fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 10.dp),
+            ) {
+                AnimatedContent(
+                    targetState = isChromeCollapsed,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically(
+                            animationSpec = liquidSpring(response = 0.36f),
+                            initialOffsetY = { if (targetState) it / 4 else -it / 4 },
+                        )) togetherWith (fadeOut(tween(150)) + slideOutVertically(
+                            animationSpec = liquidSpring(response = 0.36f),
+                            targetOffsetY = { if (targetState) -it / 4 else it / 4 },
+                        ))
+                    },
+                    label = "collapsingBottomChrome",
+                ) { collapsed ->
+                    if (collapsed && currentTrack != null) {
+                        // Collapsed single-row chrome: compact active-tab circle + inline Mini Player
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -968,109 +748,6 @@ fun HamzahxviApp(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // 3-Tab Frosted Glass Capsule with Coupled travelingLensPill
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .frostedCapsule(
-                                        fillColor = GlassColors.SurfaceFill,
-                                        hazeState = hazeState,
-                                        hazeStyle = GlassColors.DockHazeStyle,
-                                    )
-                                    .padding(4.dp),
-                            ) {
-                                val itemWidth = maxWidth / dockItems.size
-                                val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex, dockItems.size)
-                                val pillOffset = itemWidth * pillStart
-                                val pillWidth = itemWidth * (pillEnd - pillStart).coerceAtLeast(1f)
-                                val stretchDelta = (pillEnd - pillStart - 1f).coerceAtLeast(0f)
-
-                                Box(
-                                    modifier = Modifier
-                                        .offset(x = pillOffset)
-                                        .width(pillWidth)
-                                        .fillMaxHeight()
-                                        .travelingLensPill(stretchDelta),
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    for ((tab, icon) in dockItems) {
-                                        val selected = activeTab == tab
-                                        val tintColor by animateColorAsState(
-                                            targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
-                                            animationSpec = tween(180),
-                                            label = "dockTint",
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    if (activeTab == tab) {
-                                                        // Tapping active tab pops back to its root
-                                                        libraryDest = LibraryDestination.ROOT
-                                                        youDest = YouDestination.ROOT
-                                                        selectedFolder = null
-                                                        selectedPlaylistId = null
-                                                        showFavouritesDetail = false
-                                                    } else {
-                                                        activeTab = tab
-                                                        libraryDest = LibraryDestination.ROOT
-                                                        youDest = YouDestination.ROOT
-                                                        selectedFolder = null
-                                                        selectedPlaylistId = null
-                                                        showFavouritesDetail = false
-                                                    }
-                                                    reorderSongsMode = false
-                                                    reorderFoldersMode = false
-                                                    reorderPlaylistsMode = false
-                                                },
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Box {
-                                                Icon(
-                                                    imageVector = icon,
-                                                    contentDescription = tab.label,
-                                                    tint = tintColor,
-                                                    modifier = Modifier.size(if (ui.showDockLabels) 19.dp else 22.dp),
-                                                )
-                                                if (tab == MainTab.YOU && ui.availableUpdate != null) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .size(7.dp)
-                                                            .clip(CircleShape)
-                                                            .background(GlassColors.HeartPink),
-                                                    )
-                                                }
-                                            }
-                                            AnimatedVisibility(
-                                                visible = ui.showDockLabels,
-                                                enter = fadeIn(tween(180)) + expandVertically(),
-                                                exit = fadeOut(tween(140)) + shrinkVertically(),
-                                            ) {
-                                                Text(
-                                                    text = tab.label,
-                                                    color = tintColor,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Detached 56.dp Circular Glass Search Button
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
@@ -1080,19 +757,275 @@ fun HamzahxviApp(
                                         hazeState = hazeState,
                                         hazeStyle = GlassColors.DockHazeStyle,
                                     )
-                                    .clickable { showSearchOverlay = true },
+                                    .clickable { chromeScroll.isCollapsed = false },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search",
-                                    tint = Color.White.copy(alpha = 0.90f),
+                                    imageVector = activeTabIcon,
+                                    contentDescription = activeTab.label,
+                                    tint = Color.White,
                                     modifier = Modifier.size(22.dp),
                                 )
+                                if (activeTab == MainTab.SETTINGS && ui.availableUpdate != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(12.dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(GlassColors.HeartPink),
+                                    )
+                                }
+                            }
+
+                            MiniPlayerBar(
+                                track = currentTrack,
+                                isPlaying = ui.isPlaying,
+                                isFavourite = currentTrack.relativeKey in ui.favourites,
+                                positionMs = ui.positionMs,
+                                durationMs = ui.durationMs,
+                                onClick = {
+                                    nowPlayingInitialTab = NowPlayingTab.DETAILS
+                                    showNowPlaying = true
+                                },
+                                onTogglePlayPause = viewModel::togglePlayPause,
+                                onNext = viewModel::nextTrack,
+                                onPrevious = viewModel::previousTrack,
+                                onSeek = viewModel::seekTo,
+                                hazeState = hazeState,
+                                horizontalPadding = 0.dp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        // Expanded stacked chrome: Mini Player above 4-Tab Glass Pill + Detached 56.dp Search Circle
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AnimatedVisibility(
+                                visible = currentTrack != null,
+                                enter = slideInVertically(
+                                    animationSpec = liquidSpring(response = 0.36f),
+                                    initialOffsetY = { it / 2 },
+                                ) + fadeIn(tween(MotionTokens.QUICK_FADE_MS)),
+                                exit = slideOutVertically(
+                                    animationSpec = liquidSpring(response = 0.36f),
+                                    targetOffsetY = { it / 2 },
+                                ) + fadeOut(tween(MotionTokens.QUICK_FADE_MS)),
+                            ) {
+                                if (currentTrack != null) {
+                                    MiniPlayerBar(
+                                        track = currentTrack,
+                                        isPlaying = ui.isPlaying,
+                                        isFavourite = currentTrack.relativeKey in ui.favourites,
+                                        positionMs = ui.positionMs,
+                                        durationMs = ui.durationMs,
+                                        onClick = {
+                                            nowPlayingInitialTab = NowPlayingTab.DETAILS
+                                            showNowPlaying = true
+                                        },
+                                        onTogglePlayPause = viewModel::togglePlayPause,
+                                        onNext = viewModel::nextTrack,
+                                        onPrevious = viewModel::previousTrack,
+                                        onSeek = viewModel::seekTo,
+                                        hazeState = hazeState,
+                                    )
+                                }
+                            }
+
+                            val selectedTabIndex = dockItems.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                // 4-Tab Frosted Glass Capsule with Coupled travelingLensPill
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(56.dp)
+                                        .frostedCapsule(
+                                            fillColor = GlassColors.SurfaceFill,
+                                            hazeState = hazeState,
+                                            hazeStyle = GlassColors.DockHazeStyle,
+                                        )
+                                        .padding(4.dp),
+                                ) {
+                                    val itemWidth = maxWidth / dockItems.size
+                                    val (pillStart, pillEnd) = rememberCoupledTabPillBounds(selectedTabIndex, dockItems.size)
+                                    val pillOffset = itemWidth * pillStart
+                                    val pillWidth = itemWidth * (pillEnd - pillStart).coerceAtLeast(1f)
+                                    val stretchDelta = (pillEnd - pillStart - 1f).coerceAtLeast(0f)
+
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = pillOffset)
+                                            .width(pillWidth)
+                                            .fillMaxHeight()
+                                            .travelingLensPill(stretchDelta),
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        for ((tab, icon) in dockItems) {
+                                            val selected = activeTab == tab
+                                            val tintColor by animateColorAsState(
+                                                targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
+                                                animationSpec = tween(180),
+                                                label = "dockTint",
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        activeTab = tab
+                                                        libraryDest = LibraryDestination.ROOT
+                                                        showSyncInSettings = false
+                                                        selectedFolder = null
+                                                        selectedPlaylistId = null
+                                                        showFavouritesDetail = false
+                                                        reorderSongsMode = false
+                                                        reorderFoldersMode = false
+                                                        reorderPlaylistsMode = false
+                                                    },
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                Box {
+                                                    Icon(
+                                                        imageVector = icon,
+                                                        contentDescription = tab.label,
+                                                        tint = tintColor,
+                                                        modifier = Modifier.size(if (ui.showDockLabels) 19.dp else 22.dp),
+                                                    )
+                                                    if (tab == MainTab.SETTINGS && ui.availableUpdate != null) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopEnd)
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(GlassColors.HeartPink),
+                                                        )
+                                                    }
+                                                }
+                                                AnimatedVisibility(
+                                                    visible = ui.showDockLabels,
+                                                    enter = fadeIn(tween(180)) + expandVertically(),
+                                                    exit = fadeOut(tween(140)) + shrinkVertically(),
+                                                ) {
+                                                    Text(
+                                                        text = tab.label,
+                                                        color = tintColor,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Detached 56.dp Circular Glass Search Button
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .pressScale(0.92f)
+                                        .frostedCapsule(
+                                            fillColor = GlassColors.SurfaceFill,
+                                            hazeState = hazeState,
+                                            hazeStyle = GlassColors.DockHazeStyle,
+                                        )
+                                        .clickable { showSearchOverlay = true },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search",
+                                        tint = Color.White.copy(alpha = 0.90f),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // Smooth Spring Slide-Up / Slide-Down Overlay for Now Playing Screen
+        AnimatedVisibility(
+            visible = nowPlayingOpen,
+            enter = slideInVertically(
+                animationSpec = liquidSpring(response = 0.36f, bounce = 0f),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                animationSpec = liquidSpring(response = 0.32f, bounce = 0f),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            currentTrack?.let { activeTrack ->
+                val trackByKey = remember(ui.allTracks) { ui.allTracks.associateBy { it.relativeKey } }
+                val activeQueueTracks = remember(ui.activeQueueKeys, ui.allTracks, trackByKey) {
+                    val resolved = ui.activeQueueKeys.mapNotNull { trackByKey[it] }
+                    if (resolved.isNotEmpty()) resolved else ui.allTracks
+                }
+                val currentIdx = remember(activeQueueTracks, activeTrack.relativeKey) {
+                    activeQueueTracks.indexOfFirst { it.relativeKey == activeTrack.relativeKey }
+                }
+                val upNext = remember(activeQueueTracks, currentIdx) {
+                    if (currentIdx >= 0 && activeQueueTracks.size > 1) {
+                        activeQueueTracks.drop(currentIdx + 1)
+                    } else {
+                        emptyList()
+                    }
+                }
+                NowPlayingScreen(
+                    track = activeTrack,
+                    isPlaying = ui.isPlaying,
+                    isFavourite = activeTrack.relativeKey in ui.favourites,
+                    positionMs = ui.positionMs,
+                    durationMs = ui.durationMs,
+                    shuffleEnabled = ui.shuffleEnabled,
+                    repeatMode = ui.repeatMode,
+                    lyrics = ui.currentLyrics,
+                    lyricsSearching = ui.lyricsSearching,
+                    lyricsSearchResults = ui.lyricsSearchResults,
+                    lyricsSearchError = ui.lyricsSearchError,
+                    onSearchOnlineLyrics = { viewModel.searchOnlineLyrics(activeTrack) },
+                    onSaveOnlineLyrics = { lang, content ->
+                        viewModel.saveOnlineLyricsForTrack(activeTrack.relativeKey, lang, content)
+                    },
+                    onEditDetails = { editingTrack = activeTrack },
+                    onClose = {
+                        showNowPlaying = false
+                        nowPlayingInitialTab = NowPlayingTab.DETAILS
+                    },
+                    onTogglePlayPause = viewModel::togglePlayPause,
+                    onPrevious = viewModel::previousTrack,
+                    onNext = viewModel::nextTrack,
+                    onSeek = viewModel::seekTo,
+                    onToggleShuffle = viewModel::toggleShuffle,
+                    onCycleRepeat = viewModel::cycleRepeatMode,
+                    onToggleFavourite = { viewModel.toggleFavourite(activeTrack.relativeKey) },
+                    initialTab = nowPlayingInitialTab,
+                    queueSourceLabel = ui.queueSourceLabel,
+                    trackNumber = if (currentIdx >= 0) currentIdx + 1 else 1,
+                    nextTrack = upNext.firstOrNull(),
+                    upNextTracks = upNext,
+                    onPlayQueueTrack = { t -> viewModel.playTrack(t, activeQueueTracks, ui.queueSourceLabel) },
+                )
             }
         }
     }
@@ -1453,44 +1386,37 @@ fun HamzahxviApp(
     }
 
     confirmDeleteTrack?.let { target ->
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { confirmDeleteTrack = null },
-            containerColor = AppColors.Slate900,
-            title = {
-                Text(
-                    text = "Delete Song?",
-                    color = AppColors.Slate100,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Permanently delete \"${target.title}\" from your device?",
-                    color = AppColors.Slate300,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteTrack(target)
-                        confirmDeleteTrack = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.Rose400,
-                        contentColor = Color(0xFF0A0C10),
-                    ),
+            title = "Delete Song?",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Delete", fontWeight = FontWeight.SemiBold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { confirmDeleteTrack = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Delete",
+                        destructive = true,
+                        onClick = {
+                            viewModel.deleteTrack(target)
+                            confirmDeleteTrack = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteTrack = null }) {
-                    Text("Cancel", color = AppColors.Slate400)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Permanently delete \"${target.title}\" from your device?",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.sp,
+            )
+        }
     }
 }
 
@@ -1505,26 +1431,22 @@ private fun PermissionPrompt(onRequestPermission: () -> Unit) {
     ) {
         Text(
             text = "Allow Music Access",
-            color = AppColors.Slate100,
-            fontSize = 18.sp,
+            color = Color.White,
+            fontSize = 20.sp,
+            fontFamily = EditorialSerif,
             fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "This app needs permission to read audio files stored on your phone so you can play everything offline.",
-            color = AppColors.Slate400,
+            color = Color.White.copy(alpha = 0.58f),
             fontSize = 13.sp,
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
+        Spacer(modifier = Modifier.height(18.dp))
+        GlassPrimaryPill(
+            text = "Grant Permission",
             onClick = onRequestPermission,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AppColors.Teal500,
-                contentColor = AppColors.Slate950,
-            ),
-        ) {
-            Text("Grant Permission", fontWeight = FontWeight.SemiBold)
-        }
+        )
     }
 }
 
@@ -1728,7 +1650,6 @@ private fun ConsolidatedLibraryRootPane(
     onPlayAllSongs: () -> Unit,
     onShuffleAllSongs: () -> Unit,
     onOpenFolders: () -> Unit,
-    onOpenDownloader: () -> Unit,
     onOpenFavourites: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: () -> Unit,
@@ -1756,22 +1677,8 @@ private fun ConsolidatedLibraryRootPane(
     val visibleFolderCount = remember(ui.allTracks, ui.hiddenFolders) {
         ui.allTracks.map { it.folderName }.distinct().count { it !in ui.hiddenFolders }
     }
-    val activeDownloads = remember(ui.downloadJobs) {
-        ui.downloadJobs.count {
-            it.status == com.hamzahxvi.musicplayer.model.DownloadStatus.QUEUED ||
-                it.status == com.hamzahxvi.musicplayer.model.DownloadStatus.DOWNLOADING ||
-                it.status == com.hamzahxvi.musicplayer.model.DownloadStatus.CONVERTING
-        }
-    }
-    val downloadedCount = remember(ui.allTracks) {
-        ui.allTracks.count {
-            it.folderName.equals(com.hamzahxvi.musicplayer.data.Mp3Downloader.DEFAULT_DOWNLOAD_FOLDER, ignoreCase = true)
-        }
-    }
     val trackByKey = remember(ui.allTracks) { ui.allTracks.associateBy { it.relativeKey } }
     val firstTrack = ui.allTracks.firstOrNull()
-    val tonalCardFill = Color(0xFF141519)
-    val tonalCardBorder = Color.White.copy(alpha = 0.07f)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -1817,245 +1724,126 @@ private fun ConsolidatedLibraryRootPane(
                 }
             }
 
-            // Consolidated Library Card (All Songs + Play/Shuffle + Folders + Downloader)
-            item(key = "lib_consolidated_card") {
+            // 1. All Songs Hero Card (artwork, count, equal Play & Shuffle pills)
+            item(key = "lib_all_songs_card") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(tonalCardFill)
-                        .border(0.5.dp, tonalCardBorder, RoundedCornerShape(24.dp)),
+                        .restingGlassCard(cornerRadius = 24.dp)
+                        .clickable(onClick = onOpenAllSongs)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // All Songs Hero Row
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenAllSongs)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (firstTrack != null) {
+                            AlbumArtBox(
+                                contentUri = firstTrack.contentUri,
+                                customCoverPath = firstTrack.customCoverPath,
+                                size = 56.dp,
+                                cornerRadius = 14.dp,
+                                maxDecodePx = 160,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "All Songs",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = formatSongCount(ui.allTracks.size),
+                                color = Color.White.copy(alpha = 0.54f),
+                                fontSize = 12.5.sp,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open All Songs",
+                            tint = Color.White.copy(alpha = 0.42f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .pressScale()
+                                .clip(CircleShape)
+                                .background(if (ui.allTracks.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.16f))
+                                .clickable(enabled = ui.allTracks.isNotEmpty(), onClick = onPlayAllSongs),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            if (firstTrack != null) {
-                                AlbumArtBox(
-                                    contentUri = firstTrack.contentUri,
-                                    customCoverPath = firstTrack.customCoverPath,
-                                    size = 56.dp,
-                                    cornerRadius = 14.dp,
-                                    maxDecodePx = 160,
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color.White.copy(alpha = 0.08f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LibraryMusic,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "All Songs",
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontFamily = EditorialSerif,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = formatSongCount(ui.allTracks.size),
-                                    color = Color.White.copy(alpha = 0.54f),
-                                    fontSize = 12.5.sp,
-                                )
-                            }
                             Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Open All Songs",
-                                tint = Color.White.copy(alpha = 0.42f),
-                                modifier = Modifier.size(22.dp),
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = if (ui.allTracks.isNotEmpty()) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Play",
+                                color = if (ui.allTracks.isNotEmpty()) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.45f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
 
-                        // Equal Play & Shuffle Pill Buttons
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .pressScale()
-                                    .clip(CircleShape)
-                                    .background(if (ui.allTracks.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.16f))
-                                    .clickable(enabled = ui.allTracks.isNotEmpty(), onClick = onPlayAllSongs),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = if (ui.allTracks.isNotEmpty()) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Play",
-                                    color = if (ui.allTracks.isNotEmpty()) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.45f),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .pressScale()
-                                    .frostedPill(active = false)
-                                    .clickable(enabled = ui.allTracks.isNotEmpty(), onClick = onShuffleAllSongs),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Shuffle,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Shuffle",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    // Hairline divider
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.07f)),
-                    )
-
-                    // Folders Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenFolders)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(Color.White.copy(alpha = 0.08f)),
-                            contentAlignment = Alignment.Center,
+                                .weight(1f)
+                                .height(40.dp)
+                                .pressScale()
+                                .frostedPill(active = false)
+                                .clickable(enabled = ui.allTracks.isNotEmpty(), onClick = onShuffleAllSongs),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Folder,
+                                imageVector = Icons.Default.Shuffle,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(16.dp),
                             )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Folders",
+                                text = "Shuffle",
                                 color = Color.White,
-                                fontSize = 14.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Text(
-                                text = if (visibleFolderCount == 1) "1 folder" else "$visibleFolderCount folders",
-                                color = Color.White.copy(alpha = 0.50f),
-                                fontSize = 12.sp,
-                            )
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.42f),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    // Hairline divider
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 66.dp, end = 16.dp)
-                            .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.07f)),
-                    )
-
-                    // Downloader Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenDownloader)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(Color.White.copy(alpha = 0.08f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Downloader",
-                                color = Color.White,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = if (activeDownloads > 0) {
-                                    "$activeDownloads downloading…"
-                                } else {
-                                    "${formatSongCount(downloadedCount)} downloaded"
-                                },
-                                color = if (activeDownloads > 0) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.50f),
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.42f),
-                            modifier = Modifier.size(20.dp),
-                        )
                     }
                 }
             }
 
-            // Playlists & Favourites Section
+            // 2. Playlists & Favourites Section
             item(key = "lib_playlists_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2082,9 +1870,7 @@ private fun ConsolidatedLibraryRootPane(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(tonalCardFill)
-                        .border(0.5.dp, tonalCardBorder, RoundedCornerShape(24.dp)),
+                        .restingGlassCard(cornerRadius = 24.dp),
                 ) {
                     // Favourites Row
                     Row(
@@ -2223,6 +2009,53 @@ private fun ConsolidatedLibraryRootPane(
                             }
                         }
                     }
+                }
+            }
+
+            // 3. Folders Section
+            item(key = "lib_folders_card") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .restingGlassCard(cornerRadius = 24.dp)
+                        .clickable(onClick = onOpenFolders)
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Folders",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (visibleFolderCount == 1) "1 folder" else "$visibleFolderCount folders",
+                            color = Color.White.copy(alpha = 0.50f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.42f),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
@@ -2908,156 +2741,142 @@ private fun FoldersScreen(
     }
 
     if (showManageFoldersDialog) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { showManageFoldersDialog = false },
-            containerColor = AppColors.Slate900,
-            title = {
-                Text(
-                    text = "Manage Music Folders",
-                    color = AppColors.Slate100,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+            title = "Manage Music Folders",
+            actions = {
+                GlassPrimaryPill(
+                    text = "Done",
+                    onClick = { showManageFoldersDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { folderPicker.launch(null) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = AppColors.Teal400,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Add Folder from Phone Storage",
-                            color = AppColors.Teal300,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .pressScale()
+                    .frostedPill(active = false)
+                    .clickable { folderPicker.launch(null) }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Add Folder from Phone Storage",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
 
-                    if (allDeviceFolders.isEmpty()) {
-                        Text(
-                            text = "No audio folders detected yet. Tap above to pick a folder from storage.",
-                            color = AppColors.Slate400,
-                            fontSize = 12.sp,
-                        )
-                    } else {
-                        Text(
-                            text = "Select folders to include in your library:",
-                            color = AppColors.Slate400,
-                            fontSize = 11.5.sp,
-                        )
-                        LazyColumn(
+            if (allDeviceFolders.isEmpty()) {
+                Text(
+                    text = "No audio folders detected yet. Tap above to pick a folder from storage.",
+                    color = Color.White.copy(alpha = 0.54f),
+                    fontSize = 12.sp,
+                )
+            } else {
+                Text(
+                    text = "Select folders to include in your library:",
+                    color = Color.White.copy(alpha = 0.54f),
+                    fontSize = 11.5.sp,
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(allDeviceFolders, key = { _, (name, _) -> name }) { _, (name, count) ->
+                        val included = name !in ui.hiddenFolders
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            itemsIndexed(allDeviceFolders, key = { _, (name, _) -> name }) { _, (name, count) ->
-                                val included = name !in ui.hiddenFolders
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AppColors.Slate950)
-                                        .border(1.dp, AppColors.Slate800, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            if (included) {
-                                                viewModel.removeFolderFromLibrary(name)
-                                            } else {
-                                                viewModel.restoreFolderToLibrary(name)
-                                            }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(
-                                        checked = included,
-                                        onCheckedChange = { checked ->
-                                            if (checked) {
-                                                viewModel.restoreFolderToLibrary(name)
-                                            } else {
-                                                viewModel.removeFolderFromLibrary(name)
-                                            }
-                                        },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = AppColors.Teal500,
-                                            checkmarkColor = Color(0xFF0A0C10),
-                                        ),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = name,
-                                            color = AppColors.Slate100,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "$count songs",
-                                            color = AppColors.Slate400,
-                                            fontSize = 11.sp,
-                                        )
+                                .restingGlassCard(cornerRadius = 14.dp, fillColor = GlassColors.FieldFill)
+                                .clickable {
+                                    if (included) {
+                                        viewModel.removeFolderFromLibrary(name)
+                                    } else {
+                                        viewModel.restoreFolderToLibrary(name)
                                     }
                                 }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            GlassCheckbox(
+                                checked = included,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        viewModel.restoreFolderToLibrary(name)
+                                    } else {
+                                        viewModel.removeFolderFromLibrary(name)
+                                    }
+                                },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = name,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$count songs",
+                                    color = Color.White.copy(alpha = 0.52f),
+                                    fontSize = 11.sp,
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showManageFoldersDialog = false }) {
-                    Text("Done", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
+            }
+        }
     }
 
     confirmRemoveFolder?.let { folderToRemove ->
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { confirmRemoveFolder = null },
-            containerColor = AppColors.Slate900,
-            title = {
-                Text(
-                    text = "Remove Folder?",
-                    color = AppColors.Slate100,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Remove \"$folderToRemove\" from your library? Your audio files on the phone will NOT be deleted — you can add it back anytime via Add / Manage.",
-                    color = AppColors.Slate300,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.removeFolderFromLibrary(folderToRemove)
-                        confirmRemoveFolder = null
-                    },
+            title = "Remove Folder?",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Remove", color = AppColors.Rose400, fontWeight = FontWeight.SemiBold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { confirmRemoveFolder = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Remove",
+                        destructive = true,
+                        onClick = {
+                            viewModel.removeFolderFromLibrary(folderToRemove)
+                            confirmRemoveFolder = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmRemoveFolder = null }) {
-                    Text("Cancel", color = AppColors.Slate400)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Remove \"$folderToRemove\" from your library? Your audio files on the phone will NOT be deleted — you can add it back anytime via Add / Manage.",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.sp,
+            )
+        }
     }
 }
 
@@ -3536,46 +3355,38 @@ private fun PlaylistsScreen(
         }
 
         confirmDeletePlaylist?.let { plToDelete ->
-            AlertDialog(
+            GlassModalDialog(
                 onDismissRequest = { confirmDeletePlaylist = null },
-                containerColor = AppColors.Slate900,
-                title = {
-                    Text(
-                        text = "Delete Playlist?",
-                        color = AppColors.Slate100,
-                        fontSize = 16.sp,
-                        fontFamily = EditorialSerif,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                text = {
-                    Text(
-                        text = "Are you sure you want to delete \"${plToDelete.name}\"? Your audio files on your phone will not be deleted.",
-                        color = AppColors.Slate300,
-                        fontSize = 13.sp,
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.deletePlaylist(plToDelete.id)
-                            confirmDeletePlaylist = null
-                            onSelectPlaylist(null)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.Rose400,
-                            contentColor = AppColors.Slate950,
-                        ),
+                title = "Delete Playlist?",
+                actions = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Delete", fontWeight = FontWeight.SemiBold)
+                        GlassSecondaryPill(
+                            text = "Cancel",
+                            onClick = { confirmDeletePlaylist = null },
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassPrimaryPill(
+                            text = "Delete",
+                            destructive = true,
+                            onClick = {
+                                viewModel.deletePlaylist(plToDelete.id)
+                                confirmDeletePlaylist = null
+                                onSelectPlaylist(null)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmDeletePlaylist = null }) {
-                        Text("Cancel", color = AppColors.Slate400)
-                    }
-                },
-            )
+            ) {
+                Text(
+                    text = "Are you sure you want to delete \"${plToDelete.name}\"? Your audio files on your phone will not be deleted.",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                )
+            }
         }
         return
     }
@@ -3818,92 +3629,96 @@ private fun PlaylistEditorDialog(
         }
     }
 
-    AlertDialog(
+    GlassModalDialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.Slate900,
-        title = { Text(title, color = AppColors.Slate100, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PlaylistCoverBox(
-                        coverFile = if (removeCover) null else initialCoverFile,
-                        previewUri = if (removeCover) null else pickedCoverUri,
-                        size = 56.dp,
-                        cornerRadius = 10.dp,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(
-                            onClick = { imagePicker.launch("image/*") },
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
-                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(15.dp), tint = AppColors.Teal400)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (pickedCoverUri != null) "Cover Selected ✓" else "Choose Cover Photo",
-                                color = AppColors.Teal300,
-                                fontSize = 11.sp,
-                            )
-                        }
-                        if ((initialCoverFile != null || pickedCoverUri != null) && !removeCover) {
-                            Text(
-                                text = "Remove cover",
-                                color = AppColors.Rose400,
-                                fontSize = 11.sp,
-                                modifier = Modifier.clickable {
-                                    pickedCoverUri = null
-                                    removeCover = true
-                                },
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text("Playlist name", color = AppColors.Slate500) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate700,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                    ),
-                )
-                OutlinedTextField(
-                    value = desc,
-                    onValueChange = { desc = it },
-                    placeholder = { Text("Description (optional)", color = AppColors.Slate500) },
-                    maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate700,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                    ),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (name.isNotBlank()) {
-                        onSave(name.trim(), desc.trim(), pickedCoverUri, removeCover)
-                    }
-                },
+        title = title,
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Save", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+                GlassSecondaryPill(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassPrimaryPill(
+                    text = "Save",
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            onSave(name.trim(), desc.trim(), pickedCoverUri, removeCover)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = AppColors.Slate400)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PlaylistCoverBox(
+                coverFile = if (removeCover) null else initialCoverFile,
+                previewUri = if (removeCover) null else pickedCoverUri,
+                size = 58.dp,
+                cornerRadius = 14.dp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .pressScale()
+                        .frostedPill(active = false)
+                        .clickable { imagePicker.launch("image/*") }
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Image,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = if (pickedCoverUri != null) "Cover Selected ✓" else "Choose Cover Photo",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if ((initialCoverFile != null || pickedCoverUri != null) && !removeCover) {
+                    Text(
+                        text = "Remove cover",
+                        color = GlassColors.HeartPink,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable {
+                            pickedCoverUri = null
+                            removeCover = true
+                        },
+                    )
+                }
             }
-        },
-    )
+        }
+
+        GlassTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = "Playlist name",
+            singleLine = true,
+        )
+        GlassTextField(
+            value = desc,
+            onValueChange = { desc = it },
+            placeholder = "Description (optional)",
+            singleLine = false,
+            minLines = 2,
+            maxLines = 3,
+        )
+    }
 
     pendingCropUri?.let { cropSource ->
         ImageCropDialog(
@@ -3939,111 +3754,105 @@ private fun AddMusicToPlaylistDialog(
         }
     }
 
-    AlertDialog(
+    GlassModalDialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.Slate900,
-        title = {
-            Text(
-                text = "Add Music to Playlist",
-                color = AppColors.Slate100,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        title = "Add Music to Playlist",
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    placeholder = { Text("Search songs...", color = AppColors.Slate500, fontSize = 12.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate800,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                GlassSecondaryPill(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
+                GlassPrimaryPill(
+                    text = "Add (${selected.size})",
+                    enabled = selected.isNotEmpty(),
+                    onClick = { onAddSelected(selected.toList()) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(340.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                placeholder = "Search songs…",
+                singleLine = true,
+            )
 
-                if (available.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No more songs available to add.", color = AppColors.Slate400, fontSize = 12.sp)
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f)) {
-                        itemsIndexed(available, key = { _, t -> t.relativeKey }) { _, track ->
-                            val isChecked = track.relativeKey in selected
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selected = if (isChecked) {
-                                            selected - track.relativeKey
-                                        } else {
-                                            selected + track.relativeKey
-                                        }
+            if (available.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "No more songs available to add.",
+                        color = Color.White.copy(alpha = 0.52f),
+                        fontSize = 12.5.sp,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(available, key = { _, t -> t.relativeKey }) { _, track ->
+                        val isChecked = track.relativeKey in selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isChecked) GlassColors.ActivePillFill else Color.Transparent)
+                                .clickable {
+                                    selected = if (isChecked) {
+                                        selected - track.relativeKey
+                                    } else {
+                                        selected + track.relativeKey
                                     }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = { checked ->
-                                        selected = if (checked) {
-                                            selected + track.relativeKey
-                                        } else {
-                                            selected - track.relativeKey
-                                        }
-                                    },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = AppColors.Teal500,
-                                        checkmarkColor = AppColors.Slate950,
-                                    ),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = track.title,
-                                        color = AppColors.Slate100,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = track.artist,
-                                        color = AppColors.Slate400,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                    )
                                 }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            GlassCheckbox(
+                                checked = isChecked,
+                                onCheckedChange = { checked ->
+                                    selected = if (checked) {
+                                        selected + track.relativeKey
+                                    } else {
+                                        selected - track.relativeKey
+                                    }
+                                },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track.artist,
+                                    color = Color.White.copy(alpha = 0.54f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onAddSelected(selected.toList()) },
-                enabled = selected.isNotEmpty(),
-            ) {
-                Text(
-                    text = "Add (${selected.size})",
-                    color = if (selected.isNotEmpty()) AppColors.Teal400 else AppColors.Slate500,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = AppColors.Slate400)
-            }
-        },
-    )
+        }
+    }
 }
+
 

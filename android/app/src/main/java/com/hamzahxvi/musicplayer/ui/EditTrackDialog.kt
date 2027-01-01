@@ -535,125 +535,111 @@ fun EditTrackDetailsDialog(
     }
 
     if (showAddLangPrompt) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { showAddLangPrompt = false },
-            containerColor = AppColors.Slate900,
-            title = { Text("Add Lyrics Language", color = AppColors.Slate100, fontSize = 15.sp) },
-            text = {
-                OutlinedTextField(
-                    value = customLangInput,
-                    onValueChange = { customLangInput = it },
-                    placeholder = { Text("e.g. Indonesian, Arabic, Romaji", color = AppColors.Slate500) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppColors.Teal500,
-                        unfocusedBorderColor = AppColors.Slate700,
-                        focusedTextColor = AppColors.Slate100,
-                        unfocusedTextColor = AppColors.Slate100,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        addOrSelectLanguage(customLangInput)
-                        customLangInput = ""
-                        showAddLangPrompt = false
-                    },
+            title = "Add Lyrics Language",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Add", color = AppColors.Teal400, fontWeight = FontWeight.SemiBold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { showAddLangPrompt = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Add",
+                        enabled = customLangInput.isNotBlank(),
+                        onClick = {
+                            addOrSelectLanguage(customLangInput)
+                            customLangInput = ""
+                            showAddLangPrompt = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showAddLangPrompt = false }) {
-                    Text("Cancel", color = AppColors.Slate400)
-                }
-            },
-        )
+        ) {
+            GlassTextField(
+                value = customLangInput,
+                onValueChange = { customLangInput = it },
+                placeholder = "e.g. Indonesian, Arabic, Romaji",
+                singleLine = true,
+            )
+        }
     }
 
     confirmDeleteLang?.let { langToDelete ->
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { confirmDeleteLang = null },
-            containerColor = AppColors.Slate900,
-            title = {
-                Text(
-                    text = "Delete Lyrics?",
-                    color = AppColors.Slate100,
-                    fontSize = 16.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Are you sure you want to delete the \"$langToDelete\" lyrics for \"${track.title}\"?",
-                    color = AppColors.Slate300,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val next = entries.filterNot { it.language == langToDelete }
-                        entries = next
-                        if (activeLang == langToDelete) {
-                            activeLang = next.firstOrNull()?.language ?: ""
-                        }
-                        confirmDeleteLang = null
-                    },
+            title = "Delete Lyrics?",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Delete", color = AppColors.Rose400, fontWeight = FontWeight.SemiBold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { confirmDeleteLang = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Delete",
+                        destructive = true,
+                        onClick = {
+                            val next = entries.filterNot { it.language == langToDelete }
+                            entries = next
+                            if (activeLang == langToDelete) {
+                                activeLang = next.firstOrNull()?.language ?: ""
+                            }
+                            confirmDeleteLang = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteLang = null }) {
-                    Text("Cancel", color = AppColors.Slate400)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Are you sure you want to delete the \"$langToDelete\" lyrics for \"${track.title}\"?",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.sp,
+            )
+        }
     }
 
     if (confirmDeleteSong && onDeleteTrack != null) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { confirmDeleteSong = false },
-            containerColor = AppColors.Slate900,
-            title = {
-                Text(
-                    text = "Delete Song?",
-                    color = AppColors.Slate100,
-                    fontSize = 16.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = "Permanently delete \"${track.title}\" from your phone? This removes the audio file and removes it from your playlists.",
-                    color = AppColors.Slate300,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmDeleteSong = false
-                        onDeleteTrack()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.Rose400,
-                        contentColor = AppColors.Slate950,
-                    ),
+            title = "Delete Song?",
+            actions = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Delete Permanently", fontWeight = FontWeight.SemiBold)
+                    GlassSecondaryPill(
+                        text = "Cancel",
+                        onClick = { confirmDeleteSong = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = "Delete",
+                        destructive = true,
+                        onClick = {
+                            confirmDeleteSong = false
+                            onDeleteTrack()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteSong = false }) {
-                    Text("Cancel", color = AppColors.Slate400)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Permanently delete \"${track.title}\" from your phone? This removes the audio file and removes it from your playlists.",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.sp,
+            )
+        }
     }
 }
 
@@ -663,20 +649,11 @@ private fun DetailField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    GlassTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp) },
+        label = label,
         singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Color.White.copy(alpha = 0.30f),
-            unfocusedBorderColor = GlassColors.SubtleBorder,
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            focusedContainerColor = GlassColors.FieldFill,
-            unfocusedContainerColor = GlassColors.FieldFill,
-        ),
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
     )
 }
+

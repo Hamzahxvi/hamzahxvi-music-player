@@ -33,14 +33,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clipToBounds
@@ -54,17 +51,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -877,14 +873,22 @@ fun ImageCropDialog(
         return ox.coerceIn(-maxX, maxX) to oy.coerceIn(-maxY, maxY)
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!saving) onCancel() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp),
-        containerColor = AppColors.Slate900,
-        title = {
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .frostedGlass(
+                    cornerRadius = 28.dp,
+                    fillColor = GlassColors.ModalFill,
+                    elevated = true,
+                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -897,22 +901,28 @@ fun ImageCropDialog(
                     Icon(
                         imageVector = Icons.Default.Crop,
                         contentDescription = null,
-                        tint = AppColors.Teal400,
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = title,
-                        color = AppColors.Slate100,
-                        fontSize = 16.sp,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontFamily = EditorialSerif,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                IconButton(onClick = { if (!saving) onCancel() }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = AppColors.Slate400)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .pressScale()
+                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .clickable { if (!saving) onCancel() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(16.dp))
                 }
             }
-        },
-        text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1040,83 +1050,252 @@ fun ImageCropDialog(
                         )
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = { onConfirm(sourceUri) },
-                    enabled = !saving,
-                    shape = RoundedCornerShape(10.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Original", color = AppColors.Slate300, fontSize = 12.sp)
-                }
-                Button(
-                    onClick = {
-                        val bmp = bitmap
-                        if (bmp != null) {
-                            saving = true
-                            scope.launch {
-                                val croppedUri = withContext(Dispatchers.IO) {
-                                    try {
-                                        val outSize = 640
-                                        val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-                                        val canvas = AndroidCanvas(outBmp)
-                                        val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
-                                        val drawW = bmp.width * baseScale * zoom
-                                        val drawH = bmp.height * baseScale * zoom
-                                        val imgLeft = (viewportPx - drawW) / 2f + panX
-                                        val imgTop = (viewportPx - drawH) / 2f + panY
-                                        val k = outSize.toFloat() / viewportPx
-                                        val dst = RectF(
-                                            imgLeft * k,
-                                            imgTop * k,
-                                            (imgLeft + drawW) * k,
-                                            (imgTop + drawH) * k,
-                                        )
-                                        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
-                                        canvas.drawBitmap(bmp, null, dst, paint)
+                    GlassSecondaryPill(
+                        text = "Original",
+                        enabled = !saving,
+                        onClick = { onConfirm(sourceUri) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPrimaryPill(
+                        text = if (saving) "Applying…" else "Apply Crop",
+                        enabled = bitmap != null && !saving,
+                        onClick = {
+                            val bmp = bitmap
+                            if (bmp != null) {
+                                saving = true
+                                scope.launch {
+                                    val croppedUri = withContext(Dispatchers.IO) {
+                                        try {
+                                            val outSize = 640
+                                            val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
+                                            val canvas = AndroidCanvas(outBmp)
+                                            val baseScale = max(viewportPx / bmp.width.toFloat(), viewportPx / bmp.height.toFloat())
+                                            val drawW = bmp.width * baseScale * zoom
+                                            val drawH = bmp.height * baseScale * zoom
+                                            val imgLeft = (viewportPx - drawW) / 2f + panX
+                                            val imgTop = (viewportPx - drawH) / 2f + panY
+                                            val k = outSize.toFloat() / viewportPx
+                                            val dst = RectF(
+                                                imgLeft * k,
+                                                imgTop * k,
+                                                (imgLeft + drawW) * k,
+                                                (imgTop + drawH) * k,
+                                            )
+                                            val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
+                                            canvas.drawBitmap(bmp, null, dst, paint)
 
-                                        val outFile = File(context.cacheDir, "cropped_cover_${System.currentTimeMillis()}.jpg")
-                                        FileOutputStream(outFile).use { fos ->
-                                            outBmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                            val outFile = File(context.cacheDir, "cropped_cover_${System.currentTimeMillis()}.jpg")
+                                            FileOutputStream(outFile).use { fos ->
+                                                outBmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                                            }
+                                            outBmp.recycle()
+                                            Uri.fromFile(outFile)
+                                        } catch (_: Exception) {
+                                            sourceUri
                                         }
-                                        outBmp.recycle()
-                                        Uri.fromFile(outFile)
-                                    } catch (_: Exception) {
-                                        sourceUri
                                     }
+                                    saving = false
+                                    onConfirm(croppedUri)
                                 }
-                                saving = false
-                                onConfirm(croppedUri)
                             }
-                        }
-                    },
-                    enabled = bitmap != null && !saving,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.Teal500,
-                        contentColor = Color(0xFF0A0C10),
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFF0A0C10),
+                        },
+                        modifier = Modifier.weight(1.3f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassModalDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    subtitle: String? = null,
+    showCloseButton: Boolean = true,
+    actions: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .frostedGlass(
+                    cornerRadius = 28.dp,
+                    fillColor = GlassColors.ModalFill,
+                    elevated = true,
+                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = subtitle,
+                            color = Color.White.copy(alpha = 0.54f),
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    } else {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Apply Crop", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+                if (showCloseButton) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .pressScale()
+                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                            .clickable(onClick = onDismissRequest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { if (!saving) onCancel() }) {
-                Text("Cancel", color = AppColors.Slate400)
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+
+            if (actions != null) {
+                actions()
             }
+        }
+    }
+}
+
+@Composable
+fun GlassTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String? = null,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 6,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label?.let {
+            { Text(it, color = Color.White.copy(alpha = 0.58f), fontSize = 12.sp) }
         },
+        placeholder = placeholder?.let {
+            { Text(it, color = Color.White.copy(alpha = 0.38f), fontSize = 13.sp) }
+        },
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Color.White.copy(alpha = 0.36f),
+            unfocusedBorderColor = GlassColors.SubtleBorder,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedContainerColor = GlassColors.FieldFill,
+            unfocusedContainerColor = GlassColors.FieldFill,
+            cursorColor = Color.White,
+        ),
+        modifier = modifier.fillMaxWidth(),
     )
 }
+
+@Composable
+fun GlassPrimaryPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    val bg = when {
+        !enabled -> Color.White.copy(alpha = 0.14f)
+        destructive -> GlassColors.HeartPink
+        else -> Color.White
+    }
+    val fg = when {
+        !enabled -> Color.White.copy(alpha = 0.42f)
+        destructive -> Color.White
+        else -> Color(0xFF0A0B0E)
+    }
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .pressScale()
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun GlassSecondaryPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .pressScale()
+            .frostedPill(active = false)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = Color.White.copy(alpha = if (enabled) 0.88f else 0.38f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+

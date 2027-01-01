@@ -1356,16 +1356,33 @@ fun SettingsPane(
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onScrollPx: ((Int) -> Unit)? = null,
+    hazeState: HazeState? = null,
 ) {
+    val scrollState = rememberScrollState()
+    if (onScrollPx != null) {
+        LaunchedEffect(scrollState) {
+            snapshotFlow { scrollState.value }.collect { px -> onScrollPx(px) }
+        }
+    }
+    val scrolledPastHeader = scrollState.value > 72
+    val headerFade by animateFloatAsState(
+        targetValue = if (scrolledPastHeader) 0.12f else 1f,
+        animationSpec = tween(200),
+        label = "settingsHeaderFade",
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
+            modifier = Modifier.alpha(headerFade),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1389,10 +1406,10 @@ fun SettingsPane(
             Text(
                 text = "Settings",
                 color = Color.White,
-                fontSize = 28.sp,
+                fontSize = 32.sp,
                 fontFamily = EditorialSerif,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = (-0.6).sp,
             )
         }
 
@@ -1689,6 +1706,14 @@ fun SettingsPane(
 
         Spacer(modifier = Modifier.height(168.dp))
     }
+
+        CollapsingEditorialTopBar(
+            title = "Settings",
+            visible = scrolledPastHeader,
+            hazeState = hazeState,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
 }
 
 private val TonalCardFill = Color(0xFF141519)
@@ -1760,8 +1785,16 @@ fun MusicHomePane(
     coverFileProvider: (String?) -> java.io.File? = { null },
     hazeState: HazeState? = null,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var scrolledPastHeader by remember { mutableStateOf(false) }
+    var recapPeriod by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
+    var sharingBusy by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var selectedRecapCard by remember { mutableStateOf(RecapCardKind.SUMMARY) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewRendering by remember { mutableStateOf(false) }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
@@ -1779,6 +1812,56 @@ fun MusicHomePane(
 
     val summary = remember(listeningLog, tracks) {
         computeListeningSummary(listeningLog, tracks, AnalyticsPeriod.MONTH)
+    }
+    val recapSummary = remember(listeningLog, tracks, recapPeriod) {
+        computeListeningSummary(listeningLog, tracks, recapPeriod)
+    }
+    val recapDisplayTracks = remember(recapSummary.topTracks, tracks) {
+        if (recapSummary.topTracks.isNotEmpty()) {
+            recapSummary.topTracks
+        } else {
+            tracks.take(5).map { RankedTrack(it, 0, 0L) }
+        }
+    }
+
+    LaunchedEffect(showShareSheet, selectedRecapCard, recapPeriod, recapSummary, recapDisplayTracks) {
+        if (!showShareSheet) return@LaunchedEffect
+        previewRendering = true
+        try {
+            previewBitmap = RecapShareHelper.renderRecapBitmap(
+                context = context,
+                kind = selectedRecapCard,
+                summary = recapSummary,
+                displayTracks = recapDisplayTracks,
+                period = recapPeriod,
+            )
+        } catch (_: Exception) {
+        } finally {
+            previewRendering = false
+        }
+    }
+
+    fun triggerShare(preferWhatsApp: Boolean) {
+        if (sharingBusy) return
+        sharingBusy = true
+        scope.launch {
+            try {
+                val bmp = previewBitmap ?: RecapShareHelper.renderRecapBitmap(
+                    context = context,
+                    kind = selectedRecapCard,
+                    summary = recapSummary,
+                    displayTracks = recapDisplayTracks,
+                    period = recapPeriod,
+                )
+                val file = RecapShareHelper.saveBitmapForShare(context, bmp, selectedRecapCard)
+                RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            } finally {
+                sharingBusy = false
+                showShareSheet = false
+            }
+        }
     }
 
     val jumpBackIn = remember(summary.topTracks, tracks) {
@@ -2206,6 +2289,183 @@ fun MusicHomePane(
                 }
             }
 
+            // Listening Recap / Time Listened Card (moved onto Home alongside Jump Back In & Recently Added)
+            item(key = "home_recap") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Listening Recap",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .pressScale()
+                                .frostedPill(active = false)
+                                .clickable(enabled = !sharingBusy) { showShareSheet = true }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share Recap",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = if (sharingBusy) "Preparing…" else "Share Recap",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .restingGlassCard(cornerRadius = 24.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Time Listened",
+                                        color = Color.White.copy(alpha = 0.60f),
+                                        fontSize = 13.sp,
+                                        fontFamily = EditorialSerif,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = formatListeningTime(recapSummary.totalMinutes),
+                                        color = Color.White,
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (recapPeriod == AnalyticsPeriod.WEEK) {
+                                            "Based on weekly trends"
+                                        } else {
+                                            "Based on 28-day monthly trends"
+                                        },
+                                        color = Color.White.copy(alpha = 0.44f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                SlidingPeriodToggle(
+                                    period = recapPeriod,
+                                    onSelect = { recapPeriod = it },
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            SmoothTrendSparkline(
+                                buckets = recapSummary.buckets,
+                                peakIndex = recapSummary.peakIndex,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            )
+                        }
+
+                        if (recapDisplayTracks.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.06f)),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "TOP TRACKS",
+                                    color = Color.White.copy(alpha = 0.46f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                )
+                                recapDisplayTracks.take(4).forEachIndexed { idx, ranked ->
+                                    val isCurrent = ranked.track.relativeKey == currentTrackKey
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onPlayTrack(ranked.track, recapDisplayTracks.map { it.track }, "Listening Recap")
+                                            }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            color = Color.White.copy(alpha = 0.44f),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.width(16.dp),
+                                        )
+                                        AlbumArtBox(
+                                            contentUri = ranked.track.contentUri,
+                                            customCoverPath = ranked.track.customCoverPath,
+                                            size = 38.dp,
+                                            cornerRadius = 9.dp,
+                                            maxDecodePx = 96,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = ranked.track.title,
+                                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = ranked.track.artist,
+                                                color = Color.White.copy(alpha = 0.52f),
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (ranked.plays > 0) {
+                                            Text(
+                                                text = formatListensCount(ranked.plays),
+                                                color = Color.White.copy(alpha = 0.46f),
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "home_bottom_spacer") {
                 Spacer(modifier = Modifier.height(168.dp))
             }
@@ -2239,635 +2499,99 @@ fun MusicHomePane(
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
-}
-
-@Composable
-fun YouTabPane(
-    tracks: List<Track>,
-    listeningLog: List<ListeningEntry>,
-    currentTrackKey: String?,
-    availableUpdate: AppUpdateInfo?,
-    updateDownloadProgress: Float?,
-    onPlayTrack: (Track, List<Track>) -> Unit,
-    onOpenSync: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onInstallUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
-    onScrollPx: (Int) -> Unit,
-    hazeState: HazeState? = null,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
-    var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
-    var sharingBusy by remember { mutableStateOf(false) }
-    var showShareSheet by remember { mutableStateOf(false) }
-    var selectedRecapCard by remember { mutableStateOf(RecapCardKind.SUMMARY) }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var previewRendering by remember { mutableStateOf(false) }
-
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.value }.collect { px ->
-            onScrollPx(px)
-        }
-    }
-
-    val scrolledPastHeader = scrollState.value > 76
-    val headerFade by animateFloatAsState(
-        targetValue = if (scrolledPastHeader) 0.12f else 1f,
-        animationSpec = tween(200),
-        label = "youHeaderFade",
-    )
-
-    val summary = remember(listeningLog, tracks, period) {
-        computeListeningSummary(listeningLog, tracks, period)
-    }
-
-    val displayTracks = remember(summary.topTracks, tracks) {
-        if (summary.topTracks.isNotEmpty()) {
-            summary.topTracks
-        } else {
-            tracks.take(5).map { RankedTrack(it, 0, 0L) }
-        }
-    }
-
-    LaunchedEffect(showShareSheet, selectedRecapCard, period, summary, displayTracks) {
-        if (!showShareSheet) return@LaunchedEffect
-        previewRendering = true
-        try {
-            previewBitmap = RecapShareHelper.renderRecapBitmap(
-                context = context,
-                kind = selectedRecapCard,
-                summary = summary,
-                displayTracks = displayTracks,
-                period = period,
-            )
-        } catch (_: Exception) {
-        } finally {
-            previewRendering = false
-        }
-    }
-
-    fun triggerShare(preferWhatsApp: Boolean) {
-        if (sharingBusy) return
-        sharingBusy = true
-        scope.launch {
-            try {
-                val bmp = previewBitmap ?: RecapShareHelper.renderRecapBitmap(
-                    context = context,
-                    kind = selectedRecapCard,
-                    summary = summary,
-                    displayTracks = displayTracks,
-                    period = period,
-                )
-                val file = RecapShareHelper.saveBitmapForShare(context, bmp, selectedRecapCard)
-                RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)
-            } catch (e: Exception) {
-                Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
-            } finally {
-                sharingBusy = false
-                showShareSheet = false
-            }
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Editorial Header: "You" + Share Recap pill + Circular Settings pill (with update dot)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(headerFade),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "You",
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontFamily = EditorialSerif,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .pressScale()
-                            .frostedPill(active = false)
-                            .clickable(enabled = !sharingBusy) { showShareSheet = true }
-                            .padding(horizontal = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share Recap",
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = if (sharingBusy) "Preparing…" else "Share Recap",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .pressScale()
-                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
-                            .clickable(onClick = onOpenSettings),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = Color.White.copy(alpha = 0.90f),
-                            modifier = Modifier.size(19.dp),
-                        )
-                        if (availableUpdate != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(7.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(GlassColors.HeartPink),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Update card right at top of You when available
-            if (availableUpdate != null) {
-                UpdateNotificationBanner(
-                    update = availableUpdate,
-                    progress = updateDownloadProgress,
-                    onUpdateClick = onInstallUpdate,
-                    onDismiss = onDismissUpdate,
-                )
-            }
-
-            // Listening Time / Recap Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(TonalCardFill)
-                    .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp)),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column {
-                            Text(
-                                text = "Time Listened",
-                                color = Color.White.copy(alpha = 0.60f),
-                                fontSize = 13.sp,
-                                fontFamily = EditorialSerif,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = formatListeningTime(summary.totalMinutes),
-                                color = Color.White,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (period == AnalyticsPeriod.WEEK) {
-                                    "Based on weekly trends"
-                                } else {
-                                    "Based on 28-day monthly trends"
-                                },
-                                color = Color.White.copy(alpha = 0.44f),
-                                fontSize = 11.sp,
-                            )
-                        }
-                        SlidingPeriodToggle(
-                            period = period,
-                            onSelect = { period = it },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    SmoothTrendSparkline(
-                        buckets = summary.buckets,
-                        peakIndex = summary.peakIndex,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp),
-                    )
-                }
-
-                if (displayTracks.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.06f)),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "TOP TRACKS",
-                            color = Color.White.copy(alpha = 0.46f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                        )
-                        displayTracks.take(4).forEachIndexed { idx, ranked ->
-                            val isCurrent = ranked.track.relativeKey == currentTrackKey
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPlayTrack(ranked.track, displayTracks.map { it.track }) }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    color = Color.White.copy(alpha = 0.44f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.width(16.dp),
-                                )
-                                AlbumArtBox(
-                                    contentUri = ranked.track.contentUri,
-                                    customCoverPath = ranked.track.customCoverPath,
-                                    size = 38.dp,
-                                    cornerRadius = 9.dp,
-                                    maxDecodePx = 96,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = ranked.track.title,
-                                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = ranked.track.artist,
-                                        color = Color.White.copy(alpha = 0.52f),
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (ranked.plays > 0) {
-                                    Text(
-                                        text = formatListensCount(ranked.plays),
-                                        color = Color.White.copy(alpha = 0.46f),
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Wi-Fi Sync & Settings Tonal Group
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(TonalCardFill)
-                    .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenSync)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Wi-Fi Sync",
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Sync music & playlists with your Windows PC",
-                            color = Color.White.copy(alpha = 0.52f),
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.42f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 66.dp, end = 16.dp)
-                        .height(0.5.dp)
-                        .background(Color.White.copy(alpha = 0.07f)),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Settings",
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = if (availableUpdate != null) {
-                                "Update v${availableUpdate.versionName} available"
-                            } else {
-                                "Appearance, dock labels & updates"
-                            },
-                            color = if (availableUpdate != null) GlassColors.HeartPink else Color.White.copy(alpha = 0.52f),
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.42f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(168.dp))
-        }
-
-        CollapsingEditorialTopBar(
-            title = "You",
-            visible = scrolledPastHeader,
-            hazeState = hazeState,
-            trailing = {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .pressScale()
-                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
-                        .clickable(onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    if (availableUpdate != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(GlassColors.HeartPink),
-                        )
-                    }
-                }
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-    }
 
     if (showShareSheet) {
-        AlertDialog(
+        GlassModalDialog(
             onDismissRequest = { if (!sharingBusy) showShareSheet = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .frostedGlass(
-                    cornerRadius = 26.dp,
-                    fillColor = GlassColors.ModalFill,
-                    elevated = true,
-                ),
-            containerColor = Color.Transparent,
-            title = {
+            title = "Share Listening Recap",
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Share Listening Recap",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontFamily = EditorialSerif,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .pressScale()
-                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
-                            .clickable(enabled = !sharingBusy) { showShareSheet = false },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            },
-            text = {
-                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .frostedCapsule(fillColor = GlassColors.FieldFill, borderColor = GlassColors.SubtleBorder)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .frostedCapsule(fillColor = GlassColors.FieldFill, borderColor = GlassColors.SubtleBorder)
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RecapCardKind.entries.forEach { kind ->
-                            val selected = selectedRecapCard == kind
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .pressScale()
-                                    .frostedPill(active = selected)
-                                    .clickable { selectedRecapCard = kind }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = kind.label,
-                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 240.dp, max = 380.dp)
-                            .restingGlassCard(cornerRadius = 18.dp, fillColor = GlassColors.FieldFill),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val bmp = previewBitmap
-                        if (previewRendering && bmp == null) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                                color = Color.White,
+                    RecapCardKind.entries.forEach { kind ->
+                        val selected = selectedRecapCard == kind
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .pressScale()
+                                .frostedPill(active = selected)
+                                .clickable { selectedRecapCard = kind }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = kind.label,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        } else if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = selectedRecapCard.label,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 370.dp)
-                                    .padding(8.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
-                            )
-                            if (previewRendering) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.White,
-                                )
-                            }
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .pressScale()
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable(enabled = !sharingBusy && !previewRendering) {
-                                triggerShare(preferWhatsApp = true)
-                            },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Share,
-                            contentDescription = null,
-                            tint = Color(0xFF0A0B0E),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (sharingBusy) "Sharing…" else "Share to WhatsApp",
-                            color = Color(0xFF0A0B0E),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .pressScale()
-                            .frostedPill(active = false)
-                            .clickable(enabled = !sharingBusy && !previewRendering) {
-                                triggerShare(preferWhatsApp = false)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Share to Other Apps",
-                            color = Color.White.copy(alpha = 0.88f),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
                     }
                 }
-            },
-            confirmButton = {},
-        )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 240.dp, max = 380.dp)
+                        .restingGlassCard(cornerRadius = 18.dp, fillColor = GlassColors.FieldFill),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = previewBitmap
+                    if (previewRendering && bmp == null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = Color.White,
+                        )
+                    } else if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = selectedRecapCard.label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 370.dp)
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                        )
+                        if (previewRendering) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+
+                GlassPrimaryPill(
+                    text = if (sharingBusy) "Sharing…" else "Share to WhatsApp",
+                    enabled = !sharingBusy && !previewRendering,
+                    onClick = { triggerShare(preferWhatsApp = true) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GlassSecondaryPill(
+                    text = "Share to Other Apps",
+                    enabled = !sharingBusy && !previewRendering,
+                    onClick = { triggerShare(preferWhatsApp = false) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
+
 
