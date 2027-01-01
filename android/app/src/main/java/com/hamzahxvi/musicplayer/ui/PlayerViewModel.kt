@@ -1484,7 +1484,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Built-in MP3 Downloader (Same workflow as Windows!) ---
 
-    fun searchSongsForDownload(query: String, avoidMvLiveCover: Boolean) {
+    fun searchSongsForDownload(query: String, avoidMvLiveCover: Boolean = true) {
         viewModelScope.launch {
             _ui.update {
                 it.copy(
@@ -1500,7 +1500,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         songSearching = false,
                         songSearchResult = res,
                         songSearchError = if (res.candidates.isEmpty()) {
-                            "No clean audio tracks found (filtered out ${res.filteredOutCount} MV/Live/Cover results). Try unchecking the filter or refining the song name."
+                            "No clean audio tracks found (filtered out ${res.filteredOutCount} MV/Live/Cover results). Try adding \"audio\" or refining the song name."
                         } else {
                             null
                         },

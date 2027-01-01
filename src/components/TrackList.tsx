@@ -377,7 +377,7 @@ export const TrackList: React.FC<TrackListProps> = ({
         </p>
         <p className="text-xs text-slate-400 mt-1 max-w-sm">
           {trimmedQuery
-            ? `"${trimmedQuery}" wasn't found in your library. Want to download it with Song Downloader?`
+            ? `"${trimmedQuery}" wasn't found in your library. Want to download it with Downloader?`
             : isFavouritesView
             ? "Tap the heart icon on any song to add it to Favourite."
             : "Add songs to this view or select another folder."}
@@ -391,7 +391,7 @@ export const TrackList: React.FC<TrackListProps> = ({
             className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold bg-[var(--app-accent)] text-[var(--app-accent-fg)] cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Search &ldquo;{trimmedQuery}&rdquo; in Song Downloader</span>
+            <span>Search &ldquo;{trimmedQuery}&rdquo; in Downloader</span>
           </motion.button>
         )}
       </div>

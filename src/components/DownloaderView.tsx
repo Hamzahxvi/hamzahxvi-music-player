@@ -113,7 +113,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
 }) => {
   const [urlInput, setUrlInput] = useState("");
   const [allowPlaylist, setAllowPlaylist] = useState(false);
-  const [avoidMvLiveCover, setAvoidMvLiveCover] = useState(true);
+  const avoidMvLiveCover = true;
   const [submitting, setSubmitting] = useState(false);
   const [searchingSong, setSearchingSong] = useState(false);
   const [searchModal, setSearchModal] = useState<SongSearchResponse | null>(null);
@@ -347,7 +347,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">
-              Song Downloader
+              Downloader
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               Search by song title or paste links — best quality &amp; auto-enriched metadata
@@ -475,15 +475,6 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-5">
-            <Checkbox
-              theme="dark"
-              size="sm"
-              color="#ffffff"
-              checked={avoidMvLiveCover}
-              onChange={setAvoidMvLiveCover}
-              label="Avoid MV, Concert & Covers"
-            />
-
             {!isSongSearchMode && (
               <Checkbox
                 theme="dark"
@@ -938,8 +929,7 @@ export const DownloaderView: React.FC<DownloaderViewProps> = ({
                   </p>
                   <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
                     All search results were Music Videos, Live Concerts, or Covers. Try adding
-                    &ldquo;audio&rdquo; to your query or unchecking &ldquo;Avoid MV, Concert &amp;
-                    Covers&rdquo;.
+                    &ldquo;audio&rdquo; or the artist name to your query, or paste a direct link.
                   </p>
                 </div>
               ) : (

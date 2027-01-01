@@ -693,7 +693,7 @@ export const App: React.FC = () => {
         return { title: "Favourite", subtitle: countLabel };
       case "downloads":
         return {
-          title: "Song Downloader",
+          title: "Downloader",
           subtitle: `${countLabel} in Download Folder`,
         };
       case "folder":

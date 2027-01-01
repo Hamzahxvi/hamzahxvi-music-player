@@ -4,35 +4,33 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -42,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -49,6 +48,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -59,6 +60,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -66,9 +69,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -78,7 +83,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +105,19 @@ enum class NowPlayingTab(val label: String) {
     DETAILS("Details"),
     LYRICS("Lyrics"),
     QUEUE("Queue"),
+}
+
+private fun formatAudioQualityBadge(track: Track, totalMs: Long): String? {
+    val fmt = track.format.trim().uppercase()
+    if (fmt.isEmpty()) return null
+    if (fmt in setOf("FLAC", "WAV", "ALAC", "AIFF")) return fmt
+    if (track.sizeBytes > 0L && totalMs > 1000L) {
+        val kbps = ((track.sizeBytes * 8L) / totalMs).toInt()
+        if (kbps in 32..2400) {
+            return "$fmt · $kbps kbps"
+        }
+    }
+    return fmt
 }
 
 @Composable
@@ -126,12 +147,13 @@ fun NowPlayingScreen(
     initialTab: NowPlayingTab = NowPlayingTab.DETAILS,
     queueSourceLabel: String = "All Songs",
     @Suppress("UNUSED_PARAMETER") trackNumber: Int = 1,
-    @Suppress("UNUSED_PARAMETER") nextTrack: Track? = null,
+    nextTrack: Track? = null,
     upNextTracks: List<Track> = emptyList(),
     onPlayQueueTrack: ((Track) -> Unit)? = null,
 ) {
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     var showOnlineLyricsDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var sideBySide by remember { mutableStateOf(false) }
     var syncScroll by remember { mutableStateOf(true) }
     var selectedLang by remember(track.relativeKey, lyrics) {
@@ -146,6 +168,7 @@ fun NowPlayingScreen(
 
     BackHandler(enabled = true) {
         when {
+            showOverflowMenu -> showOverflowMenu = false
             showOnlineLyricsDialog -> showOnlineLyricsDialog = false
             activeTab != NowPlayingTab.DETAILS -> activeTab = NowPlayingTab.DETAILS
             else -> onClose()
@@ -155,8 +178,27 @@ fun NowPlayingScreen(
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     val displayPos = scrubPreviewMs ?: positionMs
+    val remainingMs = (totalMs - displayPos).coerceAtLeast(0L)
+    val qualityBadge = remember(track.relativeKey, track.format, track.sizeBytes, totalMs) {
+        formatAudioQualityBadge(track, totalMs)
+    }
     val ambientTint = rememberAmbientTintColor(track)
     val npHazeState = remember { HazeState() }
+
+    // Swipe-to-skip state for hero artwork
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 58.dp.toPx() }
+    val maxArtDragPx = with(density) { 120.dp.toPx() }
+    var artDragPx by remember { mutableFloatStateOf(0f) }
+    var artSwipeDir by remember { mutableIntStateOf(1) }
+    val animatedArtDragPx by animateFloatAsState(
+        targetValue = artDragPx,
+        animationSpec = liquidSpring(response = 0.30f),
+        label = "npArtDragOffset",
+    )
+    val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnPrevious by rememberUpdatedState(onPrevious)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Background Haze source with living prime-period IGN-dithered cover backdrop
@@ -182,17 +224,15 @@ fun NowPlayingScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
-            // Top Bar: Floating Circular Dismiss | Sliding Details/Lyrics/Queue Haze Pill | Edit
+            // Top Bar: Compact "Playing from" + Source Title on left; subtle circular frosted pills on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(38.dp)
-                        .pressScale()
-                        .frostedCapsule(hazeState = npHazeState)
+                        .weight(1f)
                         .clickable {
                             if (activeTab != NowPlayingTab.DETAILS) {
                                 activeTab = NowPlayingTab.DETAILS
@@ -200,82 +240,167 @@ fun NowPlayingScreen(
                                 onClose()
                             }
                         },
-                    contentAlignment = Alignment.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Minimize player",
-                        tint = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-
-                // Animated Sliding 3-Tab Haze Segmented Pill
-                val tabEntries = NowPlayingTab.entries
-                val activeTabIdx = tabEntries.indexOf(activeTab).coerceAtLeast(0)
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .width(210.dp)
-                        .height(38.dp)
-                        .frostedCapsule(hazeState = npHazeState)
-                        .padding(3.dp),
-                ) {
-                    val segWidth = maxWidth / tabEntries.size
-                    val (pillStart, pillEnd) = rememberCoupledTabPillBounds(activeTabIdx, tabEntries.size)
-                    val pillOffset = segWidth * pillStart
-                    val pillWidth = segWidth * (pillEnd - pillStart).coerceAtLeast(1f)
-                    val stretchDelta = (pillEnd - pillStart - 1f).coerceAtLeast(0f)
-
                     Box(
                         modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(pillWidth)
-                            .fillMaxHeight()
-                            .travelingLensPill(stretchDelta),
-                    )
-
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        tabEntries.forEach { tab ->
-                            val selected = activeTab == tab
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .clickable { activeTab = tab },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            }
-                        }
+                            .size(36.dp)
+                            .pressScale()
+                            .frostedCapsule(hazeState = npHazeState),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Minimize player",
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PLAYING FROM",
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = queueSourceLabel.ifBlank { "All Songs" },
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .pressScale()
-                        .frostedCapsule(hazeState = npHazeState)
-                        .clickable(onClick = onEditDetails),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit song details",
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(17.dp),
-                    )
+                    // Lyrics / Queue quick toggle pill
+                    val overlayActive = activeTab != NowPlayingTab.DETAILS
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .pressScale()
+                            .frostedCapsule(
+                                fillColor = if (overlayActive) GlassColors.ActivePillFill else GlassColors.PillFill,
+                                borderColor = if (overlayActive) GlassColors.ActivePillBorder else null,
+                                hazeState = npHazeState,
+                            )
+                            .clickable {
+                                activeTab = when (activeTab) {
+                                    NowPlayingTab.DETAILS -> NowPlayingTab.LYRICS
+                                    NowPlayingTab.LYRICS -> NowPlayingTab.QUEUE
+                                    NowPlayingTab.QUEUE -> NowPlayingTab.DETAILS
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (activeTab == NowPlayingTab.QUEUE) {
+                                Icons.AutoMirrored.Filled.QueueMusic
+                            } else {
+                                Icons.Default.Lyrics
+                            },
+                            contentDescription = "Toggle Lyrics or Queue",
+                            tint = if (overlayActive) Color.White else Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+
+                    // Edit Metadata pill
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .pressScale()
+                            .frostedCapsule(hazeState = npHazeState)
+                            .clickable(onClick = onEditDetails),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit song details",
+                            tint = Color.White.copy(alpha = 0.84f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    // Overflow pill
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .pressScale()
+                                .frostedCapsule(hazeState = npHazeState)
+                                .clickable { showOverflowMenu = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreHoriz,
+                                contentDescription = "More options",
+                                tint = Color.White.copy(alpha = 0.86f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            containerColor = Color(0xFF16181F),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit Metadata", color = Color.White, fontSize = 13.sp) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onEditDetails()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Find Online Lyrics", color = Color.White, fontSize = 13.sp) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showOnlineLyricsDialog = true
+                                    onSearchOnlineLyrics()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (activeTab == NowPlayingTab.LYRICS) "Show Artwork" else "Lyrics",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    activeTab = if (activeTab == NowPlayingTab.LYRICS) NowPlayingTab.DETAILS else NowPlayingTab.LYRICS
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (activeTab == NowPlayingTab.QUEUE) "Show Artwork" else "Up Next Queue",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    activeTab = if (activeTab == NowPlayingTab.QUEUE) NowPlayingTab.DETAILS else NowPlayingTab.QUEUE
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Main Body: Smooth crossfade + subtle vertical slide between Details | Lyrics | Queue
+            // Main Body: Smooth crossfade between Details (Swipeable Artwork) | Lyrics | Queue
             AnimatedContent(
                 targetState = activeTab,
                 transitionSpec = {
@@ -290,30 +415,83 @@ fun NowPlayingScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            // Large 300.dp rounded-3xl artwork with soft colored ambient shadow
+                            // Swipeable Hero Artwork (RoundedCornerShape 24.dp)
                             Box(
                                 modifier = Modifier
-                                    .size(300.dp)
-                                    .shadow(
-                                        elevation = 28.dp,
-                                        shape = RoundedCornerShape(28.dp),
-                                        ambientColor = ambientTint,
-                                        spotColor = ambientTint,
-                                    ),
+                                    .fillMaxWidth()
+                                    .pointerInput(swipeThresholdPx) {
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = {
+                                                when {
+                                                    artDragPx < -swipeThresholdPx -> {
+                                                        artSwipeDir = 1
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        currentOnNext()
+                                                    }
+                                                    artDragPx > swipeThresholdPx -> {
+                                                        artSwipeDir = -1
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        currentOnPrevious()
+                                                    }
+                                                }
+                                                artDragPx = 0f
+                                            },
+                                            onDragCancel = { artDragPx = 0f },
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                artDragPx = (artDragPx + dragAmount * 0.72f)
+                                                    .coerceIn(-maxArtDragPx, maxArtDragPx)
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                AlbumArtBox(
-                                    contentUri = track.contentUri,
-                                    customCoverPath = track.customCoverPath,
-                                    size = 300.dp,
-                                    cornerRadius = 28.dp,
-                                    maxDecodePx = 720,
-                                )
+                                AnimatedContent(
+                                    targetState = track,
+                                    contentKey = { it.relativeKey },
+                                    transitionSpec = {
+                                        val dir = artSwipeDir
+                                        (slideInHorizontally(
+                                            animationSpec = liquidSpring(response = 0.36f),
+                                            initialOffsetX = { fullWidth -> (fullWidth * 0.45f * dir).toInt() },
+                                        ) + fadeIn(tween(200))) togetherWith
+                                            (slideOutHorizontally(
+                                                animationSpec = liquidSpring(response = 0.36f),
+                                                targetOffsetX = { fullWidth -> (-fullWidth * 0.45f * dir).toInt() },
+                                            ) + fadeOut(tween(150)))
+                                    },
+                                    label = "npHeroArtworkSwipe",
+                                ) { shownTrack ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(296.dp)
+                                            .graphicsLayer {
+                                                translationX = animatedArtDragPx * 0.65f
+                                                rotationZ = animatedArtDragPx * 0.014f
+                                            }
+                                            .shadow(
+                                                elevation = 28.dp,
+                                                shape = RoundedCornerShape(24.dp),
+                                                ambientColor = ambientTint,
+                                                spotColor = ambientTint,
+                                            ),
+                                    ) {
+                                        AlbumArtBox(
+                                            contentUri = shownTrack.contentUri,
+                                            customCoverPath = shownTrack.customCoverPath,
+                                            size = 296.dp,
+                                            cornerRadius = 24.dp,
+                                            maxDecodePx = 720,
+                                        )
+                                    }
+                                }
                             }
 
+                            // Left-aligned bold title + muted artist with circular frosted Heart button on right
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -332,7 +510,7 @@ fun NowPlayingScreen(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         text = track.artist,
                                         color = Color.White.copy(alpha = 0.62f),
@@ -349,6 +527,7 @@ fun NowPlayingScreen(
                                         .frostedCapsule(
                                             fillColor = if (isFavourite) GlassColors.HeartPink.copy(alpha = 0.16f) else GlassColors.PillFill,
                                             borderColor = if (isFavourite) GlassColors.HeartPink.copy(alpha = 0.35f) else null,
+                                            hazeState = npHazeState,
                                         )
                                         .clickable(onClick = onToggleFavourite),
                                     contentAlignment = Alignment.Center,
@@ -356,7 +535,7 @@ fun NowPlayingScreen(
                                     Icon(
                                         imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                         contentDescription = "Favourite",
-                                        tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.72f),
+                                        tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.74f),
                                         modifier = Modifier.size(21.dp),
                                     )
                                 }
@@ -400,57 +579,89 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // Completely borderless scrubber & transport controls floating over the ambient wash
+            // Expanding-lens Scrubber + Timestamps + Audio Quality Pill + Borderless Transport + Floating "After this" Pill
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(horizontal = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ModernSeekBar(
-                    positionMs = displayPos,
-                    durationMs = totalMs,
-                    onScrubPreview = { scrubPreviewMs = it },
-                    onSeek = onSeek,
-                    isLightSurface = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDuration(displayPos),
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ModernSeekBar(
+                        positionMs = displayPos,
+                        durationMs = totalMs,
+                        onScrubPreview = { scrubPreviewMs = it },
+                        onSeek = onSeek,
+                        isLightSurface = false,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        text = formatDuration(totalMs),
-                        color = Color.White.copy(alpha = 0.50f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = formatDuration(displayPos),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                        if (qualityBadge != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .frostedCapsule(
+                                        fillColor = GlassColors.PillFill,
+                                        borderColor = GlassColors.SubtleBorder,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = qualityBadge,
+                                    color = Color.White.copy(alpha = 0.74f),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "-${formatDuration(remainingMs)}",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
+                    }
                 }
 
+                // Clean Borderless Transport Row: Lyrics | Prev | Large Play/Pause | Next | Queue
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(44.dp).pressScale()) {
+                    IconButton(
+                        onClick = {
+                            activeTab = if (activeTab == NowPlayingTab.LYRICS) NowPlayingTab.DETAILS else NowPlayingTab.LYRICS
+                        },
+                        modifier = Modifier.size(44.dp).pressScale(),
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.44f),
-                            modifier = Modifier.size(22.dp),
+                            imageVector = Icons.Default.Lyrics,
+                            contentDescription = "Lyrics",
+                            tint = if (activeTab == NowPlayingTab.LYRICS) Color.White else Color.White.copy(alpha = 0.48f),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(50.dp).pressScale()) {
+                    IconButton(
+                        onClick = {
+                            artSwipeDir = -1
+                            onPrevious()
+                        },
+                        modifier = Modifier.size(50.dp).pressScale(),
+                    ) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
                             contentDescription = "Previous",
@@ -474,7 +685,13 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(34.dp),
                         )
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(50.dp).pressScale()) {
+                    IconButton(
+                        onClick = {
+                            artSwipeDir = 1
+                            onNext()
+                        },
+                        modifier = Modifier.size(50.dp).pressScale(),
+                    ) {
                         Icon(
                             imageVector = Icons.Default.SkipNext,
                             contentDescription = "Next",
@@ -482,12 +699,99 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(32.dp),
                         )
                     }
-                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp).pressScale()) {
+                    IconButton(
+                        onClick = {
+                            activeTab = if (activeTab == NowPlayingTab.QUEUE) NowPlayingTab.DETAILS else NowPlayingTab.QUEUE
+                        },
+                        modifier = Modifier.size(44.dp).pressScale(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = if (activeTab == NowPlayingTab.QUEUE) Color.White else Color.White.copy(alpha = 0.48f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                // Floating Frosted "After this" Bottom Pill with Next Artwork + Title & Shuffle/Repeat on right
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .pressScale(0.985f)
+                        .frostedGlass(
+                            cornerRadius = 20.dp,
+                            fillColor = GlassColors.SurfaceFill,
+                            hazeState = npHazeState,
+                            hazeStyle = GlassColors.DockHazeStyle,
+                            elevated = true,
+                        )
+                        .clickable {
+                            activeTab = if (activeTab == NowPlayingTab.QUEUE) NowPlayingTab.DETAILS else NowPlayingTab.QUEUE
+                        }
+                        .padding(start = 10.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (nextTrack != null) {
+                        AlbumArtBox(
+                            contentUri = nextTrack.contentUri,
+                            customCoverPath = nextTrack.customCoverPath,
+                            size = 34.dp,
+                            cornerRadius = 9.dp,
+                            maxDecodePx = 96,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AFTER THIS",
+                            color = Color.White.copy(alpha = 0.46f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = nextTrack?.title ?: "End of queue",
+                            color = Color.White.copy(alpha = if (nextTrack != null) 0.92f else 0.55f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(36.dp).pressScale()) {
+                        Icon(
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.44f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp).pressScale()) {
                         Icon(
                             imageVector = if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                             contentDescription = "Repeat",
                             tint = if (repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.44f),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

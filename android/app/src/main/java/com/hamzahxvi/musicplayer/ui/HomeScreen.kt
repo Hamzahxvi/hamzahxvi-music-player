@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,18 +30,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -61,8 +71,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -83,10 +95,13 @@ import com.hamzahxvi.musicplayer.BuildConfig
 import com.hamzahxvi.musicplayer.R
 import com.hamzahxvi.musicplayer.model.AppUpdateInfo
 import com.hamzahxvi.musicplayer.model.ListeningEntry
+import com.hamzahxvi.musicplayer.model.Playlist
 import com.hamzahxvi.musicplayer.model.Track
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -1340,6 +1355,7 @@ fun SettingsPane(
     onCheckUpdates: () -> Unit,
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1349,14 +1365,36 @@ fun SettingsPane(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "Settings",
-            color = Color.White,
-            fontSize = 28.sp,
-            fontFamily = EditorialSerif,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (onBack != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .pressScale()
+                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(
+                text = "Settings",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontFamily = EditorialSerif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            )
+        }
 
         // Relocated App Update Glass Card (top of Settings — never clutters Home)
         if (availableUpdate != null) {
@@ -1652,3 +1690,1187 @@ fun SettingsPane(
         Spacer(modifier = Modifier.height(168.dp))
     }
 }
+
+private val TonalCardFill = Color(0xFF141519)
+private val TonalCardBorder = Color.White.copy(alpha = 0.07f)
+
+@Composable
+fun CollapsingEditorialTopBar(
+    title: String,
+    visible: Boolean,
+    hazeState: HazeState? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val barAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(220),
+        label = "collapsingHeaderAlpha",
+    )
+    if (barAlpha <= 0.01f) return
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(barAlpha)
+            .background(Color(0xFF0B0C0F).copy(alpha = if (hazeState != null) 0.72f else 0.90f))
+            .statusBarsPadding()
+            .height(50.dp)
+            .padding(horizontal = 16.dp),
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontFamily = EditorialSerif,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        if (trailing != null) {
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                trailing()
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(Color.White.copy(alpha = 0.08f)),
+        )
+    }
+}
+
+@Composable
+fun MusicHomePane(
+    tracks: List<Track>,
+    listeningLog: List<ListeningEntry>,
+    playlists: List<Playlist>,
+    favourites: Set<String>,
+    currentTrackKey: String?,
+    onPlayTrack: (Track, List<Track>, String) -> Unit,
+    onShuffleAll: () -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+    onOpenFavourites: () -> Unit,
+    onOpenDownloader: () -> Unit,
+    onScroll: (Int, Int) -> Unit,
+    hazeState: HazeState? = null,
+) {
+    val listState = rememberLazyListState()
+    var scrolledPastHeader by remember { mutableStateOf(false) }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) ->
+                scrolledPastHeader = idx > 0 || off > 76
+                onScroll(idx, off)
+            }
+    }
+
+    val dateEyebrow = remember {
+        SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+            .format(Date())
+            .uppercase(Locale.getDefault())
+    }
+
+    val summary = remember(listeningLog, tracks) {
+        computeListeningSummary(listeningLog, tracks, AnalyticsPeriod.MONTH)
+    }
+
+    val jumpBackIn = remember(summary.topTracks, tracks) {
+        val top = summary.topTracks.map { it.track }
+        val combined = (top + tracks).distinctBy { it.relativeKey }
+        combined.take(4)
+    }
+
+    val recentlyAdded = remember(tracks) {
+        tracks.sortedByDescending { it.dateAddedSec }.take(10)
+    }
+
+    val quickPicks = remember(tracks, jumpBackIn) {
+        val used = jumpBackIn.map { it.relativeKey }.toSet()
+        val remaining = tracks.filterNot { it.relativeKey in used }
+        (remaining.ifEmpty { tracks }).take(12)
+    }
+
+    val headerFade by animateFloatAsState(
+        targetValue = if (scrolledPastHeader) 0.12f else 1f,
+        animationSpec = tween(200),
+        label = "homeHeaderFade",
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // Editorial Header: Date Eyebrow + Bold 32.sp "Home" + Frosted Shuffle Pill
+            item(key = "home_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(headerFade),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = dateEyebrow,
+                        color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Home",
+                            color = Color.White,
+                            fontSize = 32.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp,
+                        )
+                        if (tracks.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .pressScale()
+                                    .frostedPill(active = false)
+                                    .clickable(onClick = onShuffleAll)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shuffle,
+                                    contentDescription = "Shuffle",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = "Shuffle",
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (tracks.isEmpty()) {
+                item(key = "home_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(TonalCardFill)
+                            .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp))
+                            .padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Your music library is empty",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Download tracks with the built-in Downloader or sync from your Windows PC.",
+                            color = Color.White.copy(alpha = 0.56f),
+                            fontSize = 12.5.sp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .pressScale()
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .clickable(onClick = onOpenDownloader)
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Open Downloader",
+                                color = Color(0xFF0A0B0E),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Jump Back In (2x2 compact cards)
+                if (jumpBackIn.isNotEmpty()) {
+                    item(key = "home_jump_back") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Jump Back In",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            )
+                            jumpBackIn.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    pair.forEach { track ->
+                                        val isCurrent = track.relativeKey == currentTrackKey
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .pressScale(0.97f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(if (isCurrent) Color.White.copy(alpha = 0.14f) else TonalCardFill)
+                                                .border(
+                                                    0.5.dp,
+                                                    if (isCurrent) Color.White.copy(alpha = 0.25f) else TonalCardBorder,
+                                                    RoundedCornerShape(16.dp),
+                                                )
+                                                .clickable { onPlayTrack(track, jumpBackIn, "Jump Back In") }
+                                                .padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                        ) {
+                                            AlbumArtBox(
+                                                contentUri = track.contentUri,
+                                                customCoverPath = track.customCoverPath,
+                                                size = 44.dp,
+                                                cornerRadius = 10.dp,
+                                                maxDecodePx = 128,
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = track.title,
+                                                    color = Color.White,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = track.artist,
+                                                    color = Color.White.copy(alpha = 0.55f),
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recently Added horizontal carousel
+                if (recentlyAdded.isNotEmpty()) {
+                    item(key = "home_recent") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Recently Added",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(recentlyAdded, key = { "rec_${it.relativeKey}" }) { track ->
+                                    val isCurrent = track.relativeKey == currentTrackKey
+                                    Column(
+                                        modifier = Modifier
+                                            .width(136.dp)
+                                            .pressScale(0.96f)
+                                            .clickable { onPlayTrack(track, recentlyAdded, "Recently Added") },
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        AlbumArtBox(
+                                            contentUri = track.contentUri,
+                                            customCoverPath = track.customCoverPath,
+                                            size = 136.dp,
+                                            cornerRadius = 18.dp,
+                                            maxDecodePx = 320,
+                                        )
+                                        Text(
+                                            text = track.title,
+                                            color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = track.artist,
+                                            color = Color.White.copy(alpha = 0.52f),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Playlists & Favourites quick shelf
+                if (favourites.isNotEmpty() || playlists.isNotEmpty()) {
+                    item(key = "home_collections") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Your Collections",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (favourites.isNotEmpty()) {
+                                    item(key = "home_fav_card") {
+                                        Row(
+                                            modifier = Modifier
+                                                .pressScale(0.97f)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(TonalCardFill)
+                                                .border(0.5.dp, TonalCardBorder, RoundedCornerShape(18.dp))
+                                                .clickable(onClick = onOpenFavourites)
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(GlassColors.HeartPink.copy(alpha = 0.18f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Favorite,
+                                                    contentDescription = "Favourites",
+                                                    tint = GlassColors.HeartPink,
+                                                    modifier = Modifier.size(19.dp),
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = "Favourites",
+                                                    color = Color.White,
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    text = "${favourites.size} ${if (favourites.size == 1) "song" else "songs"}",
+                                                    color = Color.White.copy(alpha = 0.52f),
+                                                    fontSize = 11.sp,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                items(playlists, key = { "home_pl_${it.id}" }) { pl ->
+                                    Row(
+                                        modifier = Modifier
+                                            .pressScale(0.97f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(TonalCardFill)
+                                            .border(0.5.dp, TonalCardBorder, RoundedCornerShape(18.dp))
+                                            .clickable { onOpenPlaylist(pl.id) }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        val plTracks = remember(pl.trackKeys, tracks) {
+                                            val byKey = tracks.associateBy { it.relativeKey }
+                                            pl.trackKeys.mapNotNull { byKey[it] }
+                                        }
+                                        PlaylistCoverBox(
+                                            playlist = pl,
+                                            tracks = plTracks,
+                                            size = 38.dp,
+                                            cornerRadius = 11.dp,
+                                        )
+                                        Column {
+                                            Text(
+                                                text = pl.name,
+                                                color = Color.White,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${pl.trackKeys.size} ${if (pl.trackKeys.size == 1) "song" else "songs"}",
+                                                color = Color.White.copy(alpha = 0.52f),
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick Picks tonal card
+                if (quickPicks.isNotEmpty()) {
+                    item(key = "home_quick_picks") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Quick Picks",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontFamily = EditorialSerif,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(TonalCardFill)
+                                    .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp)),
+                            ) {
+                                quickPicks.forEachIndexed { idx, track ->
+                                    val isCurrent = track.relativeKey == currentTrackKey
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onPlayTrack(track, quickPicks, "Quick Picks") }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        AlbumArtBox(
+                                            contentUri = track.contentUri,
+                                            customCoverPath = track.customCoverPath,
+                                            size = 44.dp,
+                                            cornerRadius = 11.dp,
+                                            maxDecodePx = 128,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = track.title,
+                                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f),
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = track.artist,
+                                                color = Color.White.copy(alpha = 0.52f),
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            text = formatDuration(track.durationMs),
+                                            color = Color.White.copy(alpha = 0.42f),
+                                            fontSize = 11.5.sp,
+                                        )
+                                    }
+                                    if (idx < quickPicks.lastIndex) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 70.dp, end = 14.dp)
+                                                .height(0.5.dp)
+                                                .background(Color.White.copy(alpha = 0.06f)),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "home_bottom_spacer") {
+                Spacer(modifier = Modifier.height(168.dp))
+            }
+        }
+
+        CollapsingEditorialTopBar(
+            title = "Home",
+            visible = scrolledPastHeader,
+            hazeState = hazeState,
+            trailing = if (tracks.isNotEmpty()) {
+                {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .pressScale()
+                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                            .clickable(onClick = onShuffleAll),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+}
+
+@Composable
+fun YouTabPane(
+    tracks: List<Track>,
+    listeningLog: List<ListeningEntry>,
+    currentTrackKey: String?,
+    availableUpdate: AppUpdateInfo?,
+    updateDownloadProgress: Float?,
+    onPlayTrack: (Track, List<Track>) -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    onScrollPx: (Int) -> Unit,
+    hazeState: HazeState? = null,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    var period by remember { mutableStateOf(AnalyticsPeriod.WEEK) }
+    var sharingBusy by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var selectedRecapCard by remember { mutableStateOf(RecapCardKind.SUMMARY) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewRendering by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value }.collect { px ->
+            onScrollPx(px)
+        }
+    }
+
+    val scrolledPastHeader = scrollState.value > 76
+    val headerFade by animateFloatAsState(
+        targetValue = if (scrolledPastHeader) 0.12f else 1f,
+        animationSpec = tween(200),
+        label = "youHeaderFade",
+    )
+
+    val summary = remember(listeningLog, tracks, period) {
+        computeListeningSummary(listeningLog, tracks, period)
+    }
+
+    val displayTracks = remember(summary.topTracks, tracks) {
+        if (summary.topTracks.isNotEmpty()) {
+            summary.topTracks
+        } else {
+            tracks.take(5).map { RankedTrack(it, 0, 0L) }
+        }
+    }
+
+    LaunchedEffect(showShareSheet, selectedRecapCard, period, summary, displayTracks) {
+        if (!showShareSheet) return@LaunchedEffect
+        previewRendering = true
+        try {
+            previewBitmap = RecapShareHelper.renderRecapBitmap(
+                context = context,
+                kind = selectedRecapCard,
+                summary = summary,
+                displayTracks = displayTracks,
+                period = period,
+            )
+        } catch (_: Exception) {
+        } finally {
+            previewRendering = false
+        }
+    }
+
+    fun triggerShare(preferWhatsApp: Boolean) {
+        if (sharingBusy) return
+        sharingBusy = true
+        scope.launch {
+            try {
+                val bmp = previewBitmap ?: RecapShareHelper.renderRecapBitmap(
+                    context = context,
+                    kind = selectedRecapCard,
+                    summary = summary,
+                    displayTracks = displayTracks,
+                    period = period,
+                )
+                val file = RecapShareHelper.saveBitmapForShare(context, bmp, selectedRecapCard)
+                RecapShareHelper.launchShareIntent(context, file, preferWhatsApp)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            } finally {
+                sharingBusy = false
+                showShareSheet = false
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Editorial Header: "You" + Share Recap pill + Circular Settings pill (with update dot)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(headerFade),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "You",
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontFamily = EditorialSerif,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .pressScale()
+                            .frostedPill(active = false)
+                            .clickable(enabled = !sharingBusy) { showShareSheet = true }
+                            .padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share Recap",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (sharingBusy) "Preparing…" else "Share Recap",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .pressScale()
+                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                            .clickable(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                        if (availableUpdate != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(7.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(GlassColors.HeartPink),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Update card right at top of You when available
+            if (availableUpdate != null) {
+                UpdateNotificationBanner(
+                    update = availableUpdate,
+                    progress = updateDownloadProgress,
+                    onUpdateClick = onInstallUpdate,
+                    onDismiss = onDismissUpdate,
+                )
+            }
+
+            // Listening Time / Recap Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TonalCardFill)
+                    .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column {
+                            Text(
+                                text = "Time Listened",
+                                color = Color.White.copy(alpha = 0.60f),
+                                fontSize = 13.sp,
+                                fontFamily = EditorialSerif,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = formatListeningTime(summary.totalMinutes),
+                                color = Color.White,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (period == AnalyticsPeriod.WEEK) {
+                                    "Based on weekly trends"
+                                } else {
+                                    "Based on 28-day monthly trends"
+                                },
+                                color = Color.White.copy(alpha = 0.44f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        SlidingPeriodToggle(
+                            period = period,
+                            onSelect = { period = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    SmoothTrendSparkline(
+                        buckets = summary.chartBuckets,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp),
+                    )
+                }
+
+                if (displayTracks.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(Color.White.copy(alpha = 0.06f)),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "TOP TRACKS",
+                            color = Color.White.copy(alpha = 0.46f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                        )
+                        displayTracks.take(4).forEachIndexed { idx, ranked ->
+                            val isCurrent = ranked.track.relativeKey == currentTrackKey
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onPlayTrack(ranked.track, displayTracks.map { it.track }) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = Color.White.copy(alpha = 0.44f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(16.dp),
+                                )
+                                AlbumArtBox(
+                                    contentUri = ranked.track.contentUri,
+                                    customCoverPath = ranked.track.customCoverPath,
+                                    size = 38.dp,
+                                    cornerRadius = 9.dp,
+                                    maxDecodePx = 96,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ranked.track.title,
+                                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = ranked.track.artist,
+                                        color = Color.White.copy(alpha = 0.52f),
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (ranked.plays > 0) {
+                                    Text(
+                                        text = formatListensCount(ranked.plays),
+                                        color = Color.White.copy(alpha = 0.46f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Wi-Fi Sync & Settings Tonal Group
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TonalCardFill)
+                    .border(0.5.dp, TonalCardBorder, RoundedCornerShape(24.dp)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSync)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Wi-Fi Sync",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Sync music & playlists with your Windows PC",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.42f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 66.dp, end = 16.dp)
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.07f)),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Settings",
+                            color = Color.White,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (availableUpdate != null) {
+                                "Update v${availableUpdate.versionName} available"
+                            } else {
+                                "Appearance, dock labels & updates"
+                            },
+                            color = if (availableUpdate != null) GlassColors.HeartPink else Color.White.copy(alpha = 0.52f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.42f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(168.dp))
+        }
+
+        CollapsingEditorialTopBar(
+            title = "You",
+            visible = scrolledPastHeader,
+            hazeState = hazeState,
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .pressScale()
+                        .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    if (availableUpdate != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(GlassColors.HeartPink),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+
+    if (showShareSheet) {
+        AlertDialog(
+            onDismissRequest = { if (!sharingBusy) showShareSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .frostedGlass(
+                    cornerRadius = 26.dp,
+                    fillColor = GlassColors.ModalFill,
+                    elevated = true,
+                ),
+            containerColor = Color.Transparent,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Share Listening Recap",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontFamily = EditorialSerif,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .pressScale()
+                            .frostedCapsule(fillColor = GlassColors.PillFill, borderColor = GlassColors.SubtleBorder)
+                            .clickable(enabled = !sharingBusy) { showShareSheet = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .frostedCapsule(fillColor = GlassColors.FieldFill, borderColor = GlassColors.SubtleBorder)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        RecapCardKind.entries.forEach { kind ->
+                            val selected = selectedRecapCard == kind
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .pressScale()
+                                    .frostedPill(active = selected)
+                                    .clickable { selectedRecapCard = kind }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = kind.label,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 380.dp)
+                            .restingGlassCard(cornerRadius = 18.dp, fillColor = GlassColors.FieldFill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val bmp = previewBitmap
+                        if (previewRendering && bmp == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
+                                color = Color.White,
+                            )
+                        } else if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = selectedRecapCard.label,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 370.dp)
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(14.dp)),
+                            )
+                            if (previewRendering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .pressScale()
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(enabled = !sharingBusy && !previewRendering) {
+                                triggerShare(preferWhatsApp = true)
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = null,
+                            tint = Color(0xFF0A0B0E),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (sharingBusy) "Sharing…" else "Share to WhatsApp",
+                            color = Color(0xFF0A0B0E),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .pressScale()
+                            .frostedPill(active = false)
+                            .clickable(enabled = !sharingBusy && !previewRendering) {
+                                triggerShare(preferWhatsApp = false)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Share to Other Apps",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+    }
+}
+

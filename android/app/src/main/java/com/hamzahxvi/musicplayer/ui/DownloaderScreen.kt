@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,7 +67,7 @@ fun DownloaderScreen(
 ) {
     val engineState by viewModel.downloaderEngineState.collectAsState()
     var inputText by remember { mutableStateOf("") }
-    var avoidMvLiveCover by remember { mutableStateOf(true) }
+    val avoidMvLiveCover = true
 
     LaunchedEffect(engineState.ready) {
         if (engineState.ready) {
@@ -115,7 +113,7 @@ fun DownloaderScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Song Downloader",
+                    text = "Downloader",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontFamily = EditorialSerif,
@@ -167,27 +165,6 @@ fun DownloaderScreen(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-
-                // Filter toggle (GlassCheckbox — quality is always best automatically)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { avoidMvLiveCover = !avoidMvLiveCover }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                ) {
-                    GlassCheckbox(
-                        checked = avoidMvLiveCover,
-                        onCheckedChange = { avoidMvLiveCover = it },
-                    )
-                    Text(
-                        text = "Avoid MV, Concert & Cover",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.5.sp,
-                    )
-                }
 
                 val trimmed = inputText.trim()
                 val looksLikeUrl = trimmed.startsWith("http://", ignoreCase = true) ||

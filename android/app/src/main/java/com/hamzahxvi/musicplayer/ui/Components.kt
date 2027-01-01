@@ -7,9 +7,17 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.RectF
 import android.net.Uri
 import android.util.LruCache
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -618,15 +626,18 @@ fun ModernSeekBar(
 fun MiniPlayerBar(
     track: Track,
     isPlaying: Boolean,
-    isFavourite: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") isFavourite: Boolean = false,
     positionMs: Long,
     durationMs: Long,
     onClick: () -> Unit,
-    onToggleFavourite: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onToggleFavourite: (() -> Unit)? = null,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: (() -> Unit)? = null,
     @Suppress("UNUSED_PARAMETER") onSeek: (Long) -> Unit = {},
     hazeState: HazeState? = null,
+    horizontalPadding: Dp = 16.dp,
+    modifier: Modifier = Modifier,
 ) {
     val totalMs = if (durationMs > 0L) durationMs else track.durationMs
     val progress = if (totalMs > 0L) {
@@ -635,15 +646,29 @@ fun MiniPlayerBar(
         0f
     }
 
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 46.dp.toPx() }
+    val maxDragPx = with(density) { 72.dp.toPx() }
+    var rawDragPx by remember { mutableFloatStateOf(0f) }
+    var swipeDir by remember { mutableIntStateOf(1) }
+    val animatedDragPx by animateFloatAsState(
+        targetValue = rawDragPx,
+        animationSpec = liquidSpring(response = 0.28f),
+        label = "miniPlayerSwipeOffset",
+    )
+    val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnPrev by rememberUpdatedState(onPrevious)
+
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(60.dp)
                 .pressScale(0.985f)
                 .frostedGlass(
                     cornerRadius = 22.dp,
@@ -659,42 +684,90 @@ fun MiniPlayerBar(
                     .fillMaxSize()
                     .padding(start = 9.dp, end = 8.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AlbumArtBox(
-                    contentUri = track.contentUri,
-                    customCoverPath = track.customCoverPath,
-                    size = 42.dp,
-                    cornerRadius = 11.dp,
-                    maxDecodePx = 128,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        color = Color.White,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        color = Color.White.copy(alpha = 0.58f),
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (onToggleFavourite != null) {
-                    IconButton(onClick = onToggleFavourite, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favourite",
-                            tint = if (isFavourite) GlassColors.HeartPink else Color.White.copy(alpha = 0.50f),
-                            modifier = Modifier.size(18.dp),
-                        )
+                // Swipeable artwork + title/artist area with smooth slide + fade on track change
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clipToBounds()
+                        .pointerInput(swipeThresholdPx) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    when {
+                                        rawDragPx < -swipeThresholdPx -> {
+                                            swipeDir = 1
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentOnNext()
+                                        }
+                                        rawDragPx > swipeThresholdPx && currentOnPrev != null -> {
+                                            swipeDir = -1
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentOnPrev?.invoke()
+                                        }
+                                    }
+                                    rawDragPx = 0f
+                                },
+                                onDragCancel = { rawDragPx = 0f },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    rawDragPx = (rawDragPx + dragAmount * 0.65f)
+                                        .coerceIn(-maxDragPx, maxDragPx)
+                                },
+                            )
+                        },
+                ) {
+                    AnimatedContent(
+                        targetState = track,
+                        contentKey = { it.relativeKey },
+                        transitionSpec = {
+                            val dir = swipeDir
+                            (slideInHorizontally(
+                                animationSpec = liquidSpring(response = 0.34f),
+                                initialOffsetX = { fullWidth -> (fullWidth * 0.38f * dir).toInt() },
+                            ) + fadeIn(tween(180))) togetherWith
+                                (slideOutHorizontally(
+                                    animationSpec = liquidSpring(response = 0.34f),
+                                    targetOffsetX = { fullWidth -> (-fullWidth * 0.38f * dir).toInt() },
+                                ) + fadeOut(tween(140)))
+                        },
+                        label = "miniPlayerTrackSlide",
+                    ) { shownTrack ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { translationX = animatedDragPx * 0.55f },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AlbumArtBox(
+                                contentUri = shownTrack.contentUri,
+                                customCoverPath = shownTrack.customCoverPath,
+                                size = 42.dp,
+                                cornerRadius = 11.dp,
+                                maxDecodePx = 128,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = shownTrack.title,
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = shownTrack.artist,
+                                    color = Color.White.copy(alpha = 0.58f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
+
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -711,7 +784,13 @@ fun MiniPlayerBar(
                         modifier = Modifier.size(19.dp),
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
+                IconButton(
+                    onClick = {
+                        swipeDir = 1
+                        onNext()
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",
@@ -721,7 +800,7 @@ fun MiniPlayerBar(
                 }
             }
 
-            // Razor-thin 2.dp progress hairline inset cleanly along the bottom edge (away from corners)
+            // Razor-thin 2.dp progress hairline inset cleanly along the bottom edge
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier

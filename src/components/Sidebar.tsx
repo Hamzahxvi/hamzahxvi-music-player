@@ -716,13 +716,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => onSelectView({ type: "downloads" })}
               onMouseEnter={(e) =>
-                showRightTooltip(e.currentTarget, "Song Downloader")
+                showRightTooltip(e.currentTarget, "Downloader")
               }
               onMouseLeave={() => setHoveredTip(null)}
               className={`relative ${railIconBtnClass(
                 activeView.type === "downloads"
               )}`}
-              aria-label="Song Downloader"
+              aria-label="Downloader"
             >
               <Download className="w-4 h-4" />
               {activeDownloadsCount > 0 && (
@@ -785,7 +785,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : "text-slate-400"
                 }`}
               />
-              <span className="flex-1 text-left truncate">Song Downloader</span>
+              <span className="flex-1 text-left truncate">Downloader</span>
               {activeDownloadsCount > 0 && (
                 <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
               )}
