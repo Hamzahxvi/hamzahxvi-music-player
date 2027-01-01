@@ -1757,6 +1757,7 @@ fun MusicHomePane(
     onOpenFavourites: () -> Unit,
     onOpenDownloader: () -> Unit,
     onScroll: (Int, Int) -> Unit,
+    coverFileProvider: (String?) -> java.io.File? = { null },
     hazeState: HazeState? = null,
 ) {
     val listState = rememberLazyListState()
@@ -2103,13 +2104,8 @@ fun MusicHomePane(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        val plTracks = remember(pl.trackKeys, tracks) {
-                                            val byKey = tracks.associateBy { it.relativeKey }
-                                            pl.trackKeys.mapNotNull { byKey[it] }
-                                        }
                                         PlaylistCoverBox(
-                                            playlist = pl,
-                                            tracks = plTracks,
+                                            coverFile = coverFileProvider(pl.coverFileName),
                                             size = 38.dp,
                                             cornerRadius = 11.dp,
                                         )
@@ -2478,7 +2474,8 @@ fun YouTabPane(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     SmoothTrendSparkline(
-                        buckets = summary.chartBuckets,
+                        buckets = summary.buckets,
+                        peakIndex = summary.peakIndex,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(110.dp),

@@ -444,6 +444,7 @@ fun HamzahxviApp(
                             showFavouritesDetail = false
                         },
                         onCancel = { showSearchOverlay = false },
+                        coverFileProvider = viewModel::getCoverFile,
                     )
                 } else if (!hasAudioPermission &&
                     activeTab != MainTab.YOU &&
@@ -488,6 +489,7 @@ fun HamzahxviApp(
                                         libraryDest = LibraryDestination.DOWNLOADER
                                     },
                                     onScroll = chromeScroll::onScroll,
+                                    coverFileProvider = viewModel::getCoverFile,
                                     hazeState = hazeState,
                                 )
                             }
@@ -535,6 +537,7 @@ fun HamzahxviApp(
                                                 onOpenPlaylist = { pid -> selectedPlaylistId = pid },
                                                 onCreatePlaylist = { showCreatePlaylistDialog = true },
                                                 onScroll = chromeScroll::onScroll,
+                                                coverFileProvider = viewModel::getCoverFile,
                                                 hazeState = hazeState,
                                             )
                                         }
@@ -1099,7 +1102,7 @@ fun HamzahxviApp(
             title = "New Playlist",
             initialName = "",
             initialDescription = "",
-            initialCoverFileName = null,
+            initialCoverFile = null,
             onDismiss = { showCreatePlaylistDialog = false },
             onSave = { name, desc, coverUri, _ ->
                 viewModel.createPlaylist(name, desc, coverUri)
@@ -1730,6 +1733,7 @@ private fun ConsolidatedLibraryRootPane(
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: () -> Unit,
     onScroll: (Int, Int) -> Unit,
+    coverFileProvider: (String?) -> java.io.File? = { null },
     hazeState: HazeState? = null,
 ) {
     val listState = rememberLazyListState()
@@ -2146,8 +2150,7 @@ private fun ConsolidatedLibraryRootPane(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             PlaylistCoverBox(
-                                playlist = playlist,
-                                tracks = plTracks,
+                                coverFile = coverFileProvider(playlist.coverFileName),
                                 size = 46.dp,
                                 cornerRadius = 12.dp,
                             )
@@ -2263,6 +2266,7 @@ private fun DedicatedSearchScreen(
     onOpenPlaylist: (String) -> Unit,
     onSearchInDownloader: (String) -> Unit,
     onCancel: () -> Unit,
+    coverFileProvider: (String?) -> java.io.File? = { null },
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -2483,7 +2487,11 @@ private fun DedicatedSearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            PlaylistCoverBox(playlist = pl, tracks = plTracks, size = 44.dp, cornerRadius = 11.dp)
+                            PlaylistCoverBox(
+                                coverFile = coverFileProvider(pl.coverFileName),
+                                size = 44.dp,
+                                cornerRadius = 11.dp,
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = pl.name,
