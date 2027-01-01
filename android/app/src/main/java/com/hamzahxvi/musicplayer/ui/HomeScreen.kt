@@ -1952,6 +1952,183 @@ fun MusicHomePane(
                 }
             }
 
+            // 1. Listening Recap / Time Listened Card (top of Home right below header)
+            item(key = "home_recap") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Listening Recap",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontFamily = EditorialSerif,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .pressScale()
+                                .frostedPill(active = false)
+                                .clickable(enabled = !sharingBusy) { showShareSheet = true }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share Recap",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = if (sharingBusy) "Preparing…" else "Share Recap",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .restingGlassCard(cornerRadius = 24.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Time Listened",
+                                        color = Color.White.copy(alpha = 0.60f),
+                                        fontSize = 13.sp,
+                                        fontFamily = EditorialSerif,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = formatListeningTime(recapSummary.totalMinutes),
+                                        color = Color.White,
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (recapPeriod == AnalyticsPeriod.WEEK) {
+                                            "Based on weekly trends"
+                                        } else {
+                                            "Based on 28-day monthly trends"
+                                        },
+                                        color = Color.White.copy(alpha = 0.44f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                SlidingPeriodToggle(
+                                    period = recapPeriod,
+                                    onSelect = { recapPeriod = it },
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            SmoothTrendSparkline(
+                                buckets = recapSummary.buckets,
+                                peakIndex = recapSummary.peakIndex,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            )
+                        }
+
+                        if (recapDisplayTracks.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.06f)),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "TOP TRACKS",
+                                    color = Color.White.copy(alpha = 0.46f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                )
+                                recapDisplayTracks.take(4).forEachIndexed { idx, ranked ->
+                                    val isCurrent = ranked.track.relativeKey == currentTrackKey
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onPlayTrack(ranked.track, recapDisplayTracks.map { it.track }, "Listening Recap")
+                                            }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            color = Color.White.copy(alpha = 0.44f),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.width(16.dp),
+                                        )
+                                        AlbumArtBox(
+                                            contentUri = ranked.track.contentUri,
+                                            customCoverPath = ranked.track.customCoverPath,
+                                            size = 38.dp,
+                                            cornerRadius = 9.dp,
+                                            maxDecodePx = 96,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = ranked.track.title,
+                                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = ranked.track.artist,
+                                                color = Color.White.copy(alpha = 0.52f),
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (ranked.plays > 0) {
+                                            Text(
+                                                text = formatListensCount(ranked.plays),
+                                                color = Color.White.copy(alpha = 0.46f),
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (tracks.isEmpty()) {
                 item(key = "home_empty") {
                     Column(
@@ -2281,183 +2458,6 @@ fun MusicHomePane(
                                                 .height(0.5.dp)
                                                 .background(Color.White.copy(alpha = 0.06f)),
                                         )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Listening Recap / Time Listened Card (moved onto Home alongside Jump Back In & Recently Added)
-            item(key = "home_recap") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Listening Recap",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontFamily = EditorialSerif,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                        )
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .pressScale()
-                                .frostedPill(active = false)
-                                .clickable(enabled = !sharingBusy) { showShareSheet = true }
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share Recap",
-                                tint = Color.White.copy(alpha = 0.88f),
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = if (sharingBusy) "Preparing…" else "Share Recap",
-                                color = Color.White,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .restingGlassCard(cornerRadius = 24.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "Time Listened",
-                                        color = Color.White.copy(alpha = 0.60f),
-                                        fontSize = 13.sp,
-                                        fontFamily = EditorialSerif,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = formatListeningTime(recapSummary.totalMinutes),
-                                        color = Color.White,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = if (recapPeriod == AnalyticsPeriod.WEEK) {
-                                            "Based on weekly trends"
-                                        } else {
-                                            "Based on 28-day monthly trends"
-                                        },
-                                        color = Color.White.copy(alpha = 0.44f),
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                SlidingPeriodToggle(
-                                    period = recapPeriod,
-                                    onSelect = { recapPeriod = it },
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            SmoothTrendSparkline(
-                                buckets = recapSummary.buckets,
-                                peakIndex = recapSummary.peakIndex,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(110.dp),
-                            )
-                        }
-
-                        if (recapDisplayTracks.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(0.5.dp)
-                                    .background(Color.White.copy(alpha = 0.06f)),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = "TOP TRACKS",
-                                    color = Color.White.copy(alpha = 0.46f),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.4.sp,
-                                )
-                                recapDisplayTracks.take(4).forEachIndexed { idx, ranked ->
-                                    val isCurrent = ranked.track.relativeKey == currentTrackKey
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                onPlayTrack(ranked.track, recapDisplayTracks.map { it.track }, "Listening Recap")
-                                            }
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Text(
-                                            text = "${idx + 1}",
-                                            color = Color.White.copy(alpha = 0.44f),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.width(16.dp),
-                                        )
-                                        AlbumArtBox(
-                                            contentUri = ranked.track.contentUri,
-                                            customCoverPath = ranked.track.customCoverPath,
-                                            size = 38.dp,
-                                            cornerRadius = 9.dp,
-                                            maxDecodePx = 96,
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = ranked.track.title,
-                                                color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.90f),
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = ranked.track.artist,
-                                                color = Color.White.copy(alpha = 0.52f),
-                                                fontSize = 11.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (ranked.plays > 0) {
-                                            Text(
-                                                text = formatListensCount(ranked.plays),
-                                                color = Color.White.copy(alpha = 0.46f),
-                                                fontSize = 11.sp,
-                                            )
-                                        }
                                     }
                                 }
                             }
